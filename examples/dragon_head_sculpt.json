@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.1",
+  "project": {
+    "project_id": "proj_dragon_head_sculpt",
+    "name": "Detailed Organic Dragon Head Sculpt",
+    "proposal_id": "prop_dragon_01",
+    "proposal_version": 1,
+    "conventions": {
+      "units": "meters",
+      "unit_scale": 1.0,
+      "coordinate_system": "right_handed",
+      "up_axis": "Z",
+      "horizontal_axes": ["X", "Y"],
+      "rotation_unit": "degrees",
+      "euler_order": "XYZ",
+      "forward_axis": "-Y",
+      "project_origin": [0, 0, 0]
+    }
+  },
+  "objects": [
+    {
+      "id": "dragon_01",
+      "name": "DragonHeadSculpt",
+      "type": "dragon_head_sculpt",
+      "collection": "DragonSculpt",
+      "transform": { "position": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+      "properties": {
+        "scale_factor": 1.0,
+        "voxel_size": 0.0115,
+        "jaw_open_deg": 31.0,
+        "displacement_strength": 0.012
+      },
+      "provenance": "user_provided"
+    },
+    {
+      "id": "camera_34",
+      "name": "SculptCamera",
+      "type": "camera",
+      "collection": "Studio",
+      "transform": { "position": [-2.25, -1.40, 0.22], "rotation_deg": [84.0, 0.0, -56.0] },
+      "properties": { "lens_mm": 50.0, "set_active": true },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "light_key",
+      "name": "KeyLight",
+      "type": "light",
+      "collection": "Studio",
+      "transform": { "position": [-2.2, -1.8, 2.4], "rotation_deg": [48.0, 0.0, -35.0] },
+      "properties": { "light_type": "SUN", "energy": 3.4, "color": [1.0, 0.98, 0.95] },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "light_rim",
+      "name": "RimLight",
+      "type": "light",
+      "collection": "Studio",
+      "transform": { "position": [1.8, 2.2, 1.8], "rotation_deg": [62.0, 0.0, 145.0] },
+      "properties": { "light_type": "SUN", "energy": 1.4, "color": [0.85, 0.90, 1.0] },
+      "provenance": "ai_inferred"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "out_blend",
+      "type": "blend_file",
+      "parameters": { "filepath": "dragon_head_sculpt.blend" }
+    },
+    {
+      "id": "out_render",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "dragon_preview.png",
+        "frame": 1,
+        "resolution_x": 1200,
+        "resolution_y": 900,
+        "render_engine": "CYCLES",
+        "samples": 24,
+        "world_color": [0.10, 0.10, 0.11],
+        "world_strength": 0.9
+      }
+    }
+  ],
+  "review": {
+    "summary": "High-resolution procedural organic dragon head and neck bust using lofted anatomical profiles, boolean socket/nostril carving, voxel remeshing, smooth shading, multi-scale Voronoi/Noise displacement, swept ridged horns, dorsal/cheek spikes, overlapping ventral/lateral neck plates, separate open lower jaw with gums, individual curved teeth, sculpted tongue, and cavity/AO clay shader. No animation and no environment.",
+    "assumptions": [
+      {
+        "field": "dragon_01.properties.voxel_size",
+        "target_id": "dragon_01",
+        "value": 0.0115,
+        "classification": "ai_inferred",
+        "reason": "Balances organic scale detail with responsive headless Blender execution."
+      }
+    ],
+    "unresolved_items": [
+      {
+        "id": "gap_hand_sculpt",
+        "question": "Procedural voxel-remeshed + Voronoi displacement cannot match bespoke hand-sculpted directional scale flow and fine skin folds of a film-grade ZBrush asset."
+      }
+    ]
+  }
+}

@@ -1,0 +1,417 @@
+{
+  "schema_version": "1.1",
+  "project": {
+    "project_id": "proj_two_characters_wave",
+    "name": "Two Low-Poly Characters Walk Turn and Wave",
+    "proposal_id": "prop_two_chars_01",
+    "proposal_version": 1,
+    "conventions": {
+      "units": "meters",
+      "unit_scale": 1.0,
+      "coordinate_system": "right_handed",
+      "up_axis": "Z",
+      "horizontal_axes": ["X", "Y"],
+      "rotation_unit": "degrees",
+      "euler_order": "XYZ",
+      "forward_axis": "-Y",
+      "project_origin": [0, 0, 0]
+    }
+  },
+  "objects": [
+    {
+      "id": "ground_01",
+      "name": "Ground",
+      "type": "slab",
+      "collection": "Stage",
+      "origin": { "convention": "top_center" },
+      "dimensions": { "width": 14.0, "depth": 10.0, "height": 0.1 },
+      "transform": { "position": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+      "material_ref": "mat_ground",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "char_a",
+      "name": "CharacterA_Male",
+      "type": "humanoid",
+      "collection": "Characters",
+      "dimensions": { "height": 1.78 },
+      "transform": { "position": [-1.55, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0] },
+      "properties": {
+        "variant": "male",
+        "has_ponytail": false,
+        "shirt_color": [0.16, 0.36, 0.68, 1.0],
+        "trousers_color": [0.09, 0.09, 0.11, 1.0],
+        "shoe_color": [0.92, 0.92, 0.95, 1.0],
+        "skin_color": [0.86, 0.65, 0.50, 1.0],
+        "hair_color": [0.10, 0.08, 0.06, 1.0]
+      },
+      "provenance": "user_provided"
+    },
+    {
+      "id": "char_b",
+      "name": "CharacterB_Female",
+      "type": "humanoid",
+      "collection": "Characters",
+      "dimensions": { "height": 1.68 },
+      "transform": { "position": [1.05, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+      "properties": {
+        "variant": "female",
+        "has_ponytail": true,
+        "shirt_color": [0.76, 0.18, 0.22, 1.0],
+        "trousers_color": [0.09, 0.09, 0.11, 1.0],
+        "shoe_color": [0.92, 0.92, 0.95, 1.0],
+        "skin_color": [0.88, 0.68, 0.55, 1.0],
+        "hair_color": [0.12, 0.08, 0.06, 1.0]
+      },
+      "provenance": "user_provided"
+    },
+    {
+      "id": "camera_main",
+      "name": "MainCamera",
+      "type": "camera",
+      "collection": "Stage",
+      "transform": { "position": [-0.15, -5.0, 1.65], "rotation_deg": [81.0, 0.0, 0.0] },
+      "properties": { "lens_mm": 38.0, "set_active": true },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "light_key",
+      "name": "KeyLight",
+      "type": "light",
+      "collection": "Stage",
+      "transform": { "position": [3.5, -4.5, 5.5], "rotation_deg": [52.0, 0.0, 38.0] },
+      "properties": { "light_type": "SUN", "energy": 3.0, "color": [1.0, 0.96, 0.90] },
+      "provenance": "ai_inferred"
+    }
+  ],
+  "materials": [
+    {
+      "id": "mat_ground",
+      "name": "StageGround",
+      "properties": { "base_color": [0.22, 0.23, 0.25, 1.0], "roughness": 0.85, "metallic": 0.0 },
+      "provenance": "ai_inferred"
+    }
+  ],
+  "dependencies": [
+    { "object_id": "char_a", "depends_on": ["ground_01"], "reason": "Stands on ground plane." },
+    { "object_id": "char_b", "depends_on": ["ground_01"], "reason": "Stands on ground plane." }
+  ],
+  "animations": [
+    {
+      "id": "anim_char_a",
+      "target_id": "char_a",
+      "description": "Idle (1-15), walk toward B (16-30), stop and raise right hand (31-45), wave (46-60).",
+      "properties": { "mode": "pose", "fps": 30, "frame_start": 1, "frame_end": 60, "euler_order": "XYZ" },
+      "keyframes": [
+        {
+          "frame": 1,
+          "object_location": [-1.55, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 90.0],
+          "bones": {
+            "hips": { "location": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "foot_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "foot_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 8,
+          "bones": {
+            "hips": { "location": [0.0, -0.01, 0.0] },
+            "spine": { "rotation_deg": [2.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 15,
+          "object_location": [-1.55, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 90.0],
+          "bones": {
+            "hips": { "location": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+            "spine": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 19,
+          "object_location": [-1.25, 0.0, 0.0],
+          "bones": {
+            "hips": { "location": [0.0, -0.025, 0.0], "rotation_deg": [0.0, 0.0, 4.0] },
+            "spine": { "rotation_deg": [4.0, 0.0, -4.0] },
+            "thigh_L": { "rotation_deg": [-26.0, 0.0, 0.0] },
+            "shin_L": { "rotation_deg": [-18.0, 0.0, 0.0] },
+            "foot_L": { "rotation_deg": [8.0, 0.0, 0.0] },
+            "thigh_R": { "rotation_deg": [22.0, 0.0, 0.0] },
+            "shin_R": { "rotation_deg": [-14.0, 0.0, 0.0] },
+            "foot_R": { "rotation_deg": [-8.0, 0.0, 0.0] },
+            "upper_arm_L": { "rotation_deg": [22.0, 0.0, 0.0] },
+            "forearm_L": { "rotation_deg": [14.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [-24.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [18.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 23,
+          "object_location": [-0.95, 0.0, 0.0],
+          "bones": {
+            "hips": { "location": [0.0, 0.01, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+            "spine": { "rotation_deg": [3.0, 0.0, 0.0] },
+            "thigh_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_L": { "rotation_deg": [-4.0, 0.0, 0.0] },
+            "foot_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_R": { "rotation_deg": [-12.0, 0.0, 0.0] },
+            "shin_R": { "rotation_deg": [-28.0, 0.0, 0.0] },
+            "foot_R": { "rotation_deg": [8.0, 0.0, 0.0] },
+            "upper_arm_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 27,
+          "object_location": [-0.65, 0.0, 0.0],
+          "bones": {
+            "hips": { "location": [0.0, -0.025, 0.0], "rotation_deg": [0.0, 0.0, -4.0] },
+            "spine": { "rotation_deg": [4.0, 0.0, 4.0] },
+            "thigh_L": { "rotation_deg": [22.0, 0.0, 0.0] },
+            "shin_L": { "rotation_deg": [-14.0, 0.0, 0.0] },
+            "foot_L": { "rotation_deg": [-8.0, 0.0, 0.0] },
+            "thigh_R": { "rotation_deg": [-26.0, 0.0, 0.0] },
+            "shin_R": { "rotation_deg": [-18.0, 0.0, 0.0] },
+            "foot_R": { "rotation_deg": [8.0, 0.0, 0.0] },
+            "upper_arm_L": { "rotation_deg": [-24.0, 0.0, 0.0] },
+            "forearm_L": { "rotation_deg": [18.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [22.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [14.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 30,
+          "object_location": [-0.45, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 90.0],
+          "bones": {
+            "hips": { "location": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+            "spine": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "foot_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "thigh_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "shin_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "foot_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_L": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 45,
+          "object_location": [-0.45, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 90.0],
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, 20.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 50,
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, -24.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, -14.0] }
+          }
+        },
+        {
+          "frame": 55,
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, 24.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, 14.0] }
+          }
+        },
+        {
+          "frame": 60,
+          "object_location": [-0.45, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 90.0],
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, -20.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, -10.0] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "anim_char_b",
+      "target_id": "char_b",
+      "description": "Idle (1-15), turn toward A (16-30), raise right hand (31-45), wave (46-60).",
+      "properties": { "mode": "pose", "fps": 30, "frame_start": 1, "frame_end": 60, "euler_order": "XYZ" },
+      "keyframes": [
+        {
+          "frame": 1,
+          "object_location": [1.05, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 0.0],
+          "bones": {
+            "hips": { "location": [0.0, 0.0, 0.0] },
+            "head": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 8,
+          "bones": {
+            "hips": { "location": [0.0, -0.01, 0.0] }
+          }
+        },
+        {
+          "frame": 15,
+          "object_location": [1.05, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, 0.0],
+          "bones": {
+            "hips": { "location": [0.0, 0.0, 0.0] },
+            "head": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 23,
+          "object_rotation_deg": [0.0, 0.0, -45.0],
+          "bones": {
+            "head": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 30,
+          "object_location": [1.05, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, -90.0],
+          "bones": {
+            "head": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "upper_arm_R": { "rotation_deg": [0.0, 0.0, 0.0] },
+            "forearm_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 45,
+          "object_location": [1.05, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, -90.0],
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, 20.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, 0.0] }
+          }
+        },
+        {
+          "frame": 50,
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, -24.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, -14.0] }
+          }
+        },
+        {
+          "frame": 55,
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, 24.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, 14.0] }
+          }
+        },
+        {
+          "frame": 60,
+          "object_location": [1.05, 0.0, 0.0],
+          "object_rotation_deg": [0.0, 0.0, -90.0],
+          "bones": {
+            "upper_arm_R": { "rotation_deg": [-105.0, 0.0, 20.0] },
+            "forearm_R": { "rotation_deg": [-55.0, 0.0, -20.0] },
+            "hand_R": { "rotation_deg": [0.0, 0.0, -10.0] }
+          }
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "out_blend",
+      "type": "blend_file",
+      "parameters": { "filepath": "two_characters_wave.blend" }
+    },
+    {
+      "id": "out_f001",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "frame_001.png",
+        "frame": 1,
+        "resolution_x": 960,
+        "resolution_y": 540,
+        "render_engine": "CYCLES",
+        "samples": 16,
+        "world_color": [0.16, 0.17, 0.19],
+        "world_strength": 1.0
+      }
+    },
+    {
+      "id": "out_f023",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "frame_023.png",
+        "frame": 23,
+        "resolution_x": 960,
+        "resolution_y": 540,
+        "render_engine": "CYCLES",
+        "samples": 16,
+        "world_color": [0.16, 0.17, 0.19],
+        "world_strength": 1.0
+      }
+    },
+    {
+      "id": "out_f052",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "frame_052.png",
+        "frame": 52,
+        "resolution_x": 960,
+        "resolution_y": 540,
+        "render_engine": "CYCLES",
+        "samples": 16,
+        "world_color": [0.16, 0.17, 0.19],
+        "world_strength": 1.0
+      }
+    }
+  ],
+  "review": {
+    "summary": "Two rigged low-poly human characters (Character A male in blue shirt, Character B female in red shirt with ponytail) with connected skinned meshes, hierarchical armatures, and a 60-frame 30 FPS animation: idle (1-15), A walks toward B while B turns toward A (16-30), both stop and raise right hands (31-45), both wave while facing each other (46-60).",
+    "assumptions": [
+      {
+        "field": "char_a.dimensions.height",
+        "target_id": "char_a",
+        "value": 1.78,
+        "classification": "ai_inferred",
+        "reason": "Typical adult male height in meters."
+      },
+      {
+        "field": "char_b.dimensions.height",
+        "target_id": "char_b",
+        "value": 1.68,
+        "classification": "ai_inferred",
+        "reason": "Typical adult female height in meters."
+      }
+    ],
+    "unresolved_items": []
+  }
+}

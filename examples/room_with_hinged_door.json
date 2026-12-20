@@ -1,0 +1,188 @@
+{
+  "schema_version": "1.1",
+  "project": {
+    "project_id": "proj_room_door_demo",
+    "name": "Room Wall with Hinged Door and Table",
+    "proposal_id": "prop_room_door_01",
+    "proposal_version": 1,
+    "conventions": {
+      "units": "meters",
+      "unit_scale": 1.0,
+      "coordinate_system": "right_handed",
+      "up_axis": "Z",
+      "horizontal_axes": ["X", "Y"],
+      "rotation_unit": "degrees",
+      "euler_order": "XYZ",
+      "forward_axis": "-Y",
+      "project_origin": [0, 0, 0]
+    }
+  },
+  "objects": [
+    {
+      "id": "floor_01",
+      "name": "Floor",
+      "type": "slab",
+      "collection": "Structure",
+      "origin": { "convention": "bottom_center" },
+      "dimensions": { "width": 5.0, "depth": 4.0, "height": 0.2 },
+      "transform": { "position": [0.0, 0.0, -0.2], "rotation_deg": [0.0, 0.0, 0.0] },
+      "material_ref": "mat_concrete",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "wall_01",
+      "name": "FrontWall",
+      "type": "wall",
+      "collection": "Structure",
+      "origin": { "convention": "bottom_center" },
+      "dimensions": { "width": 4.0, "depth": 0.2, "height": 2.8 },
+      "relative_placement": {
+        "reference_object_id": "floor_01",
+        "relation": "on_top_of"
+      },
+      "material_ref": "mat_plaster",
+      "provenance": "user_provided"
+    },
+    {
+      "id": "door_cutter_01",
+      "name": "DoorOpeningCutter",
+      "type": "cutter",
+      "collection": "Structure",
+      "origin": { "convention": "bottom_center" },
+      "dimensions": { "width": 0.9, "depth": 0.5, "height": 2.1 },
+      "relative_placement": {
+        "reference_object_id": "floor_01",
+        "relation": "on_top_of",
+        "offset": [0.0, 0.0, -0.01]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "door_01",
+      "name": "HingedDoor",
+      "type": "door",
+      "collection": "Openings",
+      "origin": {
+        "convention": "hinge_edge_left",
+        "description": "Pivot sits on the bottom-left hinge edge so Z-rotation swings the door naturally."
+      },
+      "dimensions": { "width": 0.9, "depth": 0.05, "height": 2.1 },
+      "relative_placement": {
+        "reference_object_id": "floor_01",
+        "relation": "on_top_of",
+        "reference_anchor": "top_center",
+        "object_anchor": "bottom_left",
+        "offset": [-0.45, 0.0, 0.0]
+      },
+      "material_ref": "mat_wood",
+      "provenance": "user_provided"
+    },
+    {
+      "id": "table_01",
+      "name": "Table",
+      "type": "table",
+      "collection": "Furniture",
+      "origin": { "convention": "bottom_center" },
+      "dimensions": { "width": 1.2, "depth": 0.7, "height": 0.75 },
+      "relative_placement": {
+        "reference_object_id": "floor_01",
+        "relation": "on_top_of",
+        "offset": [0.0, 1.4, 0.0]
+      },
+      "material_ref": "mat_wood",
+      "provenance": "user_provided"
+    },
+    {
+      "id": "camera_01",
+      "name": "MainCamera",
+      "type": "camera",
+      "collection": "SceneSetup",
+      "transform": { "position": [3.5, -4.2, 2.2], "rotation_deg": [68.0, 0.0, 40.0] },
+      "properties": { "lens_mm": 35.0, "set_active": true },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "sun_01",
+      "name": "SunLight",
+      "type": "light",
+      "collection": "SceneSetup",
+      "transform": { "position": [4.0, -3.0, 6.0], "rotation_deg": [48.0, 0.0, 35.0] },
+      "properties": { "light_type": "SUN", "energy": 3.0, "color": [1.0, 0.96, 0.9] },
+      "provenance": "ai_inferred"
+    }
+  ],
+  "materials": [
+    {
+      "id": "mat_concrete",
+      "name": "Concrete",
+      "properties": { "base_color": [0.45, 0.46, 0.48, 1.0], "roughness": 0.85, "metallic": 0.0 },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "mat_plaster",
+      "name": "WarmPlaster",
+      "properties": { "base_color": [0.85, 0.83, 0.78, 1.0], "roughness": 0.7, "metallic": 0.0 },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "mat_wood",
+      "name": "OakWood",
+      "properties": { "base_color": [0.42, 0.26, 0.14, 1.0], "roughness": 0.55, "metallic": 0.0 },
+      "provenance": "user_provided"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "rel_door_opening",
+      "source_id": "door_cutter_01",
+      "target_id": "wall_01",
+      "type": "cuts_opening",
+      "parameters": { "delete_cutter": true },
+      "description": "Cut doorway opening through the front wall."
+    }
+  ],
+  "dependencies": [
+    { "object_id": "wall_01", "depends_on": ["floor_01"], "reason": "Wall sits on floor slab." },
+    { "object_id": "door_01", "depends_on": ["wall_01", "floor_01"], "reason": "Door installs into wall opening on floor." },
+    { "object_id": "table_01", "depends_on": ["floor_01"], "reason": "Table rests on floor." }
+  ],
+  "animations": [
+    {
+      "id": "anim_door_swing",
+      "target_id": "door_01",
+      "description": "Door swings inward 90 degrees over 2 seconds at 30 fps.",
+      "properties": { "fps": 30, "frame_start": 1, "frame_end": 60, "euler_order": "XYZ" },
+      "keyframes": [
+        { "frame": 1, "rotation_deg": [0.0, 0.0, 0.0] },
+        { "frame": 60, "rotation_deg": [0.0, 0.0, 90.0] }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "out_blend",
+      "type": "blend_file",
+      "parameters": { "filepath": "room_with_hinged_door.blend" }
+    }
+  ],
+  "review": {
+    "summary": "Room floor slab, 4m plaster front wall with a 0.9x2.1m doorway cutout, oak hinged door (pivot on left edge) swinging inward 90 degrees over 2s at 30 fps, oak table placed clear of swing arc, camera, and sun light.",
+    "assumptions": [
+      {
+        "field": "wall_01.dimensions",
+        "target_id": "wall_01",
+        "value": { "width": 4.0, "depth": 0.2, "height": 2.8 },
+        "classification": "ai_inferred",
+        "reason": "Standard residential wall thickness and ceiling height."
+      },
+      {
+        "field": "door_01.origin",
+        "target_id": "door_01",
+        "value": { "convention": "hinge_edge_left" },
+        "classification": "ai_inferred",
+        "reason": "Required so Z-rotation swings the door on its left hinge."
+      }
+    ],
+    "unresolved_items": []
+  }
+}

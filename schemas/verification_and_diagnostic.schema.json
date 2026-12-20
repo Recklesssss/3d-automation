@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-to-3d-engine.local/schemas/verification_and_diagnostic.schema.json",
+  "title": "Verification and Diagnostic Report",
+  "description": "Minimal contract for programmatic verification results (with explicit numeric tolerances) and fault-attributed diagnostics.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "proposal_id",
+    "proposal_version",
+    "overall_status",
+    "checks",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "project_id": { "$ref": "#/$defs/id" },
+    "proposal_id": { "$ref": "#/$defs/id" },
+    "proposal_version": { "type": "integer", "minimum": 1 },
+    "batch_id": { "$ref": "#/$defs/id" },
+    "overall_status": {
+      "type": "string",
+      "enum": ["passed", "failed", "not_verified"]
+    },
+    "checks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/verificationCheck" }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+    },
+    "verificationCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check_id", "requirement", "status"],
+      "properties": {
+        "check_id": { "$ref": "#/$defs/id" },
+        "requirement": { "type": "string", "minLength": 1 },
+        "target_id": { "$ref": "#/$defs/id" },
+        "relationship_id": { "$ref": "#/$defs/id" },
+        "status": {
+          "type": "string",
+          "enum": ["passed", "failed", "not_verified"]
+        },
+        "expected": {},
+        "actual": {},
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Explicit numeric tolerance used when comparing expected and actual values."
+        },
+        "unit": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnostic_id",
+        "owner",
+        "execution_state",
+        "requirement",
+        "reason"
+      ],
+      "properties": {
+        "diagnostic_id": { "$ref": "#/$defs/id" },
+        "owner": {
+          "type": "string",
+          "enum": ["input", "middle", "output", "user"],
+          "description": "Layer or party responsible for the fault so valid construction data is not mutated for another layer's failure."
+        },
+        "execution_state": {
+          "type": "string",
+          "enum": [
+            "prevented",
+            "partially_completed",
+            "completed_failed_verification",
+            "completed"
+          ]
+        },
+        "object_id": { "$ref": "#/$defs/id" },
+        "relationship_id": { "$ref": "#/$defs/id" },
+        "op_id": { "$ref": "#/$defs/id" },
+        "capability_id": { "$ref": "#/$defs/id" },
+        "requirement": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 },
+        "recommended_action": { "type": "string" }
+      }
+    }
+  }
+}

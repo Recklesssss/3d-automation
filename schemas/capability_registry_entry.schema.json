@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-to-3d-engine.local/schemas/capability_registry_entry.schema.json",
+  "title": "Capability Registry Entry",
+  "description": "Minimal schema describing any registered Blender capability. Open to all Blender capabilities without imposing a restrictive predefined catalog.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "version",
+    "name",
+    "description",
+    "status",
+    "parameters_schema",
+    "prerequisites",
+    "limitations",
+    "compatibility"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["registered", "validated", "deprecated", "proposed"],
+      "description": "Distinguishes executable registered/validated capabilities from unvalidated proposals or deprecated entries."
+    },
+    "parameters_schema": {
+      "type": "object",
+      "description": "JSON Schema describing the parameters accepted by this capability."
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "dependencies": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "description": "Description of scene data, references, or properties produced by this capability."
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blender_min": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "blender_max": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "verification_support": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Optional list of programmatic checks applicable to results produced by this capability."
+    }
+  }
+}

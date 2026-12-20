@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-to-3d-engine.local/schemas/construction.schema.json",
+  "title": "Construction JSON",
+  "description": "Minimal draft construction description produced by the Input Layer. Contains no approval flag (approval is system-owned outside AI output) and no executable scripts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project", "objects", "review"],
+  "properties": {
+    "schema_version": {
+      "const": "1.1"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "proposal_id", "proposal_version", "conventions"],
+      "properties": {
+        "project_id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "proposal_id": { "$ref": "#/$defs/id" },
+        "proposal_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "conventions": { "$ref": "#/$defs/conventions" }
+      }
+    },
+    "objects": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/constructionObject" }
+    },
+    "materials": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/material" }
+    },
+    "relationships": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/relationship" }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/dependency" }
+    },
+    "animations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/animation" }
+    },
+    "outputs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/outputRequest" }
+    },
+    "review": { "$ref": "#/$defs/review" }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+    },
+    "vec3": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "number" },
+        { "type": "number" },
+        { "type": "number" }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "eulerOrder": {
+      "type": "string",
+      "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"]
+    },
+    "provenance": {
+      "type": "string",
+      "enum": ["user_provided", "ai_inferred", "unresolved"]
+    },
+    "conventions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "units",
+        "unit_scale",
+        "coordinate_system",
+        "up_axis",
+        "horizontal_axes",
+        "rotation_unit",
+        "euler_order",
+        "forward_axis",
+        "project_origin"
+      ],
+      "properties": {
+        "units": { "const": "meters" },
+        "unit_scale": { "const": 1.0 },
+        "coordinate_system": { "const": "right_handed" },
+        "up_axis": { "const": "Z" },
+        "horizontal_axes": {
+          "type": "array",
+          "prefixItems": [{ "const": "X" }, { "const": "Y" }],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "rotation_unit": { "const": "degrees" },
+        "euler_order": { "$ref": "#/$defs/eulerOrder", "default": "XYZ" },
+        "forward_axis": {
+          "type": "string",
+          "enum": ["+X", "-X", "+Y", "-Y", "+Z", "-Z"],
+          "default": "-Y"
+        },
+        "project_origin": {
+          "type": "array",
+          "prefixItems": [{ "const": 0 }, { "const": 0 }, { "const": 0 }],
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["convention"],
+      "description": "Explicit object origin/pivot definition. No single universal pivot is forced across all object types.",
+      "properties": {
+        "convention": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Origin/pivot label (e.g., center, bottom_center, bottom_corner_min, base_pivot, custom)."
+        },
+        "offset": {
+          "$ref": "#/$defs/vec3",
+          "description": "Optional explicit offset in meters from the geometry reference point."
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "rotation_deg"],
+      "properties": {
+        "position": { "$ref": "#/$defs/vec3" },
+        "rotation_deg": { "$ref": "#/$defs/vec3" },
+        "euler_order": { "$ref": "#/$defs/eulerOrder" },
+        "scale": { "$ref": "#/$defs/vec3" }
+      }
+    },
+    "relativePlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference_object_id", "relation"],
+      "description": "Direct deterministic placement relative to a single reference object, resolved by the Middle Layer.",
+      "properties": {
+        "reference_object_id": { "$ref": "#/$defs/id" },
+        "relation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Direct spatial relation (e.g., on_top_of, adjacent_to, attached_to, aligned_with, offset_from, embedded_in)."
+        },
+        "reference_anchor": { "type": "string" },
+        "object_anchor": { "type": "string" },
+        "offset": { "$ref": "#/$defs/vec3" },
+        "alignment": { "type": "string" },
+        "rotation_deg": { "$ref": "#/$defs/vec3" },
+        "euler_order": { "$ref": "#/$defs/eulerOrder" },
+        "scale": { "$ref": "#/$defs/vec3" }
+      }
+    },
+    "constructionObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "not": {
+        "required": ["transform", "relative_placement"]
+      },
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "type": { "type": "string", "minLength": 1 },
+        "parent_id": { "$ref": "#/$defs/id" },
+        "collection": { "type": "string" },
+        "origin": { "$ref": "#/$defs/origin" },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "transform": { "$ref": "#/$defs/transform" },
+        "relative_placement": { "$ref": "#/$defs/relativePlacement" },
+        "material_ref": { "$ref": "#/$defs/id" },
+        "properties": {
+          "type": "object",
+          "description": "Additional type- or capability-relevant construction data (never executable Python code)."
+        },
+        "provenance": { "$ref": "#/$defs/provenance" },
+        "notes": { "type": "string" }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "properties"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "properties": { "type": "object" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "target_id", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "source_id": { "$ref": "#/$defs/id" },
+        "target_id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "minLength": 1 },
+        "parameters": { "type": "object" },
+        "description": { "type": "string" }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["object_id", "depends_on"],
+      "properties": {
+        "object_id": { "$ref": "#/$defs/id" },
+        "depends_on": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "reason": { "type": "string" }
+      }
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "target_id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "target_id": { "$ref": "#/$defs/id" },
+        "description": { "type": "string" },
+        "properties": { "type": "object" },
+        "keyframes": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      }
+    },
+    "outputRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "minLength": 1 },
+        "parameters": { "type": "object" }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "assumptions", "unresolved_items"],
+      "description": "User review context only. Approval is recorded externally by the system, never inside this schema.",
+      "properties": {
+        "summary": { "type": "string", "minLength": 1 },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "classification"],
+            "properties": {
+              "field": { "type": "string" },
+              "target_id": { "$ref": "#/$defs/id" },
+              "value": {},
+              "classification": { "$ref": "#/$defs/provenance" },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "unresolved_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "question"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "question": { "type": "string", "minLength": 1 },
+              "affected_ids": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/id" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

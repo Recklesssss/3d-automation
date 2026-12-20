@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.1",
+  "project": {
+    "project_id": "proj_the_records_short",
+    "name": "The Records That Didn't Exist",
+    "proposal_id": "prop_records_short_01",
+    "proposal_version": 1,
+    "conventions": {
+      "units": "meters",
+      "unit_scale": 1.0,
+      "coordinate_system": "right_handed",
+      "up_axis": "Z",
+      "horizontal_axes": ["X", "Y"],
+      "rotation_unit": "degrees",
+      "euler_order": "XYZ",
+      "forward_axis": "-Y",
+      "project_origin": [0, 0, 0]
+    }
+  },
+  "objects": [
+    {
+      "id": "short_01",
+      "name": "TheRecordsShort",
+      "type": "records_short",
+      "collection": "TheRecordsShort",
+      "transform": { "position": [0.0, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 0.0] },
+      "properties": {
+        "fps": 30,
+        "frame_start": 1,
+        "frame_end": 1020,
+        "resolution_x": 1080,
+        "resolution_y": 1920,
+        "voiceover_path": "C:\\Users\\Brook\\.gemini\\antigravity\\brain\\8768a29f-1980-48dc-9236-e4d694f0fd5f\\.user_uploaded\\uploaded_media_1797751048548.wav"
+      },
+      "provenance": "user_provided"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "out_blend",
+      "type": "blend_file",
+      "parameters": { "filepath": "the_records_that_didnt_exist.blend" }
+    }
+  ],
+  "review": {
+    "summary": "Integrated 34-second vertical 9:16 (1080x1920, 30 FPS, 1020 frames) stylized 3D animated short telling the real-world story of Balthazar Winter. Includes Balthazar (child rig with curly hair), adult Guide Runner rig, dynamically hooked tether curve, 6 animated spectators, red synthetic athletics track with lanes/start/finish/bleachers/trees, 9 camera cuts synced to the exact supplied 34-second voice-over imported into the VSE.",
+    "assumptions": [
+      {
+        "field": "short_01.properties.resolution",
+        "target_id": "short_01",
+        "value": [1080, 1920],
+        "classification": "user_provided",
+        "reason": "Vertical 9:16 30 FPS 34s short."
+      }
+    ],
+    "unresolved_items": [
+      {
+        "id": "gap_ratification",
+        "question": "Preserved factual accuracy: captions explicitly display '8 PROPOSED RECORDS' rather than claiming ratified world records."
+      }
+    ]
+  }
+}
