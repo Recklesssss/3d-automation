@@ -1,0 +1,9 @@
+{
+  "id": "humanoid.foundation.build",
+  "version": "1.0",
+  "description": "Build one faceted humanoid with selected facial and grooming components.",
+  "entrypoint": "character_foundation/build_character.py",
+  "input_schema": "character_foundation/character_spec.schema.json",
+  "outputs": ["humanoid_foundation.blend", "inspection PNGs", "validation.json", "proportions.json"],
+  "limitations": ["Construction-time controls", "One cropped scalp style", "No production rig or animation"]
+}

@@ -1,0 +1,38 @@
+{
+  "fps": 30,
+  "duration": 38.53,
+  "shots": [
+    {"at":0,"set":"stage","view":"full","move":"push","label":"ONE DANCE. MILLIONS WATCHING."},
+    {"at":2.1,"set":"stage","view":"side","move":"slide"},
+    {"at":4.68,"set":"stage","view":"face","move":"push","label":"JUDSON LAIPPLY"},
+    {"at":6.92,"set":"stage","view":"wide","move":"push"},
+    {"at":8.7,"set":"stage","view":"side","move":"slide"},
+    {"at":10.5,"set":"stage","view":"full","move":"push"},
+    {"at":12.7,"set":"stage","view":"feet","move":"slide"},
+    {"at":14.54,"set":"stage","view":"medium","move":"push"},
+    {"at":16.1,"set":"stage","view":"audience","move":"slide"},
+    {"at":18.04,"set":"stage","view":"rear","move":"push"},
+    {"at":20.2,"set":"stage","view":"low","move":"slide"},
+    {"at":22.7,"set":"stage","view":"full","move":"push"},
+    {"at":23.52,"set":"computer","view":"over","move":"push"},
+    {"at":25.5,"set":"computer","view":"click","move":"slide"},
+    {"at":27.78,"set":"computer","view":"friends","move":"slide"},
+    {"at":30.02,"set":"digital","view":"digital","move":"slide"},
+    {"at":32.2,"set":"digital","view":"digital_wide","move":"slide"},
+    {"at":34.3,"set":"stage","view":"medium","move":"push"},
+    {"at":36.4,"set":"stage","view":"face","move":"push"},
+    {"at":37.1,"set":"stage","view":"full","move":"push"}
+  ],
+  "actions": [
+    {"at":0,"end":4.68,"clip":"Shoulder groove"},
+    {"at":4.68,"end":6.92,"clip":"Idle"},
+    {"at":6.92,"end":12.7,"clip":"Side step"},
+    {"at":12.7,"end":14.54,"clip":"Side step"},
+    {"at":14.54,"end":18.04,"clip":"Robot accent"},
+    {"at":18.04,"end":23.52,"clip":"Shoulder groove"},
+    {"at":23.52,"end":30.02,"clip":"Idle"},
+    {"at":30.02,"end":34.3,"clip":"Side step"},
+    {"at":34.3,"end":37.1,"clip":"Idle"},
+    {"at":37.1,"end":38.53,"clip":"Shoulder groove"}
+  ]
+}

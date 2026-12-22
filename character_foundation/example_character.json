@@ -1,0 +1,12 @@
+{
+  "features": ["eyes", "brows", "nose", "mouth", "ears", "hair", "moustache", "goatee"],
+  "colors": {
+    "skin": "#A66F50",
+    "hair": "#392B26",
+    "iris": "#4A3024",
+    "lip": "#925D4D",
+    "sclera": "#E4D8CF"
+  },
+  "head_shape": {"width": 0.92, "depth": 1.0, "jaw_width": 1.04, "cheek_depth": 0.0},
+  "body_shape": {"shoulder_width": 1.0, "pelvis_width": 1.0, "torso_depth": 1.0, "arm_length": 1.0, "leg_length": 1.0}
+}

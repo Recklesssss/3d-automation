@@ -401,6 +401,35 @@
         "armature_bone_count",
         "tether_attached"
       ]
+    },
+    {
+      "id": "library.spawn_stylized_character",
+      "version": "1.0.0",
+      "name": "Spawn Stylized Faceted Character from Library",
+      "category": "character",
+      "description": "Instantiates a parameterized faceted low-poly rigged character (child, adult_male, or adult_female) with customizable hair style, outfit/skin/shoe palette, and universal 19-bone armature compatible with all reusable animation actions.",
+      "status": "validated",
+      "parameters_schema": {
+        "type": "object",
+        "required": ["archetype", "position", "rotation_deg"],
+        "properties": {
+          "name": { "type": "string" },
+          "collection": { "type": "string" },
+          "archetype": { "type": "string", "enum": ["child", "adult_male", "adult_female"] },
+          "hair_style": { "type": "string", "enum": ["short_bangs", "quiff", "ponytail", "bun"] },
+          "shirt_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "shorts_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "shoe_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "skin_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "hair_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+        }
+      },
+      "prerequisites": ["active_scene"],
+      "limitations": ["Flat-shaded faceted low-poly YouTube Shorts house style."],
+      "compatibility": { "blender_min": "4.0.0" },
+      "verification_support": ["exists_by_engine_id", "armature_bone_count"]
     }
   ]
 }

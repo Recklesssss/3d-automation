@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "features": {
+      "oneOf": [
+        {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["eyes", "brows", "nose", "mouth", "ears", "hair", "moustache", "goatee"]}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eyes": {"type": "boolean"}, "brows": {"type": "boolean"},
+            "nose": {"type": "boolean"}, "mouth": {"type": "boolean"},
+            "ears": {"type": "boolean"}, "hair": {"type": "boolean"},
+            "moustache": {"type": "boolean"}, "goatee": {"type": "boolean"}
+          }
+        }
+      ],
+      "default": ["eyes", "brows", "nose", "mouth", "ears"]
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skin": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "hair": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "iris": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "lip": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+        "sclera": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+      }
+    },
+    "head_shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {"type": "number", "minimum": 0.75, "maximum": 1.25},
+        "depth": {"type": "number", "minimum": 0.8, "maximum": 1.2},
+        "jaw_width": {"type": "number", "minimum": 0.85, "maximum": 1.15},
+        "cheek_depth": {"type": "number", "minimum": -0.004, "maximum": 0.004}
+      }
+    },
+    "body_shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shoulder_width": {"type": "number", "minimum": 0.9, "maximum": 1.1},
+        "pelvis_width": {"type": "number", "minimum": 0.9, "maximum": 1.1},
+        "torso_depth": {"type": "number", "minimum": 0.9, "maximum": 1.1},
+        "arm_length": {"type": "number", "minimum": 0.9, "maximum": 1.1},
+        "leg_length": {"type": "number", "minimum": 0.9, "maximum": 1.1}
+      }
+    }
+  }
+}
