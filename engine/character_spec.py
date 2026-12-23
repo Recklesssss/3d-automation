@@ -77,7 +77,10 @@ class CharacterSpec:
             color = getattr(self, name)
             if len(color) != 3 or any(not math.isfinite(float(v)) or not 0.0 <= float(v) <= 1.0 for v in color):
                 raise ValueError(f"{name} must contain three finite RGB values in [0, 1].")
-        allowed = set(PROFILE_DATA[self.archetype])
+        allowed = {
+            key for key, default in PROFILE_DATA[self.archetype].items()
+            if isinstance(default, tuple)
+        }
         for key, values in self.proportions.items():
             if key not in allowed:
                 raise ValueError(f"Unknown proportion field {key!r} for {self.archetype}.")
