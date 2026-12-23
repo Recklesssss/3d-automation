@@ -2,7 +2,7 @@
 
 The vendored OBJ is the MakeHuman HM08 base mesh, explicitly released as CC0.
 Only the OBJ primary body group is read; helper/joint geometry is ignored.
-The mesh is transformed from MakeHuman Y-up / -Z-forward convention into
+The mesh is transformed from MakeHuman Y-up / +Z-forward convention into
 this project's Blender convention (-Y forward, +Z up), then fitted to the
 existing character landmarks. No MPFB add-on or runtime dependency is required.
 """
