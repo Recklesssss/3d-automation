@@ -34,6 +34,7 @@ from character_parts import (
     torso_clothing_rings,
     trouser_leg_rings,
     hand_volume_profile,
+    hand_bmesh,
     make_fused_bmesh_object,
     ellipsoid_front_surface_y,
     sneaker_upper_rings,
@@ -273,8 +274,8 @@ def build_stylized_character(
 
     # Trouser seat and waistband (continuous overlap with the full-length legs)
     pelvis_rings = [
-        _oval_ring(0, 0, hip_z - 0.055 * s, waist_rx * 1.14, waist_ry * 1.12, 12, facet_jitter=0.0),
-        _oval_ring(0, 0, hip_z + 0.012 * s, waist_rx * 1.15, waist_ry * 1.12, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
+        _oval_ring(0, 0, hip_z - 0.045 * s, waist_rx * 1.04, waist_ry * 1.04, 12, facet_jitter=0.0),
+        _oval_ring(0, 0, hip_z + 0.018 * s, waist_rx * 1.06, waist_ry * 1.05, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
         _oval_ring(0, 0, waist_z + 0.010 * s, waist_rx * 1.04, waist_ry * 1.04, 12),
     ]
     _weight_single(_faceted_obj(f"{name}_TrouserSeat", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
@@ -294,7 +295,7 @@ def build_stylized_character(
     )
     head_obj = make_fused_volume_object(
         f"{name}_Head", col, head_volumes, m_skin,
-        voxel_size=0.010 * s, decimate_ratio=0.52,
+        voxel_size=0.017 * s, decimate_ratio=0.38,
     )
     _weight_single(head_obj, arm_obj, "head")
 
@@ -334,12 +335,17 @@ def build_stylized_character(
         _merge_bm(bm_lids, tube_path_bmesh(upper_lid, 0.0038 * s, 0.0030 * s, segments=7))
         _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0028 * s, 0.0022 * s, segments=7))
 
+        brow_z = ez + er * 1.55
+        brow_y = ellipsoid_front_surface_y(
+            ex, brow_z, skull_center_z,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - 0.009 * s
         brow = [
-            Vector((ex - er * 1.55, ey - 0.012 * s, ez + er * 1.38)),
-            Vector((ex, ey - 0.020 * s, ez + er * 1.88)),
-            Vector((ex + er * 1.55, ey - 0.012 * s, ez + er * 1.42)),
+            Vector((ex - er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.10)),
+            Vector((ex, brow_y - 0.003 * s, brow_z + er * 0.30)),
+            Vector((ex + er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.06)),
         ]
-        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.006 * s, 0.0045 * s, segments=7))
+        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.009 * s, 0.006 * s, segments=6))
 
     _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
@@ -350,7 +356,7 @@ def build_stylized_character(
     # 5. Tapered nose bridge and tip fused as one sculpted volume.
     nose_obj = make_fused_volume_object(
         f"{name}_Nose", col, nose_volume_profile(hz, head_rx, head_ry, head_rz, scale=s), m_skin,
-        voxel_size=0.006 * s, decimate_ratio=0.68,
+        voxel_size=0.011 * s, decimate_ratio=0.42,
     )
     _weight_single(nose_obj, arm_obj, "head")
 
@@ -368,7 +374,7 @@ def build_stylized_character(
         Vector((x, ellipsoid_front_surface_y(
             x, z, skull_center_z,
             head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
-        ) - 0.0015 * s, z))
+        ) - 0.010 * s, z))
         for x, z in mouth_xz
     ]
     _merge_bm(bm_mouth, tube_path_bmesh(
@@ -382,7 +388,7 @@ def build_stylized_character(
     )
     hair_obj = make_fused_bmesh_object(
         f"{name}_Hair", col, bm_hair, m_hair,
-        voxel_size=0.009 * s, decimate_ratio=0.56,
+        voxel_size=0.014 * s, decimate_ratio=0.40,
     )
     _weight_single(hair_obj, arm_obj, "head")
 
@@ -395,8 +401,8 @@ def build_stylized_character(
 
         # Relaxed Sleeve (flows seamlessly from sloped shoulder, angled outward along arm)
         sl_rings = [
-            _oval_ring(ax - sx * 0.046 * s, 0, sh_z + 0.010 * s, arm_r * 1.06, arm_r * 1.18, 10),
-            _oval_ring(ax + (ex - ax) * 0.25, 0.002 * s, sh_z - 0.050 * s, arm_r * 1.24, arm_r * 1.26, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
+            _oval_ring(ax - sx * 0.060 * s, 0, sh_z + 0.018 * s, arm_r * 1.34, arm_r * 1.34, 12),
+            _oval_ring(ax + (ex - ax) * 0.18, 0.002 * s, sh_z - 0.040 * s, arm_r * 1.28, arm_r * 1.28, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
             _oval_ring(ax + (ex - ax) * 0.54, 0.005 * s, sh_z - 0.115 * s, arm_r * 1.26, arm_r * 1.28, 10),
         ]
         _weight_single(_faceted_obj(f"{name}_Sleeve_{side}", _bm_loft(sl_rings), col, m_shirt), arm_obj, f"upper_arm_{side}")
@@ -413,15 +419,14 @@ def build_stylized_character(
         fa_rings = [
             _oval_ring(ex, 0.010 * s, el_z + 0.015 * s, arm_r * 0.92, arm_r * 0.92, 10),
             _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
-            _oval_ring(wx, -0.025 * s, wr_z, arm_r * 0.76, arm_r * 0.74, 10),
+            _oval_ring(wx, -0.030 * s, wr_z - 0.012 * s, arm_r * 0.82, arm_r * 0.80, 10),
         ]
         _weight_single(_faceted_obj(f"{name}_Forearm_{side}", _bm_loft(fa_rings), col, m_skin), arm_obj, f"forearm_{side}")
 
         # Named hand-part builder: palm, thumb and four tapered fingers.
-        hand_obj = make_fused_volume_object(
-            f"{name}_Hand_{side}", col,
-            hand_volume_profile(wx, wr_z, hd_z, sx, scale=s),
-            m_skin, voxel_size=0.006 * s, decimate_ratio=0.78,
+        hand_obj = _faceted_obj(
+            f"{name}_Hand_{side}",
+            hand_bmesh(wx, wr_z, hd_z, sx, scale=s), col, m_skin,
         )
         _weight_single(hand_obj, arm_obj, f"hand_{side}")
 
