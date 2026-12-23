@@ -214,28 +214,89 @@ def hand_volume_profile(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
     return volumes
 
 
+_HEAD_PROFILE = (
+    (0.035, 0.48, 0.56, -0.010),
+    (0.10, 0.62, 0.70, -0.014),
+    (0.22, 0.77, 0.84, -0.014),
+    (0.38, 0.88, 0.94, -0.006),
+    (0.56, 0.98, 1.00, 0.000),
+    (0.74, 1.03, 1.02, 0.004),
+    (0.90, 0.98, 0.98, 0.008),
+    (0.985, 0.76, 0.80, 0.010),
+)
+
+
+def _catmull_profile_value(a, b, c, d, t):
+    """Catmull-Rom interpolation for one anatomical profile channel."""
+    t2 = t * t
+    t3 = t2 * t
+    return 0.5 * (
+        2.0 * b + (-a + c) * t
+        + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+        + (-a + 3.0 * b - 3.0 * c + d) * t3
+    )
+
+
+def _head_profile_at_fraction(fraction):
+    """Interpolate width, depth and Y offset from the generated skull profile."""
+    fraction = max(_HEAD_PROFILE[0][0], min(_HEAD_PROFILE[-1][0], float(fraction)))
+    for index in range(len(_HEAD_PROFILE) - 1):
+        row_a, row_b = _HEAD_PROFILE[index], _HEAD_PROFILE[index + 1]
+        if row_a[0] <= fraction <= row_b[0]:
+            t = (fraction - row_a[0]) / (row_b[0] - row_a[0])
+            row_0 = _HEAD_PROFILE[max(0, index - 1)]
+            row_3 = _HEAD_PROFILE[min(len(_HEAD_PROFILE) - 1, index + 2)]
+            values = [
+                _catmull_profile_value(row_0[channel], row_a[channel], row_b[channel], row_3[channel], t)
+                for channel in (1, 2, 3)
+            ]
+            return max(0.05, values[0]), max(0.05, values[1]), values[2]
+    return tuple(_HEAD_PROFILE[-1][1:])
+
+
+def head_front_surface_y(x, z, head_b, head_t, head_rx, head_ry, scale=1.0):
+    """Return the front (-Y) surface of the same shaped loft used for the skull."""
+    height = float(head_t) - float(head_b)
+    if height <= 0.0:
+        raise ValueError("Head profile requires head_t greater than head_b.")
+    fraction = (float(z) - float(head_b)) / height
+    width, depth, center_y = _head_profile_at_fraction(fraction)
+    normalized_x = float(x) / (float(head_rx) * width)
+    remainder = 1.0 - normalized_x * normalized_x
+    if remainder <= 0.0:
+        raise ValueError("Facial anchor lies outside the shaped head profile.")
+    return center_y * float(scale) - float(head_ry) * depth * math.sqrt(remainder)
+
+
 def head_profile_rings(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0, segments=14):
-    """Build a clean jaw-to-crown head shell from controlled low-poly cross-sections."""
+    """Build a faceted jaw-to-crown loft with spline-smoothed profile sections."""
     s = float(scale)
     height = float(head_t) - float(head_b)
-    profile = (
-        (0.035, 0.48, 0.56, -0.010),
-        (0.10, 0.62, 0.70, -0.014),
-        (0.22, 0.77, 0.84, -0.014),
-        (0.38, 0.88, 0.94, -0.006),
-        (0.56, 0.98, 1.00, 0.000),
-        (0.74, 1.03, 1.02, 0.004),
-        (0.90, 0.98, 0.98, 0.008),
-        (0.985, 0.76, 0.80, 0.010),
-    )
+    if height <= 0.0 or segments < 6:
+        raise ValueError("Head loft requires positive height and at least six segments.")
     rings = []
-    for index, (fraction, width, depth, center_y) in enumerate(profile):
-        phase = 0.0
-        rings.append(oval_ring(
-            0.0, center_y * s, head_b + height * fraction,
-            head_rx * width, head_ry * depth, segments,
-            phase_rad=phase, facet_jitter=0.0,
-        ))
+    steps_per_span = 3
+    for index in range(len(_HEAD_PROFILE) - 1):
+        row_a, row_b = _HEAD_PROFILE[index], _HEAD_PROFILE[index + 1]
+        row_0 = _HEAD_PROFILE[max(0, index - 1)]
+        row_3 = _HEAD_PROFILE[min(len(_HEAD_PROFILE) - 1, index + 2)]
+        for step in range(steps_per_span):
+            t = step / steps_per_span
+            fraction = row_a[0] * (1.0 - t) + row_b[0] * t
+            width = max(0.05, _catmull_profile_value(row_0[1], row_a[1], row_b[1], row_3[1], t))
+            depth = max(0.05, _catmull_profile_value(row_0[2], row_a[2], row_b[2], row_3[2], t))
+            center_y = _catmull_profile_value(row_0[3], row_a[3], row_b[3], row_3[3], t)
+            rings.append(oval_ring(
+                0.0, center_y * s, head_b + height * fraction,
+                head_rx * width, head_ry * depth, segments,
+                phase_rad=0.0, facet_jitter=0.0,
+            ))
+    fraction, width, depth, center_y = _HEAD_PROFILE[-1]
+    rings.append(oval_ring(
+        0.0, center_y * s, head_b + height * fraction,
+        head_rx * width, head_ry * depth, segments,
+        phase_rad=0.0, facet_jitter=0.0,
+    ))
     return rings
 
 
