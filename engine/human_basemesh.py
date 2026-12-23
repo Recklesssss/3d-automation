@@ -290,6 +290,30 @@ def create_reference_body(
         bm.free()
         bpy.data.meshes.remove(mesh)
         raise RuntimeError("Complete MakeHuman body conversion produced an empty mesh.")
+
+    boundary_edges = sum(1 for edge in bm.edges if len(edge.link_faces) == 1)
+    non_manifold_edges = sum(1 for edge in bm.edges if len(edge.link_faces) != 2)
+    unseen_vertices = set(bm.verts)
+    connected_components = 0
+    while unseen_vertices:
+        connected_components += 1
+        pending = [unseen_vertices.pop()]
+        while pending:
+            vertex = pending.pop()
+            for edge in vertex.link_edges:
+                neighbor = edge.other_vert(vertex)
+                if neighbor in unseen_vertices:
+                    unseen_vertices.remove(neighbor)
+                    pending.append(neighbor)
+    if boundary_edges or non_manifold_edges or connected_components != 1:
+        bm.free()
+        bpy.data.meshes.remove(mesh)
+        raise RuntimeError(
+            f"Complete MakeHuman body topology is invalid: "
+            f"{boundary_edges} boundary edges, {non_manifold_edges} non-manifold "
+            f"edges, {connected_components} connected components."
+        )
+
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.to_mesh(mesh)
     bm.free()
@@ -315,6 +339,9 @@ def create_reference_body(
     obj["character_geometry_style"] = "whole_body_reference_facets"
     obj["character_source_vertex_count"] = len(used)
     obj["character_source_face_count"] = len(faces)
+    obj["character_source_boundary_edges"] = boundary_edges
+    obj["character_source_nonmanifold_edges"] = non_manifold_edges
+    obj["character_source_connected_components"] = connected_components
     obj["character_source_bounds"] = str({
         "min": source_mins,
         "max": source_maxs,
