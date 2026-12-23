@@ -6,6 +6,7 @@ geometry backend; no external asset or runtime dependency is introduced.
 """
 from __future__ import annotations
 
+import math
 import bpy
 import bmesh
 from mathutils import Euler, Vector
