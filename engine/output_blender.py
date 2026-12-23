@@ -418,8 +418,9 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
 
         required_parts = (
             "_Head", "_Sclera", "_Iris", "_Pupils", "_Eyelids", "_Brows",
-            "_Nose", "_Mouth", "_Hair", "_TorsoShirt", "_Hand_L", "_Hand_R",
-            "_ShoeUpper_L", "_ShoeUpper_R",
+            "_Nose", "_Mouth", "_Hair", "_TorsoShirt", "_TrouserSeat",
+            "_TrousersLeg_L", "_TrousersLeg_R", "_Hand_L", "_Hand_R",
+            "_ShoeUpper_L", "_ShoeUpper_R", "_ShoeLaces_L", "_ShoeLaces_R",
         )
         missing = [
             suffix for suffix in required_parts
