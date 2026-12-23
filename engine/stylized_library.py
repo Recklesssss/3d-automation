@@ -187,43 +187,6 @@ def build_stylized_character(
     arm_r, leg_r = profile["limb_radii"]
     shoe_w, shoe_l, shoe_h = profile["shoe_dimensions"]
 
-
-        s = 1.28 / 1.75
-        head_rx, head_ry, head_rz = 0.116, 0.130, 0.146
-        hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.61, 0.71, 0.83, 0.95, 0.99, 1.02, 1.31
-        sh_x, hip_x = 0.136, 0.074
-        el_x, wr_x = 0.172, 0.185
-        el_z, wr_z, hd_z = 0.79, 0.63, 0.53
-        kn_z, ak_z = 0.34, 0.082
-        waist_rx, waist_ry = 0.116, 0.088
-        chest_rx, chest_ry = 0.128, 0.096
-        arm_r, leg_r = 0.042, 0.062
-        shoe_w, shoe_l, shoe_h = 0.102, 0.215, 0.088
-    elif archetype == "adult_female":
-        s = 1.66 / 1.75
-        head_rx, head_ry, head_rz = 0.104, 0.118, 0.134
-        hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.89, 1.01, 1.18, 1.34, 1.39, 1.43, 1.70
-        sh_x, hip_x = 0.164, 0.090
-        el_x, wr_x = 0.205, 0.218
-        el_z, wr_z, hd_z = 1.10, 0.87, 0.75
-        kn_z, ak_z = 0.48, 0.092
-        waist_rx, waist_ry = 0.120, 0.090
-        chest_rx, chest_ry = 0.144, 0.102
-        arm_r, leg_r = 0.045, 0.070
-        shoe_w, shoe_l, shoe_h = 0.104, 0.242, 0.092
-    else:  # adult_male
-        s = 1.0
-        head_rx, head_ry, head_rz = 0.110, 0.124, 0.140
-        hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.92, 1.05, 1.22, 1.39, 1.44, 1.48, 1.77
-        sh_x, hip_x = 0.190, 0.096
-        el_x, wr_x = 0.236, 0.250
-        el_z, wr_z, hd_z = 1.14, 0.90, 0.77
-        kn_z, ak_z = 0.50, 0.096
-        waist_rx, waist_ry = 0.138, 0.102
-        chest_rx, chest_ry = 0.168, 0.116
-        arm_r, leg_r = 0.054, 0.080
-        shoe_w, shoe_l, shoe_h = 0.116, 0.268, 0.100
-
     m_shirt = _mat(f"{name}_Shirt", shirt_rgb, roughness=0.76)
     m_shorts = _mat(f"{name}_Shorts", shorts_rgb, roughness=0.80)
     m_shoe = _mat(f"{name}_Shoe", shoe_rgb, roughness=0.62)
