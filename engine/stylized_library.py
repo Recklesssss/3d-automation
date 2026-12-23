@@ -139,7 +139,7 @@ def _weight_z_blend(obj, arm_obj, z_low: float, bone_low: str, z_high: float, bo
 
 
 # ---------------------------------------------------------------------------
-# Universal Stylized Character Builder (19-bone rig, Storybook Faceted Style)
+# Reusable Faceted Character Builder (19-bone rig, Anatomical Volume Workflow)
 # ---------------------------------------------------------------------------
 
 def build_stylized_character(
@@ -150,7 +150,7 @@ def build_stylized_character(
     hair_style: str = "short_bangs",  # "short_bangs" | "quiff" | "ponytail" | "bun"
     shirt_rgb=(0.10, 0.40, 0.88),
     trousers_rgb=(0.18, 0.28, 0.44),
-    shorts_rgb=None,
+    trousers_rgb=None,
     shoe_rgb=(0.86, 0.16, 0.18),
     sole_rgb=(0.94, 0.94, 0.92),
     skin_rgb=(0.94, 0.76, 0.63),
@@ -208,7 +208,7 @@ def build_stylized_character(
     m_iris = _mat(f"{name}_Iris", (0.24, 0.15, 0.09), roughness=0.28)
     m_mouth = _mat(f"{name}_Mouth", (0.62, 0.34, 0.30), roughness=0.58)
 
-    # 1. Universal 19-bone Armature (-Y forward, +Z up)
+    # 1. Reusable 19-bone Armature (-Y forward, +Z up)
     arm_data = bpy.data.armatures.new(f"{name}_Rig")
     arm_obj = bpy.data.objects.new(name, arm_data)
     if engine_id:
@@ -277,7 +277,7 @@ def build_stylized_character(
     ]
     _weight_single(_faceted_obj(f"{name}_TrouserSeat", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
 
-    # Sturdy short neck
+    # Shaped neck with shoulder connection
     neck_rings = [
         _oval_ring(0, 0, chest_z + 0.010 * s, 0.060 * s, 0.058 * s, 10),
         _oval_ring(0, 0, head_b + 0.035 * s, 0.056 * s, 0.054 * s, 10),
@@ -566,9 +566,9 @@ def _clear_scene():
 def generate_library_files():
     LIB_DIR.mkdir(parents=True, exist_ok=True)
     specs = [
-        ("stylized_child_rigged.blend", "ChildBase", dict(archetype="child", hair_style="short_bangs", shirt_rgb=(0.10, 0.40, 0.88), shorts_rgb=(0.18, 0.28, 0.44), shoe_rgb=(0.86, 0.16, 0.18))),
-        ("stylized_adult_male_rigged.blend", "AdultMaleBase", dict(archetype="adult_male", hair_style="quiff", shirt_rgb=(0.95, 0.44, 0.10), shorts_rgb=(0.44, 0.14, 0.16), shoe_rgb=(0.88, 0.18, 0.18))),
-        ("stylized_adult_female_rigged.blend", "AdultFemaleBase", dict(archetype="adult_female", hair_style="ponytail", shirt_rgb=(0.84, 0.26, 0.36), shorts_rgb=(0.16, 0.20, 0.28), shoe_rgb=(0.90, 0.90, 0.92))),
+        ("stylized_child_rigged.blend", "ChildBase", dict(archetype="child", hair_style="short_bangs", shirt_rgb=(0.10, 0.40, 0.88), trousers_rgb=(0.18, 0.28, 0.44), shoe_rgb=(0.86, 0.16, 0.18))),
+        ("stylized_adult_male_rigged.blend", "AdultMaleBase", dict(archetype="adult_male", hair_style="quiff", shirt_rgb=(0.95, 0.44, 0.10), trousers_rgb=(0.44, 0.14, 0.16), shoe_rgb=(0.88, 0.18, 0.18))),
+        ("stylized_adult_female_rigged.blend", "AdultFemaleBase", dict(archetype="adult_female", hair_style="ponytail", shirt_rgb=(0.84, 0.26, 0.36), trousers_rgb=(0.16, 0.20, 0.28), shoe_rgb=(0.90, 0.90, 0.92))),
     ]
     for fname, cname, kwargs in specs:
         _clear_scene()
