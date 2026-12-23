@@ -477,6 +477,6 @@ def sneaker_upper_rings(x, shoe_width, shoe_length, shoe_height, scale=1.0):
 def sneaker_sole_rings(x, shoe_width, shoe_length, shoe_height, scale=1.0):
     s = float(scale)
     return [
-        oval_ring(x, -0.052 * s, 0.0, shoe_width * 0.58, shoe_length * 0.55, 12, front_scale=1.10, back_scale=0.92),
-        oval_ring(x, -0.052 * s, shoe_height * 0.32, shoe_width * 0.58, shoe_length * 0.55, 12, front_scale=1.10, back_scale=0.92),
+        oval_ring(x, -0.052 * s, 0.0, shoe_width * 0.54, shoe_length * 0.52, 12, front_scale=1.08, back_scale=0.94),
+        oval_ring(x, -0.052 * s, shoe_height * 0.20, shoe_width * 0.54, shoe_length * 0.52, 12, front_scale=1.08, back_scale=0.94),
     ]
