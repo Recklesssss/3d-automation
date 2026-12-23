@@ -31,7 +31,7 @@ from character_parts import (
     sneaker_upper_rings,
     sneaker_sole_rings,
 )
-from human_basemesh import create_reference_head, create_reference_hair_cap
+from human_basemesh import create_reference_body, create_reference_head, create_reference_hair_cap
 from character_geometry import tube_path_bmesh
 
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
@@ -142,7 +142,7 @@ def _weight_z_blend(obj, arm_obj, z_low: float, bone_low: str, z_high: float, bo
 # Reusable Faceted Character Builder (19-bone rig, Anatomical Volume Workflow)
 # ---------------------------------------------------------------------------
 
-def build_stylized_character(
+def _build_legacy_stylized_character(
     name: str,
     col,
     *,
@@ -511,6 +511,176 @@ def build_stylized_character(
         if obj is not arm_obj and obj.name.startswith(name + "_")
     ]
     return finalize_character_assembly(arm_obj, component_objects, spec)
+
+
+
+def build_stylized_character(
+    name: str,
+    col,
+    *,
+    archetype: str = "child",
+    hair_style: str = "short_bangs",
+    shirt_rgb=(0.10, 0.40, 0.88),
+    trousers_rgb=(0.18, 0.28, 0.44),
+    shorts_rgb=None,
+    shoe_rgb=(0.86, 0.16, 0.18),
+    sole_rgb=(0.94, 0.94, 0.92),
+    skin_rgb=(0.94, 0.76, 0.63),
+    hair_rgb=(0.30, 0.18, 0.11),
+    engine_id: str | None = None,
+    spec: CharacterSpec | dict | None = None,
+):
+    """Build the complete-body reference foundation, without detail layers.
+
+    The complete MakeHuman body is the sole character geometry foundation in
+    this stage. Facial parts, hair, clothing, shoes, and decorative meshes are
+    intentionally deferred until the whole-body silhouette and facet style
+    have been accepted.
+    """
+    if spec is None:
+        spec = CharacterSpec(
+            archetype=archetype,
+            hair_style=hair_style,
+            shirt_rgb=tuple(shirt_rgb),
+            trousers_rgb=tuple(shorts_rgb if shorts_rgb is not None else trousers_rgb),
+            shoe_rgb=tuple(shoe_rgb),
+            sole_rgb=tuple(sole_rgb),
+            skin_rgb=tuple(skin_rgb),
+            hair_rgb=tuple(hair_rgb),
+        ).validated()
+    elif isinstance(spec, dict):
+        merged = {
+            "archetype": archetype,
+            "hair_style": hair_style,
+            "shirt_rgb": tuple(shirt_rgb),
+            "trousers_rgb": tuple(shorts_rgb if shorts_rgb is not None else trousers_rgb),
+            "shoe_rgb": tuple(shoe_rgb),
+            "sole_rgb": tuple(sole_rgb),
+            "skin_rgb": tuple(skin_rgb),
+            "hair_rgb": tuple(hair_rgb),
+        }
+        merged.update(spec)
+        spec = CharacterSpec.from_mapping(merged)
+    elif not isinstance(spec, CharacterSpec):
+        raise TypeError("spec must be a CharacterSpec or mapping.")
+    else:
+        spec.validated()
+
+    profile = resolve_profile(spec)
+    scale = float(profile["scale"])
+    hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = profile["landmarks"]
+    shoulder_x, hip_x = profile["shoulder_hip_width"]
+    elbow_x, wrist_x = profile["elbow_wrist_x"]
+    elbow_z, wrist_z, hand_z = profile["elbow_wrist_hand_z"]
+    knee_z, ankle_z = profile["knee_ankle_z"]
+
+    skin_material = _mat(
+        f"{name}_BaseSurface",
+        spec.skin_rgb,
+        roughness=0.72,
+    )
+
+    # Keep the established 19-bone interface. At this foundation stage the
+    # complete surface is root-weighted; anatomical weights are a later,
+    # separately verified milestone and are not simulated here.
+    armature_data = bpy.data.armatures.new(f"{name}_Rig")
+    armature = bpy.data.objects.new(name, armature_data)
+    if engine_id:
+        armature["engine_id"] = engine_id
+    armature.rotation_mode = "XYZ"
+    _link(armature, col)
+
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="EDIT")
+    edit_bones = armature_data.edit_bones
+    forward = Vector((0.0, -1.0, 0.0))
+
+    def add_bone(bone_name, head, tail, parent=None, connect=False):
+        bone = edit_bones.new(bone_name)
+        bone.head = Vector(head)
+        bone.tail = Vector(tail)
+        bone.align_roll(forward)
+        if parent:
+            bone.parent = edit_bones[parent]
+            bone.use_connect = connect
+        return bone
+
+    add_bone("root", (0, 0, 0), (0, -0.22 * scale, 0))
+    add_bone("hips", (0, 0, hip_z), (0, 0, waist_z), "root")
+    add_bone("spine", (0, 0, waist_z), (0, 0, mid_z), "hips", True)
+    add_bone("chest", (0, 0, mid_z), (0, 0, chest_z), "spine", True)
+    add_bone("neck", (0, 0, chest_z), (0, 0, head_b), "chest", True)
+    add_bone("head", (0, 0, head_b), (0, 0, head_t), "neck", True)
+    add_bone(
+        "jaw",
+        (0, -0.02, head_b + 0.045 * scale),
+        (0, -0.09, head_b + 0.03 * scale),
+        "head",
+    )
+
+    for side, sign in (("R", -1.0), ("L", 1.0)):
+        add_bone(
+            f"upper_arm_{side}",
+            (sign * shoulder_x, 0, chest_z - 0.03 * scale),
+            (sign * elbow_x, 0.01 * scale, elbow_z),
+            "chest",
+        )
+        add_bone(
+            f"forearm_{side}",
+            (sign * elbow_x, 0.01 * scale, elbow_z),
+            (sign * wrist_x, -0.025 * scale, wrist_z),
+            f"upper_arm_{side}",
+            True,
+        )
+        add_bone(
+            f"hand_{side}",
+            (sign * wrist_x, -0.025 * scale, wrist_z),
+            (sign * wrist_x, -0.035 * scale, hand_z),
+            f"forearm_{side}",
+            True,
+        )
+        add_bone(
+            f"thigh_{side}",
+            (sign * hip_x, 0, hip_z),
+            (sign * hip_x, 0, knee_z),
+            "hips",
+        )
+        add_bone(
+            f"shin_{side}",
+            (sign * hip_x, 0, knee_z),
+            (sign * hip_x, 0, ankle_z),
+            f"thigh_{side}",
+            True,
+        )
+        add_bone(
+            f"foot_{side}",
+            (sign * hip_x, 0, ankle_z),
+            (sign * hip_x, -0.15 * scale, 0.02 * scale),
+            f"shin_{side}",
+            True,
+        )
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    body = create_reference_body(
+        f"{name}_BodyBase",
+        col,
+        skin_material,
+        target_height=float(profile["reference_height"]),
+        decimate_ratio=0.40,
+    )
+    _weight_single(body, armature, "root")
+
+    if spec.height is not None:
+        armature["character_requested_height_scale"] = float(
+            profile["requested_height_scale"]
+        )
+    armature["character_base_mesh"] = body.name
+    armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
+    armature["character_geometry_stage"] = "whole_body_silhouette_and_facets"
+    armature["character_rigging_stage"] = "root_weighted_foundation_only"
+
+    return finalize_character_assembly(armature, [body], spec)
 
 
 # ---------------------------------------------------------------------------
