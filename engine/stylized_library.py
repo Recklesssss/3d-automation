@@ -28,19 +28,14 @@ from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval
 from character_assembly import finalize_character_assembly
 from character_parts import (
     build_chunky_hair_bmesh,
-    head_profile_rings,
-    head_volume_profile,
-    make_fused_volume_object,
-    nose_volume_profile,
     torso_clothing_rings,
     trouser_leg_rings,
-    hand_volume_profile,
     hand_bmesh,
     make_fused_bmesh_object,
-    ellipsoid_front_surface_y,
-        sneaker_upper_rings,
+    sneaker_upper_rings,
     sneaker_sole_rings,
 )
+from human_basemesh import create_reference_head, create_reference_hair_cap
 from character_geometry import tube_path_bmesh
 
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
@@ -288,25 +283,21 @@ def build_stylized_character(
     ]
     _weight_single(_faceted_obj(f"{name}_Neck", _bm_loft(neck_rings), col, m_skin), arm_obj, "neck")
 
-    # 3. Fused anatomical head: skull, jaw, chin, cheeks, brow ridge and ears.
-    hz = (head_b + head_t) * 0.5
-    h_span = head_t - head_b
-    head_obj = make_fused_volume_object(
+    # 3. Reference head extracted from the original MakeHuman base topology.
+    # This replaces the oversized fused ellipsoid head and preserves real human
+    # facial transitions, ears, jaw, and nose as one continuous surface.
+    head_obj, head_transform = create_reference_head(
         f"{name}_Head",
         col,
-        head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=s),
         m_skin,
-        voxel_size=max(0.0028, head_rx * 0.028),
-        decimate_ratio=0.28,
-        triangulate=True,
-        smooth_iterations=3,
-        smooth_factor=0.55,
+        head_b=head_b,
+        head_t=head_t,
+        head_rx=head_rx,
+        head_ry=head_ry,
     )
     _weight_single(head_obj, arm_obj, "head")
 
     def face_surface_y(x, z):
-        # Query the final fused head mesh, not a simplified ellipsoid estimate.
-        # This keeps eyes, nose, brows and mouth seated on the actual cheeks/jaw.
         origin = Vector((float(x), -1.0, float(z)))
         hit, location, _normal, _face_index = head_obj.ray_cast(
             origin, Vector((0.0, 1.0, 0.0))
@@ -324,11 +315,10 @@ def build_stylized_character(
     bm_lids = bmesh.new()
     bm_brows = bmesh.new()
     for sx in (-1.0, 1.0):
-        ex = sx * head_rx * 0.43
-        # Almond-shaped eyes are shallow and partially seated in the sockets.
-        ez = hz + head_rz * 0.035
-        er = head_rx * 0.135
-        skull_center_z = hz + 0.018 * s
+        ex = sx * head_rx * 0.34
+        # Small almond-shaped eyes sit in the source mesh's actual eye region.
+        ez = head_b + (head_t - head_b) * 0.62
+        er = head_rx * 0.105
         ey = face_surface_y(ex, ez) + er * 0.20
         _add_ico(bm_sclera, (ex, ey, ez),
                  (er * 1.20, er * 0.22, er * 0.68), subdiv=2)
@@ -365,51 +355,23 @@ def build_stylized_character(
     _weight_single(_faceted_obj(f"{name}_Eyelids", bm_lids, col, m_skin), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Brows", bm_brows, col, m_hair), arm_obj, "head")
 
-    # 5. One controlled low-poly nose profile: no voxel pinching or nostril tabs.
-    nose_rings = [
-        _oval_ring(0, face_surface_y(0, hz + 0.020 * s) - 0.004 * s, hz + 0.020 * s, 0.012 * s, 0.010 * s, 8),
-        _oval_ring(0, face_surface_y(0, hz - 0.004 * s) - 0.010 * s, hz - 0.004 * s, 0.015 * s, 0.013 * s, 8, phase_rad=math.pi / 8),
-        _oval_ring(0, face_surface_y(0, hz - 0.035 * s) - 0.018 * s, hz - 0.035 * s, 0.018 * s, 0.016 * s, 8),
-        _oval_ring(0, face_surface_y(0, hz - 0.054 * s) - 0.011 * s, hz - 0.054 * s, 0.010 * s, 0.009 * s, 8, phase_rad=math.pi / 8),
-    ]
-    nose_obj = _faceted_obj(f"{name}_Nose", _bm_loft(nose_rings), col, m_skin)
-    _weight_single(nose_obj, arm_obj, "head")
+    # The MakeHuman source topology already contains the nose, lips, jaw,
+    # and ears. Do not stack extra nose or mouth volumes over those features.
 
-    # 6. A curved smile follows the muzzle plane instead of a straight bar.
-    bm_mouth = bmesh.new()
-    mouth_xz = [
-        (-0.052 * s, hz - head_rz * 0.40),
-        (-0.028 * s, hz - head_rz * 0.445),
-        (0.0, hz - head_rz * 0.455),
-        (0.028 * s, hz - head_rz * 0.445),
-        (0.052 * s, hz - head_rz * 0.40),
-    ]
-    skull_center_z = hz + 0.018 * s
-    mouth_points = [
-        Vector((x, face_surface_y(x, z) - 0.010 * s, z))
-        for x, z in mouth_xz
-    ]
-    _merge_bm(bm_mouth, tube_path_bmesh(
-        mouth_points, 0.0065 * s, 0.0048 * s, segments=7
-    ))
-    _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
+    # 7. Tight source-topology scalp cap plus a few deliberate swept locks.
+    hair_cap_obj = create_reference_hair_cap(
+        f"{name}_HairCap",
+        col,
+        m_hair,
+        head_transform,
+        scale=s,
+    )
+    _weight_single(hair_cap_obj, arm_obj, "head")
 
-    # 7. Volumetric scalp with individually swept, angular hair clumps.
     bm_hair = build_chunky_hair_bmesh(
         hz, head_rx, head_ry, head_rz, s, hair_style
     )
-    # Keep the designed broad hair facets intact; voxel remeshing this
-    # assembly was creating noisy micro-facets and pinched clump intersections.
-    hair_obj = make_fused_bmesh_object(
-        f"{name}_Hair",
-        col,
-        bm_hair,
-        m_hair,
-        voxel_size=max(0.0025, head_rx * 0.025),
-        decimate_ratio=0.24,
-        smooth_iterations=2,
-        smooth_factor=0.28,
-    )
+    hair_obj = _faceted_obj(f"{name}_HairLocks", bm_hair, col, m_hair)
     _weight_single(hair_obj, arm_obj, "head")
 
     # 8. Sculpted sleeves, hands, fitted trousers and sneakers
