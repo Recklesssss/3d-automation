@@ -15,16 +15,16 @@
   },
   "reference_body_bounds": {
     "min": [
-      -0.5218664403610093,
-      -0.22253102668612032,
+      -0.5308126601006864,
+      -0.2263458748315115,
       0.0007960790911008996
     ],
     "max": [
-      0.5218664403610093,
-      0.22253102668612032,
+      0.5308126601006864,
+      0.2263458748315115,
       1.7495404875502394
     ],
-    "derivation": "Object dimensions divided by the uniform armature/body world scale; Z bounds recovered from world bounding-box limits divided by the same scale."
+    "derivation": "X/Y extents recovered from the rotated world bounding-box extents and the reported Z-rotation matrix; Z extents recovered from world Z bounds and the uniform Z scale. The reference origin is centered on X/Y and grounded in Z."
   },
   "bones": [
     {
