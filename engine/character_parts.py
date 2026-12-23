@@ -232,9 +232,9 @@ def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
          "radii": (head_rx * 0.48, head_ry * 0.48, head_rz * 0.32)},
         {"name": "brow_ridge", "center": (0, -head_ry * 0.70, center + height * 0.18),
          "radii": (head_rx * 0.78, head_ry * 0.30, head_rz * 0.15)},
-        {"name": "ear_L", "center": (head_rx * 0.96, 0.002 * s, center - height * 0.06),
-         "radii": (head_rx * 0.25, head_ry * 0.25, head_rz * 0.34)},
-        {"name": "ear_R", "center": (-head_rx * 0.96, 0.002 * s, center - height * 0.06),
+        {"name": "ear_L", "center": (head_rx * 0.91, 0.002 * s, center - height * 0.04),
+         "radii": (head_rx * 0.20, head_ry * 0.16, head_rz * 0.29)},
+        {"name": "ear_R", "center": (-head_rx * 0.91, 0.002 * s, center - height * 0.04),
          "radii": (head_rx * 0.25, head_ry * 0.25, head_rz * 0.34)},
     ]
 
@@ -250,13 +250,13 @@ def nose_volume_profile(center_z, head_rx, head_ry, head_rz, scale=1.0):
     return [
         {"name": "bridge",
          "center": (0, ellipsoid_front_surface_y(0, bridge_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.010 * s, bridge_z),
-         "radii": (0.022 * s, 0.026 * s, 0.052 * s)},
+         "radii": (0.016 * s, 0.018 * s, 0.044 * s)},
         {"name": "tip",
          "center": (0, ellipsoid_front_surface_y(0, tip_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.012 * s, tip_z),
-         "radii": (0.027 * s, 0.026 * s, 0.023 * s)},
+         "radii": (0.020 * s, 0.019 * s, 0.018 * s)},
         {"name": "ala_L",
          "center": (0.021 * s, ellipsoid_front_surface_y(0.021 * s, wing_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.004 * s, wing_z),
-         "radii": (0.011 * s, 0.013 * s, 0.009 * s)},
+         "radii": (0.008 * s, 0.010 * s, 0.007 * s)},
         {"name": "ala_R",
          "center": (-0.021 * s, ellipsoid_front_surface_y(-0.021 * s, wing_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.004 * s, wing_z),
          "radii": (0.011 * s, 0.013 * s, 0.009 * s)},
@@ -322,16 +322,7 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
                 [(0.060 * s, 0.052 * s), (0.050 * s, 0.043 * s), (0.018 * s, 0.015 * s)],
                 segments=7,
             )
-        # Short front clumps break the hairline into readable locks.
-        for index, offset in enumerate((-0.72, -0.36, 0.0, 0.36, 0.72)):
-            x = offset * head_rx
-            add_lock(
-                [(x * 0.92, -head_ry * 0.62, center_z + head_rz * 0.66),
-                 (x, -head_ry * 1.02, center_z + head_rz * 0.48),
-                 (x * 0.82, -head_ry * 1.12, center_z + head_rz * 0.12)],
-                [(0.040 * s, 0.030 * s), (0.034 * s, 0.025 * s), (0.012 * s, 0.010 * s)],
-                segments=6,
-            )
+        # Keep the forehead and brows exposed; quiff locks sweep upward/back.
     elif hair_style == "short_bangs":
         for index, offset in enumerate((-0.82, -0.46, -0.12, 0.26, 0.66, 0.90)):
             x = offset * head_rx
@@ -426,11 +417,11 @@ def hand_bmesh(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
         segments=8,
     ))
     # Fingers have rounded tips and a gentle fan rather than parallel spikes.
-    finger_lengths = (0.061, 0.071, 0.067, 0.056)
-    finger_radii = (0.0100, 0.0105, 0.0100, 0.0092)
+    finger_lengths = (0.066, 0.076, 0.071, 0.061)
+    finger_radii = (0.0078, 0.0082, 0.0078, 0.0072)
     for index, length in enumerate(finger_lengths):
         fan = (index - 1.5) / 1.5
-        offset = fan * 0.018 * s
+        offset = fan * 0.021 * s
         root = Vector((wrist_x + offset, -0.047 * s, hand_z + 0.010 * s))
         mid = Vector((wrist_x + offset + sx * fan * 0.004 * s,
                       -0.060 * s, hand_z - length * 0.54 * s))
