@@ -495,16 +495,28 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
                 f"foundation range: {evaluated_face_count} faces (expected 500-3500)."
             )
         arm_obj["character_evaluated_body_face_count"] = evaluated_face_count
-        # A bounding-box test alone can accept a bone floating in empty space
-        # beside a limb. Use parity ray tests against the evaluated, decimated
-        # closed body surface for interior samples along every rest bone.
+        # Verify containment with parity rays along all three axes. A
+        # majority vote makes the test resilient to near-tangent hits and
+        # triangulation seams that can mislead a single fixed ray direction.
         body_bvh = BVHTree.FromObject(body_base, depsgraph)
-        def point_is_inside_body(point):
-            origin = Vector((body_min[0] - tolerance * 2.0, point.y + 0.000137, point.z + 0.000293))
-            direction = Vector((1.0, 0.0, 0.0))
-            max_distance = point.x - origin.x
+        ray_axes = (
+            (0, Vector((1.0, 0.0, 0.0))),
+            (1, Vector((0.0, 1.0, 0.0))),
+            (2, Vector((0.0, 0.0, 1.0))),
+        )
+
+        def ray_parity(point, axis, direction):
+            origin = point.copy()
+            origin[axis] = body_min[axis] - tolerance * 3.0
+            # Tiny deterministic offsets avoid repeatedly hitting shared
+            # triangle edges while preserving the tested point's location.
+            for other_axis in range(3):
+                if other_axis != axis:
+                    origin[other_axis] += tolerance * (0.037 + 0.019 * other_axis)
+            max_distance = body_max[axis] - origin[axis] + tolerance * 4.0
             intersections = 0
             travelled = 0.0
+            epsilon = max(tolerance * 0.01, 1e-6)
             while travelled < max_distance:
                 hit, _normal, _face_index, hit_distance = body_bvh.ray_cast(
                     origin, direction, max_distance - travelled
@@ -512,10 +524,17 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
                 if hit is None:
                     break
                 intersections += 1
-                step = max(float(hit_distance), 0.0) + 1e-4
+                step = max(float(hit_distance), 0.0) + epsilon
                 origin += direction * step
                 travelled += step
             return intersections % 2 == 1
+
+        def point_is_inside_body(point):
+            inside_votes = sum(
+                1 for axis, direction in ray_axes
+                if ray_parity(point, axis, direction)
+            )
+            return inside_votes >= 2
 
         outside_samples = []
         for bone in arm_obj.data.bones:
