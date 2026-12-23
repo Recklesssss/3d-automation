@@ -662,7 +662,7 @@ class MiddleLayerEngine:
                     )
                 )
 
-            if obj["type"] not in ("camera", "light", "humanoid", "dragon_head_sculpt", "records_short") and "dimensions" in obj:
+            if obj["type"] not in ("camera", "light", "humanoid", "stylized_character", "dragon_head_sculpt", "records_short") and "dimensions" in obj:
                 ew, ed, eh = get_box_dimensions(obj)
                 ad = tel.get("dimensions", [0, 0, 0])
                 max_dim_err = max(abs(ew - ad[0]), abs(ed - ad[1]), abs(eh - ad[2]))
