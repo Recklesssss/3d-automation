@@ -1120,9 +1120,12 @@
       "version": "1.0.0",
       "name": "Spawn Reference-Style Faceted Rigged Character",
       "category": "character",
-      "description": "Builds a moderately detailed, flat-shaded faceted humanoid through the shared character library, with shaped skull sections, visible sclera/iris/pupils, eyelid and brow forms, tapered nose and mouth, layered geometric hair, distinct fingers, clothing and the shared 19-bone armature.",
+      "description": "Builds a reusable faceted humanoid from a validated structured character specification, named proportion profiles, shared procedural geometry vocabulary, and deterministic body-part assembly. The same specification reproduces the same character geometry and materials.",
       "status": "registered",
       "parameters_schema": {
+        "$defs": {
+          "rgb": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0, "maximum": 1}}
+        },
         "type": "object",
         "required": [
           "archetype",
@@ -1152,6 +1155,30 @@
               "ponytail",
               "bun"
             ]
+          },
+          "character_spec": {
+            "type": "object",
+            "description": "Optional complete, versioned character specification. When supplied, it controls archetype, hairstyle, colors, height, and named proportion overrides.",
+            "properties": {
+              "archetype": {"type": "string", "enum": ["child", "adult_male", "adult_female"]},
+              "hair_style": {"type": "string", "enum": ["short_bangs", "quiff", "ponytail", "bun"]},
+              "shirt_rgb": {"$ref": "#/$defs/rgb"},
+              "shorts_rgb": {"$ref": "#/$defs/rgb"},
+              "shoe_rgb": {"$ref": "#/$defs/rgb"},
+              "sole_rgb": {"$ref": "#/$defs/rgb"},
+              "skin_rgb": {"$ref": "#/$defs/rgb"},
+              "hair_rgb": {"$ref": "#/$defs/rgb"},
+              "height": {"type": "number", "exclusiveMinimum": 0},
+              "proportions": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {"type": "number", "exclusiveMinimum": 0}
+                }
+              }
+            },
+            "additionalProperties": false
           },
           "shirt_rgb": {
             "type": "array",
