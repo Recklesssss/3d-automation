@@ -677,13 +677,13 @@ class MiddleLayerEngine:
                     unit="meters",
                 )
 
-            if obj["type"] == "humanoid":
+            if obj["type"] in ("humanoid", "stylized_character"):
                 bcount = tel.get("properties", {}).get("bone_count", 0)
                 add_check(
-                    f"Humanoid '{oid}' has skeletal armature with bones",
-                    "passed" if bcount >= 16 else "failed",
+                    f"Character '{oid}' has the shared skeletal armature",
+                    "passed" if bcount == 19 else "failed",
                     target_id=oid,
-                    expected=">= 16 bones",
+                    expected="19 bones",
                     actual=bcount,
                 )
 
