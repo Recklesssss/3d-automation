@@ -826,6 +826,45 @@ class MiddleLayerEngine:
                             },
                         )
 
+                        animation_mesh_tests = body_props.get(
+                            "animation_mesh_deformation_tests", []
+                        )
+                        animation_test_by_frame = {
+                            int(item.get("frame", -1)): item
+                            for item in animation_mesh_tests
+                        }
+                        expected_animation_frames = sorted({
+                            int(keyframe["frame"])
+                            for animation in construction.get("animations", [])
+                            if animation.get("target_id") == oid
+                            for keyframe in animation.get("keyframes", [])
+                        })
+                        frame_coverage_ok = (
+                            bool(expected_animation_frames)
+                            and set(animation_test_by_frame) == set(expected_animation_frames)
+                        )
+                        animation_mesh_ok = (
+                            frame_coverage_ok
+                            and all(
+                                animation_test_by_frame[frame].get("passed", False)
+                                for frame in expected_animation_frames
+                            )
+                        )
+                        add_check(
+                            f"Character '{oid}' body mesh deforms through the complete animation",
+                            "passed" if animation_mesh_ok else "failed",
+                            target_id=body_id,
+                            expected={
+                                "sampled_frames": expected_animation_frames,
+                                "intermediate_frames": "measurable mesh movement",
+                                "final_frame": "returns to first-frame pose",
+                            },
+                            actual={
+                                "frame_coverage_ok": frame_coverage_ok,
+                                "tests": animation_mesh_tests,
+                            },
+                        )
+
             if obj["type"] == "dragon_head_sculpt":
                 # Sum vertices across sculpted child meshes reported in telemetry
                 prefix = f"{oid}_"
