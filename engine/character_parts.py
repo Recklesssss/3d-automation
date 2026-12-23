@@ -10,7 +10,7 @@ import bpy
 import bmesh
 from mathutils import Euler, Vector
 
-from character_geometry import tube_path_bmesh
+from character_geometry import oval_ring, tube_path_bmesh
 
 
 def _merge_bmesh(destination, source):
@@ -261,3 +261,85 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
             )
 
     return bm
+
+
+def torso_clothing_rings(waist_z, mid_z, chest_z, waist_rx, waist_ry,
+                         chest_rx, chest_ry, scale=1.0, segments=14):
+    """Return the fitted shirt's named waist-to-shoulder profile rings."""
+    s = float(scale)
+    return [
+        oval_ring(0, 0, waist_z - 0.058 * s, waist_rx * 1.18, waist_ry * 1.18, segments, facet_jitter=0.028),
+        oval_ring(0, 0, waist_z + 0.015 * s, waist_rx * 1.08, waist_ry * 1.08, segments, phase_rad=math.pi / segments, facet_jitter=0.025),
+        oval_ring(0, 0, mid_z, (waist_rx + chest_rx) * 0.52, (waist_ry + chest_ry) * 0.52, segments, facet_jitter=0.025),
+        oval_ring(0, 0, chest_z - 0.035 * s, chest_rx * 1.02, chest_ry * 1.02, segments, phase_rad=math.pi / segments, facet_jitter=0.022),
+        oval_ring(0, 0, chest_z + 0.008 * s, chest_rx * 0.78, chest_ry * 0.84, segments),
+        oval_ring(0, 0, chest_z + 0.032 * s, 0.078 * s, 0.074 * s, segments),
+    ]
+
+
+def trouser_leg_rings(x, hip_z, knee_z, ankle_z, leg_radius, scale=1.0, segments=14):
+    """Return one tailored trouser-leg profile from hip to ankle."""
+    s = float(scale)
+    r = float(leg_radius)
+    return [
+        oval_ring(x * 0.92, 0, hip_z + 0.040 * s, r * 1.22, r * 1.24, segments),
+        oval_ring(x * 0.96, 0, hip_z - 0.070 * s, r * 1.14, r * 1.15, segments, phase_rad=math.pi / segments),
+        oval_ring(x, 0, (hip_z + knee_z) * 0.52, r * 1.02, r * 1.04, segments, facet_jitter=0.010),
+        oval_ring(x, 0, knee_z + 0.055 * s, r * 0.90, r * 0.94, segments),
+        oval_ring(x, 0, knee_z, r * 0.88, r * 0.90, segments, phase_rad=math.pi / segments),
+        oval_ring(x, 0.006 * s, (knee_z + ankle_z) * 0.52, r * 0.84, r * 0.88, segments, facet_jitter=0.012),
+        oval_ring(x, 0.004 * s, ankle_z + 0.075 * s, r * 0.78, r * 0.82, segments),
+        oval_ring(x, 0.002 * s, ankle_z + 0.015 * s, r * 0.78, r * 0.82, segments),
+    ]
+
+
+def hand_bmesh(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
+    """Build a palm, thumb, and four individually shaped fingers as one mesh."""
+    s = float(scale)
+    sx = float(side_sign)
+    bm = bmesh.new()
+    palm_rings = [
+        oval_ring(wrist_x, -0.025 * s, wrist_z + 0.006 * s, 0.027 * s, 0.032 * s, 10),
+        oval_ring(wrist_x, -0.028 * s, (wrist_z + hand_z) * 0.5 + 0.010 * s, 0.029 * s, 0.040 * s, 10, phase_rad=math.pi / 10),
+        oval_ring(wrist_x - sx * 0.005 * s, -0.034 * s, hand_z + 0.016 * s, 0.024 * s, 0.036 * s, 10),
+        oval_ring(wrist_x - sx * 0.008 * s, -0.038 * s, hand_z, 0.016 * s, 0.024 * s, 10),
+    ]
+    _merge_bmesh(bm, loft_rings(palm_rings))
+    _merge_bmesh(bm, tube_path_bmesh(
+        [Vector((wrist_x - sx * 0.014 * s, -0.044 * s, wrist_z - 0.010 * s)),
+         Vector((wrist_x - sx * 0.026 * s, -0.068 * s, wrist_z - 0.048 * s))],
+        0.015 * s, 0.014 * s, segments=7
+    ))
+    finger_lengths = (0.050, 0.060, 0.056, 0.046)
+    finger_radii = (0.0068, 0.0074, 0.0070, 0.0060)
+    for index, length in enumerate(finger_lengths):
+        offset = (index - 1.5) * 0.013 * s
+        root = Vector((wrist_x + offset, -0.047 * s, hand_z + 0.006 * s))
+        tip = Vector((wrist_x + offset + sx * (index - 1.5) * 0.0018 * s,
+                      -0.053 * s, hand_z - length * s))
+        radius = finger_radii[index] * s
+        _merge_bmesh(bm, tube_path_bmesh(
+            [root, root.lerp(tip, 0.58), tip],
+            [radius, radius * 0.88, radius * 0.30],
+            [radius * 0.88, radius * 0.78, radius * 0.28],
+            segments=6,
+        ))
+    return bm
+
+
+def sneaker_upper_rings(x, shoe_width, shoe_length, shoe_height, scale=1.0):
+    s = float(scale)
+    return [
+        oval_ring(x, -0.052 * s, shoe_height * 0.28, shoe_width * 0.54, shoe_length * 0.52, 12, front_scale=1.10, back_scale=0.90),
+        oval_ring(x, -0.048 * s, shoe_height * 0.58, shoe_width * 0.50, shoe_length * 0.48, 12, front_scale=1.06, back_scale=0.88, phase_rad=math.pi / 12),
+        oval_ring(x, -0.020 * s, shoe_height * 0.88, shoe_width * 0.46, shoe_length * 0.34, 12, front_scale=0.92, back_scale=0.88),
+        oval_ring(x, -0.004 * s, shoe_height * 1.12, shoe_width * 0.42, shoe_length * 0.24, 12),
+    ]
+
+
+def sneaker_sole_rings(x, shoe_width, shoe_length, shoe_height, scale=1.0):
+    s = float(scale)
+    return [
+        oval_ring(x, -0.052 * s, 0.0, shoe_width * 0.58, shoe_length * 0.55, 12, front_scale=1.10, back_scale=0.92),
+        oval_ring(x, -0.052 * s, shoe_height * 0.32, shoe_width * 0.58, shoe_length * 0.55, 12, front_scale=1.10, back_scale=0.92),
+    ]
