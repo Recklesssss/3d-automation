@@ -147,10 +147,14 @@ def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
 def nose_volume_profile(center_z, head_ry, scale=1.0):
     s = float(scale)
     return [
-        {"name": "bridge", "center": (0, -head_ry * 0.94, center_z + 0.016 * s),
-         "radii": (0.022 * s, 0.036 * s, 0.055 * s)},
-        {"name": "tip", "center": (0, -head_ry * 1.18, center_z - 0.024 * s),
-         "radii": (0.030 * s, 0.032 * s, 0.025 * s)},
+        {"name": "bridge", "center": (0, -head_ry * 1.00, center_z + 0.020 * s),
+         "radii": (0.027 * s, 0.042 * s, 0.066 * s)},
+        {"name": "tip", "center": (0, -head_ry * 1.27, center_z - 0.025 * s),
+         "radii": (0.037 * s, 0.043 * s, 0.032 * s)},
+        {"name": "ala_L", "center": (0.026 * s, -head_ry * 1.16, center_z - 0.043 * s),
+         "radii": (0.016 * s, 0.024 * s, 0.014 * s)},
+        {"name": "ala_R", "center": (-0.026 * s, -head_ry * 1.16, center_z - 0.043 * s),
+         "radii": (0.016 * s, 0.024 * s, 0.014 * s)},
     ]
 
 
@@ -183,14 +187,11 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
         add_chunky_hair_lock(bm, points, section_radii, segments=segments)
 
     # A shaped scalp volume; the separate locks create the broad, deliberate clumps.
+    # Keep the scalp mass compact; the swept locks must define the silhouette
+    # rather than disappearing into one oversized cap.
     add_ellipsoid(
-        (0.0, 0.022 * s, center_z + head_rz * 0.64),
-        (head_rx * 1.12, head_ry * 1.06, head_rz * 0.58),
-        subdivisions=2,
-    )
-    add_ellipsoid(
-        (0.0, 0.055 * s, center_z + head_rz * 0.16),
-        (head_rx * 1.03, head_ry * 0.86, head_rz * 0.55),
+        (0.0, 0.028 * s, center_z + head_rz * 0.66),
+        (head_rx * 1.08, head_ry * 1.02, head_rz * 0.48),
         subdivisions=2,
     )
 
