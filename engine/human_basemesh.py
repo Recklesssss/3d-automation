@@ -89,7 +89,7 @@ def _head_transform(vertices, faces, head_b, head_t, head_rx, head_ry):
 
 def _map_vertex(vertex, transform):
     mins, spans = transform["mins"], transform["spans"]
-    # MakeHuman: X right, Y up, -Z forward.
+    # MakeHuman: X right, Y up, +Z forward.
     # Blender character convention: X right, Z up, -Y forward.
     x = (vertex[0] - mins[0]) / spans[0] * (2.0 * transform["head_rx"]) - transform["head_rx"]
     y = -(
