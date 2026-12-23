@@ -14,7 +14,9 @@ import bpy
 import bmesh
 from mathutils import Vector
 
-from human_basemesh_math import (\n    make_body_transform, map_makehuman_vertex, mapped_body_dimensions,\n)
+from human_basemesh_math import (
+    make_body_transform, map_makehuman_vertex, mapped_body_dimensions,
+)
 
 _ASSET_PATH = (
     Path(__file__).resolve().parents[1]
