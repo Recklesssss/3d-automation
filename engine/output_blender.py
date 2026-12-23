@@ -405,6 +405,9 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             **p,
             "scale": scale,
         })
+        height_scale = float(arm_obj.get("character_requested_height_scale", 1.0))
+        if height_scale != 1.0:
+            arm_obj.scale = Vector(tuple(float(v) * height_scale for v in scale))
         bpy.context.view_layer.update()
 
         created = [obj for obj in bpy.data.objects if obj.name not in before_names]
