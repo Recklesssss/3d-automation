@@ -19,6 +19,7 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 
 def _blender_version_str() -> str:
@@ -494,7 +495,42 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
                 f"foundation range: {evaluated_face_count} faces (expected 500-3500)."
             )
         arm_obj["character_evaluated_body_face_count"] = evaluated_face_count
-        arm_obj["character_rig_bounds_check"] = "all_rest_bone_endpoints_within_body_bbox"
+        # A bounding-box test alone can accept a bone floating in empty space
+        # beside a limb. Use parity ray tests against the evaluated, decimated
+        # closed body surface for interior samples along every rest bone.
+        body_bvh = BVHTree.FromObject(body_base, depsgraph)
+        def point_is_inside_body(point):
+            origin = Vector((body_min[0] - tolerance * 2.0, point.y + 0.000137, point.z + 0.000293))
+            direction = Vector((1.0, 0.0, 0.0))
+            max_distance = point.x - origin.x
+            intersections = 0
+            travelled = 0.0
+            while travelled < max_distance:
+                hit, _normal, _face_index, hit_distance = body_bvh.ray_cast(
+                    origin, direction, max_distance - travelled
+                )
+                if hit is None:
+                    break
+                intersections += 1
+                step = max(float(hit_distance), 0.0) + 1e-4
+                origin += direction * step
+                travelled += step
+            return intersections % 2 == 1
+
+        outside_samples = []
+        for bone in arm_obj.data.bones:
+            head = bone.head_local
+            tail = bone.tail_local
+            for fraction in (0.25, 0.50, 0.75):
+                sample = head.lerp(tail, fraction)
+                if not point_is_inside_body(sample):
+                    outside_samples.append(f"{bone.name}@{fraction:.2f}")
+        if outside_samples:
+            raise RuntimeError(
+                "Character guide armature has rest-bone segments outside the "
+                "evaluated body surface: " + ", ".join(outside_samples)
+            )
+        arm_obj["character_rig_bounds_check"] = "sampled_rest_bone_segments_inside_evaluated_body"
 
         affected = [target_id]
         arm_obj["character_generator"] = "engine.stylized_library.build_stylized_character"
