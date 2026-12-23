@@ -14,6 +14,8 @@ import bpy
 import bmesh
 from mathutils import Vector
 
+from human_basemesh_math import make_body_transform, map_makehuman_vertex
+
 _ASSET_PATH = (
     Path(__file__).resolve().parents[1]
     / "assets"
@@ -260,27 +262,16 @@ def create_reference_body(
         max(vertices[index][axis] for index in used)
         for axis in range(3)
     ]
-    source_spans = [
-        source_maxs[axis] - source_mins[axis]
-        for axis in range(3)
+    transform = make_body_transform(source_mins, source_maxs, target_height)
+    source_spans = transform["source_spans"]
+    source_height = transform["source_height"]
+    uniform_scale = transform["uniform_scale"]
+
+    # Every vertex uses the same measured scale and the same axis conversion.
+    mapped_vertices = [
+        map_makehuman_vertex(vertices[index], transform)
+        for index in used
     ]
-    source_height = source_spans[1]
-    if source_height <= 1e-8:
-        raise RuntimeError("MakeHuman full-body source height is degenerate.")
-
-    # Cross-reference all dimensions against one measured vertical scale.
-    uniform_scale = target_height / source_height
-    center_x = (source_mins[0] + source_maxs[0]) * 0.5
-    center_depth = (source_mins[2] + source_maxs[2]) * 0.5
-
-    mapped_vertices = []
-    for index in used:
-        source_x, source_y, source_z = vertices[index]
-        mapped_vertices.append((
-            (source_x - center_x) * uniform_scale,
-            -(source_z - center_depth) * uniform_scale,
-            (source_y - source_mins[1]) * uniform_scale,
-        ))
 
     remap = {old: new for new, old in enumerate(used)}
     mapped_faces = [
@@ -328,8 +319,8 @@ def create_reference_body(
         "min": source_mins,
         "max": source_maxs,
     })
-    expected_width = source_spans[0] * uniform_scale
-    expected_depth = source_spans[2] * uniform_scale
+    expected_width = transform["expected_width"]
+    expected_depth = transform["expected_depth"]
     obj["character_source_height"] = source_height
     obj["character_target_height"] = target_height
     obj["character_uniform_source_scale"] = uniform_scale
