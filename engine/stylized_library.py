@@ -328,13 +328,13 @@ def build_stylized_character(
         ey = ellipsoid_front_surface_y(
             ex, ez, skull_center_z,
             head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
-        ) + er * 0.10
+        ) + er * 0.20
         _add_ico(bm_sclera, (ex, ey, ez),
-                 (er * 1.24, er * 0.28, er * 0.72), subdiv=2)
-        _add_ico(bm_irises, (ex, ey - er * 0.27, ez - er * 0.015),
-                 (er * 0.48, er * 0.19, er * 0.56), subdiv=2)
-        _add_ico(bm_pupils, (ex, ey - er * 0.43, ez - er * 0.015),
-                 (er * 0.24, er * 0.12, er * 0.32), subdiv=1)
+                 (er * 1.20, er * 0.22, er * 0.68), subdiv=2)
+        _add_ico(bm_irises, (ex, ey - er * 0.12, ez - er * 0.015),
+                 (er * 0.42, er * 0.13, er * 0.48), subdiv=2)
+        _add_ico(bm_pupils, (ex, ey - er * 0.20, ez - er * 0.015),
+                 (er * 0.20, er * 0.085, er * 0.28), subdiv=1)
 
         upper_lid = [
             Vector((ex - er * 1.12, ey - er * 0.20, ez + er * 0.15)),
@@ -353,13 +353,13 @@ def build_stylized_character(
         brow_y = ellipsoid_front_surface_y(
             ex, brow_z, skull_center_z,
             head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
-        ) - 0.009 * s
+        ) + 0.003 * s
         brow = [
             Vector((ex - er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.10)),
             Vector((ex, brow_y - 0.003 * s, brow_z + er * 0.30)),
             Vector((ex + er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.06)),
         ]
-        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.009 * s, 0.006 * s, segments=6))
+        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.012 * s, 0.008 * s, segments=7))
 
     _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
@@ -367,11 +367,26 @@ def build_stylized_character(
     _weight_single(_faceted_obj(f"{name}_Eyelids", bm_lids, col, m_skin), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Brows", bm_brows, col, m_hair), arm_obj, "head")
 
-    # 5. Tapered nose bridge and tip fused as one sculpted volume.
-    nose_obj = make_fused_volume_object(
-        f"{name}_Nose", col, nose_volume_profile(hz, head_rx, head_ry, head_rz, scale=s), m_skin,
-        voxel_size=0.011 * s, decimate_ratio=0.42,
-    )
+    # 5. One controlled low-poly nose profile: no voxel pinching or nostril tabs.
+    nose_rings = [
+        _oval_ring(0, ellipsoid_front_surface_y(
+            0, hz + 0.020 * s, hz + 0.018 * s,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - 0.004 * s, hz + 0.020 * s, 0.012 * s, 0.010 * s, 8),
+        _oval_ring(0, ellipsoid_front_surface_y(
+            0, hz - 0.004 * s, hz + 0.018 * s,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - 0.010 * s, hz - 0.004 * s, 0.015 * s, 0.013 * s, 8, phase_rad=math.pi / 8),
+        _oval_ring(0, ellipsoid_front_surface_y(
+            0, hz - 0.035 * s, hz + 0.018 * s,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - 0.018 * s, hz - 0.035 * s, 0.018 * s, 0.016 * s, 8),
+        _oval_ring(0, ellipsoid_front_surface_y(
+            0, hz - 0.054 * s, hz + 0.018 * s,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - 0.011 * s, hz - 0.054 * s, 0.010 * s, 0.009 * s, 8, phase_rad=math.pi / 8),
+    ]
+    nose_obj = _faceted_obj(f"{name}_Nose", _bm_loft(nose_rings), col, m_skin)
     _weight_single(nose_obj, arm_obj, "head")
 
     # 6. A curved smile follows the muzzle plane instead of a straight bar.
@@ -392,7 +407,7 @@ def build_stylized_character(
         for x, z in mouth_xz
     ]
     _merge_bm(bm_mouth, tube_path_bmesh(
-        mouth_points, 0.0048 * s, 0.0038 * s, segments=7
+        mouth_points, 0.0065 * s, 0.0048 * s, segments=7
     ))
     _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
 
