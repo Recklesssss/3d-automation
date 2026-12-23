@@ -776,6 +776,43 @@ class MiddleLayerEngine:
                         tolerance=ROT_TOLERANCE_DEG,
                         unit="degrees",
                     )
+                for bone_name, bone_values in kf.get("bones", {}).items():
+                    if "rotation_deg" in bone_values:
+                        exp_bone_r = [float(x) for x in bone_values["rotation_deg"]]
+                        act_bone_r = samples[fr].get("pose_bones_deg", {}).get(
+                            bone_name, [0.0, 0.0, 0.0]
+                        )
+                        bone_rot_err = max(
+                            abs(exp_bone_r[i] - act_bone_r[i]) for i in range(3)
+                        )
+                        bone_rot_ok = bone_rot_err <= ROT_TOLERANCE_DEG
+                        add_check(
+                            f"Animation '{anim['id']}' bone '{bone_name}' rotation at frame {fr}",
+                            "passed" if bone_rot_ok else "failed",
+                            target_id=tid,
+                            expected=exp_bone_r,
+                            actual=act_bone_r,
+                            tolerance=ROT_TOLERANCE_DEG,
+                            unit="degrees",
+                        )
+                    if "location" in bone_values:
+                        exp_bone_loc = [float(x) for x in bone_values["location"]]
+                        act_bone_loc = samples[fr].get("pose_bones_location", {}).get(
+                            bone_name, [0.0, 0.0, 0.0]
+                        )
+                        bone_loc_err = max(
+                            abs(exp_bone_loc[i] - act_bone_loc[i]) for i in range(3)
+                        )
+                        bone_loc_ok = bone_loc_err <= POS_TOLERANCE_M
+                        add_check(
+                            f"Animation '{anim['id']}' bone '{bone_name}' location at frame {fr}",
+                            "passed" if bone_loc_ok else "failed",
+                            target_id=tid,
+                            expected=exp_bone_loc,
+                            actual=act_bone_loc,
+                            tolerance=POS_TOLERANCE_M,
+                            unit="meters",
+                        )
 
         # Verify declared output files exist
         artifacts = [Path(p) for p in exec_result.get("output_artifacts", [])]
