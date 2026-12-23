@@ -23,6 +23,7 @@ import bmesh
 from mathutils import Euler, Matrix, Vector
 
 from character_spec import CharacterSpec, resolve_profile
+from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
 
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
 LIB_DIR = ROOT / "assets" / "library"
@@ -73,18 +74,7 @@ def _faceted_obj(name: str, bm: bmesh.types.BMesh, col, mat=None, triangulate: b
 
 
 def _bm_loft(rings_pts: list[list[Vector]], cap_start: bool = True, cap_end: bool = True) -> bmesh.types.BMesh:
-    bm = bmesh.new()
-    rings = [[bm.verts.new(p) for p in r] for r in rings_pts]
-    segs = len(rings[0])
-    for i in range(len(rings) - 1):
-        for s in range(segs):
-            sn = (s + 1) % segs
-            bm.faces.new((rings[i][s], rings[i][sn], rings[i + 1][sn], rings[i + 1][s]))
-    if cap_start:
-        bm.faces.new(list(reversed(rings[0])))
-    if cap_end:
-        bm.faces.new(rings[-1])
-    return bm
+    return loft_rings(rings_pts, cap_start=cap_start, cap_end=cap_end)
 
 
 def _merge_bm(dst: bmesh.types.BMesh, src: bmesh.types.BMesh):
@@ -95,68 +85,20 @@ def _merge_bm(dst: bmesh.types.BMesh, src: bmesh.types.BMesh):
     bpy.data.meshes.remove(m_tmp)
 
 
-def _oval_ring(
-    cx: float,
-    cy: float,
-    cz: float,
-    rx: float,
-    ry: float,
-    segs: int = 12,
-    front_scale: float = 1.0,
-    back_scale: float = 1.0,
-    tilt_x_deg: float = 0.0,
-    tilt_y_deg: float = 0.0,
-    phase_rad: float = 0.0,
-    facet_jitter: float = 0.0,
-) -> list[Vector]:
-    pts = []
-    rm = Euler((math.radians(tilt_x_deg), math.radians(tilt_y_deg), 0.0), "XYZ").to_matrix() if (tilt_x_deg or tilt_y_deg) else None
-    center = Vector((cx, cy, cz))
-    for s in range(segs):
-        ang = (s / segs) * math.pi * 2.0 + phase_rad
-        ca, sa = math.cos(ang), math.sin(ang)
-        y_fac = front_scale if sa < 0 else back_scale
-        jit = 1.0 + facet_jitter * math.sin((s + 1) * 7.3 + cz * 19.1) if facet_jitter else 1.0
-        local = Vector((ca * rx * jit, sa * ry * y_fac * jit, 0.0))
-        if rm is not None:
-            local = rm @ local
-        pts.append(center + local)
-    return pts
+def _oval_ring(cx, cy, cz, rx, ry, segs=12, front_scale=1.0, back_scale=1.0,
+               tilt_x_deg=0.0, tilt_y_deg=0.0, phase_rad=0.0, facet_jitter=0.0):
+    return oval_ring(cx, cy, cz, rx, ry, segs, front_scale, back_scale,
+                     tilt_x_deg, tilt_y_deg, phase_rad, facet_jitter)
 
 
-def _add_ico(bm: bmesh.types.BMesh, center, scale, subdiv: int = 2, jitter: float = 0.0, seed: int = 1):
-    b_tmp = bmesh.new()
-    bmesh.ops.create_icosphere(b_tmp, subdivisions=subdiv, radius=1.0)
-    if jitter > 0.0:
-        for i, v in enumerate(b_tmp.verts):
-            n = math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453
-            f = 1.0 + (n - math.floor(n) - 0.5) * 2.0 * jitter
-            v.co *= f
-    bmesh.ops.scale(b_tmp, vec=Vector(scale), verts=b_tmp.verts)
-    bmesh.ops.translate(b_tmp, verts=b_tmp.verts, vec=Vector(center))
-    _merge_bm(bm, b_tmp)
+def _add_ico(bm, center, scale, subdiv=2, jitter=0.0, seed=1):
+    add_ellipsoid(bm, center, scale, subdivisions=subdiv, jitter=jitter,
+                  seed=seed, merge_bmesh=_merge_bm)
 
 
-def _add_lock(bm: bmesh.types.BMesh, base: Vector, tip: Vector, rx: float, ry: float, segs: int = 6, mid_scale: float = 0.85):
-    d = tip - base
-    if d.length < 1e-5:
-        return
-    z_axis = d.normalized()
-    up_ref = Vector((0.0, 0.0, 1.0)) if abs(z_axis.z) < 0.9 else Vector((1.0, 0.0, 0.0))
-    x_axis = up_ref.cross(z_axis).normalized()
-    y_axis = z_axis.cross(x_axis).normalized()
-    rot = Matrix((x_axis, y_axis, z_axis)).transposed()
-
-    rings = []
-    for t, sc in [(0.0, 1.0), (0.45, mid_scale), (0.82, 0.45), (1.0, 0.08)]:
-        c = base.lerp(tip, t)
-        ring = []
-        for s in range(segs):
-            ang = (s / segs) * math.pi * 2.0
-            local = Vector((math.cos(ang) * rx * sc, math.sin(ang) * ry * sc, 0.0))
-            ring.append(c + (rot @ local))
-        rings.append(ring)
-    _merge_bm(bm, _bm_loft(rings, cap_start=True, cap_end=True))
+def _add_lock(bm, base, tip, rx, ry, segs=6, mid_scale=0.85):
+    add_tapered_form(bm, base, tip, rx, ry, segments=segs,
+                     mid_scale=mid_scale, merge_bmesh=_merge_bm)
 
 
 def _weight_single(obj, arm_obj, bone_name: str):
