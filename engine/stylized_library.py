@@ -540,6 +540,8 @@ def build_stylized_character(
         ]
         _weight_single(_faceted_obj(f"{name}_ShoeSole_{side}", _bm_loft(shoe_sole_rings), col, m_sole), arm_obj, f"foot_{side}")
 
+    if spec.height is not None:
+        arm_obj["character_requested_height_scale"] = float(s)
     component_objects = [
         obj for obj in col.objects
         if obj is not arm_obj and obj.name.startswith(name + "_")
