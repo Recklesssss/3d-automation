@@ -413,8 +413,9 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             raise RuntimeError("Stylized character must contain the shared 19-bone armature.")
 
         required_parts = (
-            "_Head", "_Eyes", "_Brows", "_Nose", "_Mouth", "_Hair",
-            "_TorsoShirt", "_Hand_L", "_Hand_R", "_ShoeUpper_L", "_ShoeUpper_R",
+            "_Head", "_Sclera", "_Iris", "_Pupils", "_Eyelids", "_Brows",
+            "_Nose", "_Mouth", "_Hair", "_TorsoShirt", "_Hand_L", "_Hand_R",
+            "_ShoeUpper_L", "_ShoeUpper_R",
         )
         missing = [
             suffix for suffix in required_parts
