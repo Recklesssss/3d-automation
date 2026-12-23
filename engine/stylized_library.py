@@ -727,24 +727,42 @@ def build_stylized_character(
 
         return minimum_clearance >= hand_clearance_min, minimum_clearance
 
-    hand_insets = {}
+    hand_landmarks = {}
     def fit_hand_segment(side, sign):
         best_clearance = 0.0
-        # Preserve the nominal 0.025-width hand-bone span. Move the entire
-        # segment inward in 0.005-width increments until all nine centerline
-        # samples are inside and clear of the evaluated surface.
-        for inset in (0.0, 0.005, 0.010, 0.015, 0.020, 0.025, 0.030, 0.035):
-            wrist = point(sign * (0.470 - inset), 0.585)
-            hand_end = point(sign * (0.495 - inset), 0.585)
-            valid, clearance = hand_segment_quality(wrist, hand_end)
-            best_clearance = max(best_clearance, clearance)
-            if valid:
-                hand_insets[side] = inset
-                return wrist, hand_end
+        best_candidate = None
+        # The original 0.585 body-height landmark falls through the narrow
+        # wrist/finger transition in this source mesh. Search a bounded band
+        # upward into the palm as well as slightly inward across the hand.
+        # Keep the nominal 0.025 body-width hand-bone span and require every
+        # sampled point to be inside with real surface clearance.
+        z_candidates = (0.585, 0.590, 0.595, 0.600, 0.605, 0.610, 0.615)
+        insets = (0.0, 0.005, 0.010, 0.015, 0.020, 0.025, 0.030, 0.035)
+        for z_ratio in z_candidates:
+            for inset in insets:
+                wrist = point(sign * (0.470 - inset), z_ratio)
+                hand_end = point(sign * (0.495 - inset), z_ratio)
+                valid, clearance = hand_segment_quality(wrist, hand_end)
+                best_clearance = max(best_clearance, clearance)
+                if best_candidate is None or clearance > best_candidate[0]:
+                    best_candidate = (clearance, z_ratio, inset)
+                if valid:
+                    hand_landmarks[side] = {
+                        "height_ratio": z_ratio,
+                        "inset_body_width_ratio": inset,
+                        "minimum_surface_clearance_m": clearance,
+                    }
+                    return wrist, hand_end
+        best_text = (
+            f"best candidate z_ratio={best_candidate[1]:.3f}, "
+            f"inset={best_candidate[2]:.3f}, "
+            f"clearance={best_candidate[0]:.5f}m"
+            if best_candidate is not None else "no interior candidate"
+        )
         raise RuntimeError(
             f"Cannot fit {side} hand guide bone inside the evaluated palm: "
-            f"searched 0.035 body-width inward; best minimum surface clearance "
-            f"was {best_clearance:.5f}m (required {hand_clearance_min:.5f}m)."
+            f"searched z ratios 0.585-0.615 and up to 0.035 body-width inward; "
+            f"{best_text} (required clearance {hand_clearance_min:.5f}m)."
         )
 
     root_head = point(0.0, 0.43)
@@ -826,7 +844,7 @@ def build_stylized_character(
     armature["character_rig_body_depth"] = float(body_depth)
     armature["character_rig_body_height"] = float(body_height)
     armature["character_rig_landmarks"] = "normalized_body_bounds_v1"
-    armature["character_rig_hand_landmark_insets"] = str(hand_insets)
+    armature["character_rig_hand_landmark_fit"] = str(hand_landmarks)
     armature["character_base_mesh"] = body.name
     armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
     armature["character_geometry_stage"] = "whole_body_silhouette_and_reduced_facets"
