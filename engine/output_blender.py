@@ -416,24 +416,37 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
         if arm_obj.type != "ARMATURE" or len(arm_obj.data.bones) != 19:
             raise RuntimeError("Stylized character must contain the shared 19-bone armature.")
 
-        required_parts = (
-            "_Head", "_Sclera", "_Iris", "_Pupils", "_Eyelids", "_Brows",
-            "_Nose", "_Mouth", "_Hair", "_TorsoShirt", "_TrouserSeat",
-            "_TrousersLeg_L", "_TrousersLeg_R", "_Hand_L", "_Hand_R",
-            "_ShoeUpper_L", "_ShoeUpper_R", "_ShoeLaces_L", "_ShoeLaces_R",
+        body_base = next(
+            (
+                obj for obj in created
+                if obj.name == name + "_BodyBase"
+                and obj.type == "MESH"
+                and obj.get("character_geometry_source") == "MakeHuman HM08 base.obj"
+            ),
+            None,
         )
-        missing = [
-            suffix for suffix in required_parts
-            if not any(obj.name.startswith(name + suffix) for obj in created)
-        ]
-        if missing:
-            raise RuntimeError("Stylized character is missing required visual parts: " + ", ".join(missing))
+        if body_base is None:
+            raise RuntimeError(
+                "Stylized character is missing its complete MakeHuman body foundation."
+            )
+        if int(body_base.get("character_source_face_count", 0)) < 1000:
+            raise RuntimeError(
+                "Stylized character body foundation is incomplete or unexpectedly sparse."
+            )
+        if abs(
+            float(body_base.get("character_target_height", 0.0))
+            - float(body_base.get("character_source_height", 0.0))
+              * float(body_base.get("character_uniform_source_scale", 0.0))
+        ) > 1e-4:
+            raise RuntimeError(
+                "Stylized character body scale metadata is internally inconsistent."
+            )
 
         affected = [target_id]
         arm_obj["character_generator"] = "engine.stylized_library.build_stylized_character"
-        arm_obj["character_style"] = "faceted_storybook_reference"
+        arm_obj["character_style"] = "faceted_storybook_reference_base"
         arm_obj["character_archetype"] = archetype
-        arm_obj["character_hair_style"] = hair_style
+        arm_obj["character_hair_style"] = hair_style\n        arm_obj["character_review_stage"] = "complete_body_silhouette_and_polygon_density"
 
         used_ids = {target_id}
         for obj in sorted(created, key=lambda item: item.name):
