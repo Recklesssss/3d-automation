@@ -245,6 +245,8 @@ def build_stylized_character(
     m_skin = _mat(f"{name}_Skin", skin_rgb, roughness=0.64)
     m_hair = _mat(f"{name}_Hair", hair_rgb, roughness=0.78)
     m_eye = _mat(f"{name}_EyeDark", (0.11, 0.09, 0.08), roughness=0.22)
+    m_sclera = _mat(f"{name}_Sclera", (0.91, 0.88, 0.82), roughness=0.32)
+    m_iris = _mat(f"{name}_Iris", (0.24, 0.15, 0.09), roughness=0.28)
     m_mouth = _mat(f"{name}_Mouth", (0.62, 0.34, 0.30), roughness=0.58)
 
     # 1. Universal 19-bone Armature (-Y forward, +Z up)
@@ -326,17 +328,26 @@ def build_stylized_character(
     # 3. Sculpted Oval Storybook Head (forward chin, cheek volume, nose bridge, C-ears)
     hz = (head_b + head_t) * 0.5
     h_span = head_t - head_b
+    # More section density around jaw, cheekbones, eye sockets and forehead
+    # keeps the silhouette readable while retaining deliberately planar facets.
     head_profile = [
-        (0.00, -0.026 * s, 0.34, 0.42, 1.05, 0.88),  # chin bottom
-        (0.11, -0.022 * s, 0.68, 0.78, 1.08, 0.90),  # jawline / chin forward
-        (0.28, -0.012 * s, 0.90, 0.96, 1.04, 0.94),  # mouth / lower cheek
-        (0.46, -0.004 * s, 1.00, 1.00, 1.00, 0.98),  # eye / cheekbone
-        (0.65, 0.002 * s, 0.98, 0.98, 0.98, 1.00),   # brow / forehead
-        (0.84, 0.008 * s, 0.80, 0.84, 0.98, 1.00),   # upper crown
-        (0.97, 0.012 * s, 0.38, 0.42, 1.00, 1.00),   # top cap
+        (0.00, -0.026 * s, 0.34, 0.42, 1.05, 0.88),
+        (0.07, -0.025 * s, 0.53, 0.62, 1.08, 0.89),
+        (0.14, -0.021 * s, 0.73, 0.82, 1.08, 0.91),
+        (0.23, -0.016 * s, 0.86, 0.92, 1.06, 0.93),
+        (0.32, -0.010 * s, 0.95, 0.98, 1.03, 0.96),
+        (0.42, -0.005 * s, 1.00, 1.00, 1.00, 0.98),
+        (0.52, -0.001 * s, 1.00, 1.00, 0.99, 0.99),
+        (0.64, 0.002 * s, 0.98, 0.98, 0.98, 1.00),
+        (0.75, 0.005 * s, 0.91, 0.93, 0.98, 1.00),
+        (0.84, 0.008 * s, 0.80, 0.84, 0.98, 1.00),
+        (0.92, 0.010 * s, 0.61, 0.66, 0.99, 1.00),
+        (0.97, 0.012 * s, 0.38, 0.42, 1.00, 1.00),
     ]
     head_rings = [
-        _oval_ring(0, cy_off, head_b + zf * h_span, head_rx * rx_f, head_ry * ry_f, 14, front_scale=fs, back_scale=bs, phase_rad=math.pi / 14 if i % 2 else 0.0)
+        _oval_ring(0, cy_off, head_b + zf * h_span, head_rx * rx_f, head_ry * ry_f,
+                   18, front_scale=fs, back_scale=bs,
+                   phase_rad=math.pi / 18 if i % 2 else 0.0)
         for i, (zf, cy_off, rx_f, ry_f, fs, bs) in enumerate(head_profile)
     ]
     bm_head = _bm_loft(head_rings)
@@ -345,51 +356,62 @@ def build_stylized_character(
         _add_ico(bm_head, (sx * (head_rx * 0.96), 0.016 * s, hz - 0.008 * s), (0.015 * s, 0.022 * s, 0.032 * s), subdiv=2)
     _weight_single(_faceted_obj(f"{name}_Head", bm_head, col, m_skin), arm_obj, "head")
 
-    # Expressive Facial Features (-Y forward)
-    bm_eyes = bmesh.new()
+    # Surface-oriented eyes with visible sclera, iris, pupil and eyelid rims.
+    bm_sclera = bmesh.new()
+    bm_irises = bmesh.new()
+    bm_pupils = bmesh.new()
+    bm_lids = bmesh.new()
     bm_brows = bmesh.new()
     for sx in (-1.0, 1.0):
         ex = sx * (0.046 * (1.05 if archetype == "child" else 1.0) * s)
         ey = -(head_ry * 0.96)
         ez = hz + 0.008 * s
         er = (0.021 if archetype == "child" else 0.016) * s
-        _add_ico(bm_eyes, (ex, ey, ez), (er * 0.85, er * 0.55, er * 1.32), subdiv=2)
+        _add_ico(bm_sclera, (ex, ey - 0.001 * s, ez),
+                 (er * 0.88, er * 0.48, er * 1.10), subdiv=2)
+        _add_ico(bm_irises, (ex, ey - er * 0.43, ez - er * 0.02),
+                 (er * 0.39, er * 0.20, er * 0.48), subdiv=2)
+        _add_ico(bm_pupils, (ex, ey - er * 0.59, ez - er * 0.02),
+                 (er * 0.20, er * 0.12, er * 0.29), subdiv=1)
+        for upper in (True, False):
+            zoff = er * (0.83 if upper else -0.83)
+            _add_lock(
+                bm_lids,
+                Vector((ex - er * 0.92, ey - er * 0.34, ez + zoff * 0.12)),
+                Vector((ex + er * 0.92, ey - er * 0.34, ez + zoff * 0.12)),
+                0.0038 * s, 0.0032 * s, segs=5, mid_scale=0.72,
+            )
         _add_lock(
             bm_brows,
-            Vector((ex - sx * er * 1.3, ey - 0.012 * s, ez + er * 1.65)),
-            Vector((ex + sx * er * 1.3, ey - 0.004 * s, ez + er * 1.68)),
-            0.0085 * s,
-            0.0085 * s,
-            segs=5,
+            Vector((ex - sx * er * 1.45, ey - 0.010 * s, ez + er * 1.55)),
+            Vector((ex + sx * er * 1.45, ey - 0.010 * s, ez + er * 1.70)),
+            0.0075 * s, 0.0065 * s, segs=6,
         )
-    _weight_single(_faceted_obj(f"{name}_Eyes", bm_eyes, col, m_eye), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Pupils", bm_pupils, col, m_eye), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Eyelids", bm_lids, col, m_skin), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Brows", bm_brows, col, m_hair), arm_obj, "head")
 
-    # Sculpted nose bridge/tip
+    # Tapered bridge ending in a wider, faceted nose tip instead of a cube.
     bm_nose = bmesh.new()
     _add_lock(
         bm_nose,
-        Vector((0, -(head_ry * 0.96), hz + 0.008 * s)),
-        Vector((0, -(head_ry * 1.18), hz - 0.024 * s)),
-        0.016 * s,
-        0.016 * s,
-        segs=6,
-        mid_scale=1.1,
+        Vector((0, -(head_ry * 0.94), hz + 0.028 * s)),
+        Vector((0, -(head_ry * 1.20), hz - 0.030 * s)),
+        0.013 * s, 0.014 * s, segs=7, mid_scale=1.12,
     )
     _weight_single(_faceted_obj(f"{name}_Nose", bm_nose, col, m_skin), arm_obj, "head")
 
-    # Gentle smile mouth (proud of face surface!)
+    # Shallow curved lip line with a little volume, not a rectangular plate.
     bm_mouth = bmesh.new()
     _add_lock(
         bm_mouth,
-        Vector((-0.026 * s, -(head_ry * 1.03), hz - 0.056 * s)),
-        Vector((0.026 * s, -(head_ry * 1.03), hz - 0.056 * s)),
-        0.0055 * s,
-        0.0055 * s,
-        segs=5,
-        mid_scale=1.2,
+        Vector((-0.025 * s, -(head_ry * 1.04), hz - 0.058 * s)),
+        Vector((0.025 * s, -(head_ry * 1.04), hz - 0.058 * s)),
+        0.0045 * s, 0.0040 * s, segs=6, mid_scale=1.15,
     )
-    _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
+    _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "head")
 
     # Sculpted Layered Hair (sits outside skull, visible triangular bangs + sideburns + crown tufts!)
     bm_hair = bmesh.new()
@@ -471,6 +493,16 @@ def build_stylized_character(
         ]
         _merge_bm(bm_hd, _bm_loft(hd_rings))
         _add_lock(bm_hd, Vector((wx - sx * 0.014 * s, -0.044 * s, wr_z - 0.010 * s)), Vector((wx - sx * 0.026 * s, -0.068 * s, wr_z - 0.048 * s)), 0.014 * s, 0.014 * s, segs=6)
+        # Four distinct tapered fingers. They share the hand bone in this
+        # 19-bone rig; the geometry is separated for later rig refinement.
+        finger_lengths = (0.043, 0.052, 0.049, 0.040)
+        for finger_index, finger_length in enumerate(finger_lengths):
+            offset = (finger_index - 1.5) * 0.012 * s
+            root = Vector((wx + offset, -0.047 * s, hd_z + 0.006 * s))
+            tip = Vector((wx + offset + sx * (finger_index - 1.5) * 0.0015 * s,
+                          -0.051 * s, hd_z - finger_length))
+            radius = (0.0062, 0.0068, 0.0064, 0.0054)[finger_index] * s
+            _add_lock(bm_hd, root, tip, radius, radius * 0.88, segs=6, mid_scale=0.92)
         _weight_single(_faceted_obj(f"{name}_Hand_{side}", bm_hd, col, m_skin), arm_obj, f"hand_{side}")
 
         # Relaxed A-Line Shorts Leg (flares gently over thigh, clean open hem)
