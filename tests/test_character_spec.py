@@ -16,12 +16,12 @@ class CharacterSpecTests(unittest.TestCase):
         spec = CharacterSpec().validated()
         self.assertEqual(spec.to_dict(), CharacterSpec.from_mapping(spec.to_dict()).to_dict())
 
-    def test_profiles_preserve_existing_reference_dimensions(self):
+    def test_profiles_use_named_reference_dimensions(self):
         child = resolve_profile(CharacterSpec(archetype="child"))
         male = resolve_profile(CharacterSpec(archetype="adult_male"))
         self.assertAlmostEqual(child["scale"], 1.28 / 1.75)
         self.assertAlmostEqual(male["scale"], 1.0)
-        self.assertEqual(male["head_radii"], (0.110, 0.124, 0.140))
+        self.assertEqual(male["head_radii"], (0.145, 0.148, 0.168))
         self.assertEqual(child["shoe_dimensions"], (0.102, 0.215, 0.088))
 
     def test_height_scales_profile_deterministically(self):
