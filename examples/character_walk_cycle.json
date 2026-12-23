@@ -319,8 +319,7 @@
         "fps": 24,
         "frame_start": 1,
         "frame_end": 25,
-        "euler_order": "XYZ",
-        "cycle_frames": 24
+        "euler_order": "XYZ"
       },
       "keyframes": [
         {
