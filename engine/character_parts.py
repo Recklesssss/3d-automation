@@ -214,6 +214,31 @@ def hand_volume_profile(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
     return volumes
 
 
+def head_profile_rings(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0, segments=14):
+    """Build a clean jaw-to-crown head shell from controlled low-poly cross-sections."""
+    s = float(scale)
+    height = float(head_t) - float(head_b)
+    profile = (
+        (0.035, 0.48, 0.56, -0.010),
+        (0.10, 0.62, 0.70, -0.014),
+        (0.22, 0.77, 0.84, -0.014),
+        (0.38, 0.88, 0.94, -0.006),
+        (0.56, 0.98, 1.00, 0.000),
+        (0.74, 1.03, 1.02, 0.004),
+        (0.90, 0.98, 0.98, 0.008),
+        (0.985, 0.76, 0.80, 0.010),
+    )
+    rings = []
+    for index, (fraction, width, depth, center_y) in enumerate(profile):
+        phase = math.pi / segments if index % 2 else 0.0
+        rings.append(oval_ring(
+            0.0, center_y * s, head_b + height * fraction,
+            head_rx * width, head_ry * depth, segments,
+            phase_rad=phase, facet_jitter=0.0,
+        ))
+    return rings
+
+
 def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
     """Named skull, jaw, cheek, brow, chin and ear volumes for a stylized head."""
     height = head_t - head_b
@@ -295,8 +320,8 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
     # Keep the scalp mass compact; the swept locks must define the silhouette
     # rather than disappearing into one oversized cap.
     add_ellipsoid(
-        (0.0, 0.028 * s, center_z + head_rz * 0.66),
-        (head_rx * 1.08, head_ry * 1.02, head_rz * 0.48),
+        (0.0, 0.028 * s, center_z + head_rz * 0.43),
+        (head_rx * 1.06, head_ry * 1.01, head_rz * 0.67),
         subdivisions=2,
     )
 
@@ -380,14 +405,16 @@ def trouser_leg_rings(x, hip_z, knee_z, ankle_z, leg_radius, scale=1.0, segments
     s = float(scale)
     r = float(leg_radius)
     return [
-        oval_ring(x * 0.92, 0, hip_z + 0.040 * s, r * 1.22, r * 1.24, segments),
-        oval_ring(x * 0.96, 0, hip_z - 0.070 * s, r * 1.14, r * 1.15, segments, phase_rad=math.pi / segments),
-        oval_ring(x, 0, (hip_z + knee_z) * 0.52, r * 1.02, r * 1.04, segments, facet_jitter=0.0),
-        oval_ring(x, 0, knee_z + 0.055 * s, r * 0.90, r * 0.94, segments),
-        oval_ring(x, 0, knee_z, r * 0.88, r * 0.90, segments, phase_rad=math.pi / segments),
+        # Narrow upper attachment sits inside the shared trouser seat; the leg
+        # gains volume below the crotch instead of forming a central block.
+        oval_ring(x * 0.98, 0, hip_z + 0.040 * s, r * 0.66, r * 0.72, segments),
+        oval_ring(x * 0.98, 0, hip_z - 0.070 * s, r * 0.90, r * 0.94, segments, phase_rad=math.pi / segments),
+        oval_ring(x * 0.99, 0, (hip_z + knee_z) * 0.52, r * 0.98, r * 1.00, segments, facet_jitter=0.0),
+        oval_ring(x * 0.97, -0.010 * s, knee_z + 0.055 * s, r * 0.90, r * 0.94, segments),
+        oval_ring(x * 0.97, -0.010 * s, knee_z, r * 0.88, r * 0.90, segments, phase_rad=math.pi / segments),
         oval_ring(x, 0.006 * s, (knee_z + ankle_z) * 0.52, r * 0.84, r * 0.88, segments, facet_jitter=0.0),
-        oval_ring(x, 0.004 * s, ankle_z + 0.075 * s, r * 0.78, r * 0.82, segments),
-        oval_ring(x, 0.002 * s, ankle_z + 0.015 * s, r * 0.78, r * 0.82, segments),
+        oval_ring(x * 1.01, 0.004 * s, ankle_z + 0.075 * s, r * 0.78, r * 0.82, segments),
+        oval_ring(x * 1.01, 0.002 * s, ankle_z + 0.015 * s, r * 0.78, r * 0.82, segments),
     ]
 
 
