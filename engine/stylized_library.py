@@ -273,8 +273,8 @@ def build_stylized_character(
 
     # Trouser seat and waistband (continuous overlap with the full-length legs)
     pelvis_rings = [
-        _oval_ring(0, 0, hip_z - 0.055 * s, waist_rx * 1.14, waist_ry * 1.12, 12, facet_jitter=0.022),
-        _oval_ring(0, 0, hip_z + 0.012 * s, waist_rx * 1.15, waist_ry * 1.12, 12, phase_rad=math.pi / 12, facet_jitter=0.022),
+        _oval_ring(0, 0, hip_z - 0.055 * s, waist_rx * 1.14, waist_ry * 1.12, 12, facet_jitter=0.0),
+        _oval_ring(0, 0, hip_z + 0.012 * s, waist_rx * 1.15, waist_ry * 1.12, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
         _oval_ring(0, 0, waist_z + 0.010 * s, waist_rx * 1.04, waist_ry * 1.04, 12),
     ]
     _weight_single(_faceted_obj(f"{name}_TrouserSeat", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
@@ -294,7 +294,7 @@ def build_stylized_character(
     )
     head_obj = make_fused_volume_object(
         f"{name}_Head", col, head_volumes, m_skin,
-        voxel_size=0.0085 * s, decimate_ratio=0.58,
+        voxel_size=0.010 * s, decimate_ratio=0.52,
     )
     _weight_single(head_obj, arm_obj, "head")
 
@@ -313,9 +313,9 @@ def build_stylized_character(
         ey = ellipsoid_front_surface_y(
             ex, ez, skull_center_z,
             head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
-        ) - er * 0.16
+        ) + er * 0.10
         _add_ico(bm_sclera, (ex, ey, ez),
-                 (er * 1.34, er * 0.34, er * 0.78), subdiv=2)
+                 (er * 1.24, er * 0.28, er * 0.72), subdiv=2)
         _add_ico(bm_irises, (ex, ey - er * 0.27, ez - er * 0.015),
                  (er * 0.48, er * 0.19, er * 0.56), subdiv=2)
         _add_ico(bm_pupils, (ex, ey - er * 0.43, ez - er * 0.015),
@@ -350,7 +350,7 @@ def build_stylized_character(
     # 5. Tapered nose bridge and tip fused as one sculpted volume.
     nose_obj = make_fused_volume_object(
         f"{name}_Nose", col, nose_volume_profile(hz, head_rx, head_ry, head_rz, scale=s), m_skin,
-        voxel_size=0.0045 * s, decimate_ratio=0.72,
+        voxel_size=0.006 * s, decimate_ratio=0.68,
     )
     _weight_single(nose_obj, arm_obj, "head")
 
@@ -382,7 +382,7 @@ def build_stylized_character(
     )
     hair_obj = make_fused_bmesh_object(
         f"{name}_Hair", col, bm_hair, m_hair,
-        voxel_size=0.0055 * s, decimate_ratio=0.62,
+        voxel_size=0.009 * s, decimate_ratio=0.56,
     )
     _weight_single(hair_obj, arm_obj, "head")
 
@@ -396,7 +396,7 @@ def build_stylized_character(
         # Relaxed Sleeve (flows seamlessly from sloped shoulder, angled outward along arm)
         sl_rings = [
             _oval_ring(ax - sx * 0.046 * s, 0, sh_z + 0.010 * s, arm_r * 1.06, arm_r * 1.18, 10),
-            _oval_ring(ax + (ex - ax) * 0.25, 0.002 * s, sh_z - 0.050 * s, arm_r * 1.24, arm_r * 1.26, 10, phase_rad=math.pi / 10, facet_jitter=0.02),
+            _oval_ring(ax + (ex - ax) * 0.25, 0.002 * s, sh_z - 0.050 * s, arm_r * 1.24, arm_r * 1.26, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
             _oval_ring(ax + (ex - ax) * 0.54, 0.005 * s, sh_z - 0.115 * s, arm_r * 1.26, arm_r * 1.28, 10),
         ]
         _weight_single(_faceted_obj(f"{name}_Sleeve_{side}", _bm_loft(sl_rings), col, m_shirt), arm_obj, f"upper_arm_{side}")
@@ -404,7 +404,7 @@ def build_stylized_character(
         # Upper arm (tucked cleanly inside sleeve)
         ua_rings = [
             _oval_ring(ax, 0, sh_z - 0.042 * s, arm_r * 0.78, arm_r * 0.78, 10),
-            _oval_ring((ax + ex) * 0.5, 0.005 * s, (sh_z + el_z) * 0.5, arm_r * 0.96, arm_r * 0.96, 10, phase_rad=math.pi / 10, facet_jitter=0.02),
+            _oval_ring((ax + ex) * 0.5, 0.005 * s, (sh_z + el_z) * 0.5, arm_r * 0.96, arm_r * 0.96, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
             _oval_ring(ex, 0.010 * s, el_z, arm_r * 0.90, arm_r * 0.90, 10),
         ]
         _weight_single(_faceted_obj(f"{name}_UpperArm_{side}", _bm_loft(ua_rings), col, m_skin), arm_obj, f"upper_arm_{side}")
@@ -412,7 +412,7 @@ def build_stylized_character(
         # Forearm (natural slight forward bend)
         fa_rings = [
             _oval_ring(ex, 0.010 * s, el_z + 0.015 * s, arm_r * 0.92, arm_r * 0.92, 10),
-            _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.02),
+            _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
             _oval_ring(wx, -0.025 * s, wr_z, arm_r * 0.76, arm_r * 0.74, 10),
         ]
         _weight_single(_faceted_obj(f"{name}_Forearm_{side}", _bm_loft(fa_rings), col, m_skin), arm_obj, f"forearm_{side}")
@@ -421,7 +421,7 @@ def build_stylized_character(
         hand_obj = make_fused_volume_object(
             f"{name}_Hand_{side}", col,
             hand_volume_profile(wx, wr_z, hd_z, sx, scale=s),
-            m_skin, voxel_size=0.0038 * s, decimate_ratio=0.86,
+            m_skin, voxel_size=0.006 * s, decimate_ratio=0.78,
         )
         _weight_single(hand_obj, arm_obj, f"hand_{side}")
 
@@ -442,7 +442,7 @@ def build_stylized_character(
         # Thigh (anatomical base beneath the fitted trousers)
         th_rings = [
             _oval_ring(lx, 0, hip_z - 0.015 * s, leg_r * 0.76, leg_r * 0.76, 12),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
+            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
             _oval_ring(lx, 0, kn_z - 0.01 * s, leg_r * 0.72, leg_r * 0.72, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Thigh_{side}", _bm_loft(th_rings), col, m_skin), arm_obj, f"thigh_{side}")
@@ -450,7 +450,7 @@ def build_stylized_character(
         # Shin (anatomical base beneath the fitted trousers)
         sk_rings = [
             _oval_ring(lx, 0, kn_z + 0.015 * s, leg_r * 0.66, leg_r * 0.66, 12),
-            _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.64, leg_r * 0.66, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
+            _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.64, leg_r * 0.66, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
             _oval_ring(lx, 0, ak_z + 0.085 * s, leg_r * 0.58, leg_r * 0.58, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Shin_{side}", _bm_loft(sk_rings), col, m_skin), arm_obj, f"shin_{side}")
