@@ -290,12 +290,19 @@
     }
   ],
   "review": {
-    "summary": "One reusable stylized character performing a 25-frame looping in-place walk cycle at 24 FPS. Includes alternating leg and arm swing, knee flexion, subtle hip bounce, and torso counter-rotation. Rendered key poses are provided for visual inspection.",
+    "summary": "A 25-frame, 24 FPS full-body in-place walk-cycle pass with nine sampled poses, alternating leg phases, opposing arm swing, subtle pelvis and torso motion, and matching first/last poses. Foot locking and deformation quality still require visual Blender review.",
     "assumptions": [],
     "unresolved_items": [
       {
-        "id": "walk_cycle_foot_contact_review",
-        "question": "Inspect cycle interpolation and foot contact/sliding in Blender. This first pass uses the existing pose-keyframe capability and does not add IK or foot-lock constraints.",
+        "id": "walk_cycle_visual_contact_review",
+        "question": "Review heel strike, planted-foot stability, toe-off, knee deformation, and ground clearance in Blender. Pose keys alone do not provide IK or foot locking.",
+        "affected_ids": [
+          "char_a"
+        ]
+      },
+      {
+        "id": "walk_cycle_skinning_review",
+        "question": "Inspect thigh-to-shin vertex weights and evaluated knee deformation before accepting the cycle; the current procedural nearest-segment weighting has not been visually validated.",
         "affected_ids": [
           "char_a"
         ]
@@ -306,13 +313,15 @@
     {
       "id": "anim_char_walk",
       "target_id": "char_a",
-      "description": "A looping 24 FPS in-place walk cycle with alternating leg swing, knee flexion, opposing arm swing, subtle hip bounce, and torso counter-rotation.",
+      "description": "Full-body in-place walk cycle with alternating contact and swing poses, opposing arm swing, subtle pelvis and torso motion, and a 24-frame loop.",
       "properties": {
         "mode": "pose",
         "fps": 24,
         "frame_start": 1,
         "frame_end": 25,
-        "euler_order": "XYZ"
+        "euler_order": "XYZ",
+        "interpolation": "BEZIER",
+        "cycle_frames": 24
       },
       "keyframes": [
         {
@@ -331,6 +340,27 @@
               ]
             },
             "spine": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "chest": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
               "rotation_deg": [
                 0,
                 0,
@@ -410,13 +440,128 @@
           }
         },
         {
+          "frame": 4,
+          "bones": {
+            "hips": {
+              "location": [
+                0.008,
+                0,
+                0.01
+              ],
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "spine": {
+              "rotation_deg": [
+                -1,
+                0,
+                0
+              ]
+            },
+            "chest": {
+              "rotation_deg": [
+                0.5,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "thigh_L": {
+              "rotation_deg": [
+                -16,
+                0,
+                0
+              ]
+            },
+            "shin_L": {
+              "rotation_deg": [
+                6,
+                0,
+                0
+              ]
+            },
+            "foot_L": {
+              "rotation_deg": [
+                -2,
+                0,
+                0
+              ]
+            },
+            "thigh_R": {
+              "rotation_deg": [
+                17,
+                0,
+                0
+              ]
+            },
+            "shin_R": {
+              "rotation_deg": [
+                20,
+                0,
+                0
+              ]
+            },
+            "foot_R": {
+              "rotation_deg": [
+                -7,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                16,
+                0,
+                0
+              ]
+            },
+            "forearm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                0
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -16,
+                0,
+                0
+              ]
+            },
+            "forearm_R": {
+              "rotation_deg": [
+                -8,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
           "frame": 7,
           "bones": {
             "hips": {
               "location": [
+                0.012,
                 0,
-                0,
-                0.025
+                0.018
               ],
               "rotation_deg": [
                 0,
@@ -431,6 +576,27 @@
                 0
               ]
             },
+            "chest": {
+              "rotation_deg": [
+                1,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
             "thigh_L": {
               "rotation_deg": [
                 0,
@@ -440,14 +606,14 @@
             },
             "shin_L": {
               "rotation_deg": [
-                0,
+                24,
                 0,
                 0
               ]
             },
             "foot_L": {
               "rotation_deg": [
-                0,
+                4,
                 0,
                 0
               ]
@@ -461,35 +627,35 @@
             },
             "shin_R": {
               "rotation_deg": [
-                0,
+                8,
                 0,
                 0
               ]
             },
             "foot_R": {
               "rotation_deg": [
-                0,
+                -2,
                 0,
                 0
               ]
             },
             "upper_arm_L": {
               "rotation_deg": [
-                0,
+                5,
                 0,
                 0
               ]
             },
             "forearm_L": {
               "rotation_deg": [
-                -5,
+                -10,
                 0,
                 0
               ]
             },
             "upper_arm_R": {
               "rotation_deg": [
-                0,
+                -5,
                 0,
                 0
               ]
@@ -497,6 +663,121 @@
             "forearm_R": {
               "rotation_deg": [
                 -5,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "frame": 10,
+          "bones": {
+            "hips": {
+              "location": [
+                0.006,
+                0,
+                0.01
+              ],
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "spine": {
+              "rotation_deg": [
+                -1,
+                0,
+                0
+              ]
+            },
+            "chest": {
+              "rotation_deg": [
+                0.5,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "thigh_L": {
+              "rotation_deg": [
+                16,
+                0,
+                0
+              ]
+            },
+            "shin_L": {
+              "rotation_deg": [
+                30,
+                0,
+                0
+              ]
+            },
+            "foot_L": {
+              "rotation_deg": [
+                -7,
+                0,
+                0
+              ]
+            },
+            "thigh_R": {
+              "rotation_deg": [
+                -16,
+                0,
+                0
+              ]
+            },
+            "shin_R": {
+              "rotation_deg": [
+                8,
+                0,
+                0
+              ]
+            },
+            "foot_R": {
+              "rotation_deg": [
+                -2,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -14,
+                0,
+                0
+              ]
+            },
+            "forearm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                0
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                14,
+                0,
+                0
+              ]
+            },
+            "forearm_R": {
+              "rotation_deg": [
+                -8,
                 0,
                 0
               ]
@@ -525,6 +806,27 @@
                 0
               ]
             },
+            "chest": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
             "thigh_L": {
               "rotation_deg": [
                 28,
@@ -598,13 +900,128 @@
           }
         },
         {
+          "frame": 16,
+          "bones": {
+            "hips": {
+              "location": [
+                -0.008,
+                0,
+                0.01
+              ],
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "spine": {
+              "rotation_deg": [
+                1,
+                0,
+                0
+              ]
+            },
+            "chest": {
+              "rotation_deg": [
+                -0.5,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "thigh_L": {
+              "rotation_deg": [
+                17,
+                0,
+                0
+              ]
+            },
+            "shin_L": {
+              "rotation_deg": [
+                20,
+                0,
+                0
+              ]
+            },
+            "foot_L": {
+              "rotation_deg": [
+                -7,
+                0,
+                0
+              ]
+            },
+            "thigh_R": {
+              "rotation_deg": [
+                -16,
+                0,
+                0
+              ]
+            },
+            "shin_R": {
+              "rotation_deg": [
+                6,
+                0,
+                0
+              ]
+            },
+            "foot_R": {
+              "rotation_deg": [
+                -2,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -16,
+                0,
+                0
+              ]
+            },
+            "forearm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                0
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                16,
+                0,
+                0
+              ]
+            },
+            "forearm_R": {
+              "rotation_deg": [
+                -8,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
           "frame": 19,
           "bones": {
             "hips": {
               "location": [
+                -0.012,
                 0,
-                0,
-                0.025
+                0.018
               ],
               "rotation_deg": [
                 0,
@@ -619,6 +1036,27 @@
                 0
               ]
             },
+            "chest": {
+              "rotation_deg": [
+                -1,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
             "thigh_L": {
               "rotation_deg": [
                 0,
@@ -628,14 +1066,14 @@
             },
             "shin_L": {
               "rotation_deg": [
-                0,
+                8,
                 0,
                 0
               ]
             },
             "foot_L": {
               "rotation_deg": [
-                0,
+                -2,
                 0,
                 0
               ]
@@ -649,21 +1087,21 @@
             },
             "shin_R": {
               "rotation_deg": [
-                0,
+                24,
                 0,
                 0
               ]
             },
             "foot_R": {
               "rotation_deg": [
-                0,
+                4,
                 0,
                 0
               ]
             },
             "upper_arm_L": {
               "rotation_deg": [
-                0,
+                -5,
                 0,
                 0
               ]
@@ -677,14 +1115,129 @@
             },
             "upper_arm_R": {
               "rotation_deg": [
-                0,
+                5,
                 0,
                 0
               ]
             },
             "forearm_R": {
               "rotation_deg": [
-                -5,
+                -10,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "frame": 22,
+          "bones": {
+            "hips": {
+              "location": [
+                -0.006,
+                0,
+                0.01
+              ],
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "spine": {
+              "rotation_deg": [
+                1,
+                0,
+                0
+              ]
+            },
+            "chest": {
+              "rotation_deg": [
+                -0.5,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "thigh_L": {
+              "rotation_deg": [
+                -16,
+                0,
+                0
+              ]
+            },
+            "shin_L": {
+              "rotation_deg": [
+                8,
+                0,
+                0
+              ]
+            },
+            "foot_L": {
+              "rotation_deg": [
+                -2,
+                0,
+                0
+              ]
+            },
+            "thigh_R": {
+              "rotation_deg": [
+                16,
+                0,
+                0
+              ]
+            },
+            "shin_R": {
+              "rotation_deg": [
+                30,
+                0,
+                0
+              ]
+            },
+            "foot_R": {
+              "rotation_deg": [
+                -7,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                14,
+                0,
+                0
+              ]
+            },
+            "forearm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                0
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -14,
+                0,
+                0
+              ]
+            },
+            "forearm_R": {
+              "rotation_deg": [
+                -8,
                 0,
                 0
               ]
@@ -707,6 +1260,27 @@
               ]
             },
             "spine": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "chest": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "neck": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "head": {
               "rotation_deg": [
                 0,
                 0,
