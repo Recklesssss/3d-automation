@@ -945,6 +945,69 @@ def _probe_armature_deformation(mesh_obj, armature_obj) -> list[dict]:
     return tests
 
 
+def _sample_animation_mesh_deformation(mesh_obj, armature_obj, frames) -> list[dict]:
+    """Measure the evaluated body mesh across the sampled walk-cycle frames."""
+    frame_list = sorted({int(frame) for frame in frames})
+    if len(frame_list) < 2:
+        return []
+    scene = bpy.context.scene
+    saved_frame = scene.frame_current
+    saved_subframe = scene.frame_subframe
+    tests = []
+    baseline = None
+    try:
+        for index, frame in enumerate(frame_list):
+            scene.frame_set(frame)
+            bpy.context.view_layer.update()
+            positions = _evaluated_world_vertex_positions(mesh_obj)
+            if baseline is None:
+                baseline = positions
+                tests.append({
+                    "frame": frame,
+                    "mode": "baseline",
+                    "max_displacement_m": 0.0,
+                    "passed": True,
+                })
+                continue
+            if len(positions) != len(baseline):
+                tests.append({
+                    "frame": frame,
+                    "mode": "topology_changed",
+                    "max_displacement_m": 0.0,
+                    "passed": False,
+                })
+                continue
+            displacement = max(
+                (positions[i] - baseline[i]).length
+                for i in range(len(baseline))
+            )
+            is_last = index == len(frame_list) - 1
+            if is_last:
+                passed = displacement <= 1e-4
+                mode = "loop_closure"
+            else:
+                passed = displacement > 1e-5
+                mode = "movement"
+            tests.append({
+                "frame": frame,
+                "mode": mode,
+                "max_displacement_m": round(displacement, 8),
+                "passed": passed,
+            })
+    except Exception as exc:
+        tests.append({
+            "frame": frame_list[-1],
+            "mode": "probe_error",
+            "max_displacement_m": 0.0,
+            "passed": False,
+            "error": str(exc),
+        })
+    finally:
+        scene.frame_set(saved_frame, subframe=saved_subframe)
+        bpy.context.view_layer.update()
+    return tests
+
+
 def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
     scene = bpy.context.scene
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -1035,6 +1098,17 @@ def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
                     ),
                     "skinning_deformation_tests": (
                         _probe_armature_deformation(obj, arm_modifier.object)
+                        if arm_modifier and arm_modifier.object
+                        and arm_modifier.object.type == "ARMATURE" else []
+                    ),
+                    "animation_mesh_deformation_tests": (
+                        _sample_animation_mesh_deformation(
+                            obj,
+                            arm_modifier.object,
+                            sampled_frames_by_id.get(
+                                str(arm_modifier.object.get("engine_id")), set()
+                            ),
+                        )
                         if arm_modifier and arm_modifier.object
                         and arm_modifier.object.type == "ARMATURE" else []
                     ),
