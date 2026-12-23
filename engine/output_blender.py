@@ -495,46 +495,56 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
                 f"foundation range: {evaluated_face_count} faces (expected 500-3500)."
             )
         arm_obj["character_evaluated_body_face_count"] = evaluated_face_count
-        # Cast from each negative bound only as far as the sample point.
-        # Counting intersections all the way to the opposite bound would
-        # count both the entry and exit surfaces (even parity) for an interior
-        # point, incorrectly classifying the entire rig as outside.
+        # Use several oblique parity rays. Axis-aligned rays can run along
+        # triangulation edges or graze thin extremity surfaces, producing
+        # unstable odd/even counts even when a sample is inside the mesh.
+        # Every ray starts beyond the body's bounding-box diagonal and ends
+        # exactly at the tested sample, so an interior point must have odd
+        # crossing parity while an exterior point has even parity.
         body_bvh = BVHTree.FromObject(body_base, depsgraph)
-        ray_axes = (
-            (0, Vector((1.0, 0.0, 0.0))),
-            (1, Vector((0.0, 1.0, 0.0))),
-            (2, Vector((0.0, 0.0, 1.0))),
+        ray_directions = tuple(
+            Vector(direction).normalized()
+            for direction in (
+                (1.0, 0.371, 0.529),
+                (0.217, 1.0, 0.413),
+                (0.311, 0.239, 1.0),
+                (1.0, -0.613, 0.227),
+                (-0.431, 1.0, 0.719),
+                (0.593, 0.337, -1.0),
+                (-0.353, -0.811, 1.0),
+            )
         )
+        body_diagonal = Vector((
+            body_max[0] - body_min[0],
+            body_max[1] - body_min[1],
+            body_max[2] - body_min[2],
+        )).length
+        ray_length = max(body_diagonal * 2.0, tolerance * 10.0)
+        ray_epsilon = max(tolerance * 0.01, 1e-6)
 
-        def ray_parity(point, axis, direction):
-            origin = point.copy()
-            origin[axis] = body_min[axis] - tolerance * 3.0
-            # Small deterministic offsets reduce shared-edge and tangent hits.
-            for other_axis in range(3):
-                if other_axis != axis:
-                    origin[other_axis] += tolerance * (0.037 + 0.019 * other_axis)
-            max_distance = max(0.0, point[axis] - origin[axis])
+        def ray_parity(point, direction):
+            origin = point - direction * ray_length
             intersections = 0
             travelled = 0.0
-            epsilon = max(tolerance * 0.01, 1e-6)
-            while travelled < max_distance:
+            while travelled < ray_length:
                 hit, _normal, _face_index, hit_distance = body_bvh.ray_cast(
-                    origin, direction, max_distance - travelled
+                    origin, direction, ray_length - travelled
                 )
                 if hit is None:
                     break
                 intersections += 1
-                step = max(float(hit_distance), 0.0) + epsilon
+                step = max(float(hit_distance), 0.0) + ray_epsilon
                 origin += direction * step
                 travelled += step
             return intersections % 2 == 1
 
-        def point_is_inside_body(point):
-            inside_votes = sum(
-                1 for axis, direction in ray_axes
-                if ray_parity(point, axis, direction)
+        def point_inside_diagnostics(point):
+            inside_flags = tuple(
+                ray_parity(point, direction) for direction in ray_directions
             )
-            return inside_votes >= 2
+            return sum(inside_flags), "".join(
+                "1" if inside else "0" for inside in inside_flags
+            )
 
         outside_samples = []
         for bone in arm_obj.data.bones:
@@ -542,8 +552,25 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             tail = bone.tail_local
             for fraction in (0.25, 0.50, 0.75):
                 sample = head.lerp(tail, fraction)
-                if not point_is_inside_body(sample):
-                    outside_samples.append(f"{bone.name}@{fraction:.2f}")
+                inside_votes, ray_pattern = point_inside_diagnostics(sample)
+                if inside_votes < 4:
+                    # Nearest-face signed distance is diagnostic only. It
+                    # helps distinguish genuinely exterior samples from
+                    # parity-ray degeneracies; it never changes acceptance.
+                    nearest = body_bvh.find_nearest(sample)
+                    if nearest[0] is not None:
+                        nearest_location, nearest_normal, _face_index, nearest_distance = nearest
+                        signed_distance = (sample - nearest_location).dot(nearest_normal)
+                        nearest_text = (
+                            f"nearest_signed={signed_distance:+.5f}m,"
+                            f"nearest_distance={float(nearest_distance):.5f}m"
+                        )
+                    else:
+                        nearest_text = "nearest_face=unavailable"
+                    outside_samples.append(
+                        f"{bone.name}@{fraction:.2f}"
+                        f"(inside_rays={ray_pattern}/7,{nearest_text})"
+                    )
         if outside_samples:
             raise RuntimeError(
                 "Character guide armature has rest-bone segments outside the "
