@@ -26,6 +26,13 @@ from mathutils import Euler, Matrix, Vector
 from character_spec import CharacterSpec, resolve_profile
 from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
 from character_assembly import finalize_character_assembly
+from character_parts import (
+    build_chunky_hair_bmesh,
+    head_volume_profile,
+    make_fused_volume_object,
+    nose_volume_profile,
+)
+from character_geometry import tube_path_bmesh
 
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
 LIB_DIR = ROOT / "assets" / "library"
@@ -142,7 +149,8 @@ def build_stylized_character(
     archetype: str = "child",  # "child" | "adult_male" | "adult_female"
     hair_style: str = "short_bangs",  # "short_bangs" | "quiff" | "ponytail" | "bun"
     shirt_rgb=(0.10, 0.40, 0.88),
-    shorts_rgb=(0.18, 0.28, 0.44),
+    trousers_rgb=(0.18, 0.28, 0.44),
+    shorts_rgb=None,
     shoe_rgb=(0.86, 0.16, 0.18),
     sole_rgb=(0.94, 0.94, 0.92),
     skin_rgb=(0.94, 0.76, 0.63),
@@ -150,16 +158,18 @@ def build_stylized_character(
     engine_id: str | None = None,
     spec: CharacterSpec | dict | None = None,
 ):
+    if shorts_rgb is not None:
+        trousers_rgb = shorts_rgb
     if spec is None:
         spec = CharacterSpec(
             archetype=archetype, hair_style=hair_style,
-            shirt_rgb=tuple(shirt_rgb), shorts_rgb=tuple(shorts_rgb),
+            shirt_rgb=tuple(shirt_rgb), trousers_rgb=tuple(trousers_rgb),
             shoe_rgb=tuple(shoe_rgb), skin_rgb=tuple(skin_rgb), hair_rgb=tuple(hair_rgb),
         ).validated()
     elif isinstance(spec, dict):
         merged_spec = {
             "archetype": archetype, "hair_style": hair_style,
-            "shirt_rgb": tuple(shirt_rgb), "shorts_rgb": tuple(shorts_rgb),
+            "shirt_rgb": tuple(shirt_rgb), "trousers_rgb": tuple(trousers_rgb),
             "shoe_rgb": tuple(shoe_rgb), "sole_rgb": tuple(sole_rgb),
             "skin_rgb": tuple(skin_rgb), "hair_rgb": tuple(hair_rgb),
         }
@@ -171,7 +181,7 @@ def build_stylized_character(
         spec.validated()
 
     archetype, hair_style = spec.archetype, spec.hair_style
-    shirt_rgb, shorts_rgb = spec.shirt_rgb, spec.shorts_rgb
+    shirt_rgb, trousers_rgb = spec.shirt_rgb, spec.trousers_rgb
     shoe_rgb, sole_rgb = spec.shoe_rgb, spec.sole_rgb
     skin_rgb, hair_rgb = spec.skin_rgb, spec.hair_rgb
     profile = resolve_profile(spec)
@@ -188,7 +198,7 @@ def build_stylized_character(
     shoe_w, shoe_l, shoe_h = profile["shoe_dimensions"]
 
     m_shirt = _mat(f"{name}_Shirt", shirt_rgb, roughness=0.76)
-    m_shorts = _mat(f"{name}_Shorts", shorts_rgb, roughness=0.80)
+    m_trousers = _mat(f"{name}_Trousers", trousers_rgb, roughness=0.80)
     m_shoe = _mat(f"{name}_Shoe", shoe_rgb, roughness=0.62)
     m_sole = _mat(f"{name}_Sole", sole_rgb, roughness=0.68)
     m_skin = _mat(f"{name}_Skin", skin_rgb, roughness=0.64)
