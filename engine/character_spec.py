@@ -115,5 +115,8 @@ def resolve_profile(spec: CharacterSpec) -> dict:
     profile = dict(PROFILE_DATA[spec.archetype])
     profile.update(spec.proportions)
     height = spec.height if spec.height is not None else profile["reference_height"]
-    profile["scale"] = float(height) / float(profile["reference_height"])
+    # Preserve the original archetype geometry scale; requested height is a
+    # separate uniform assembly transform so it cannot distort local profiles.
+    profile["scale"] = float(profile["reference_height"]) / 1.75
+    profile["requested_height_scale"] = float(height) / float(profile["reference_height"])
     return profile
