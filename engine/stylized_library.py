@@ -861,7 +861,7 @@ def build_stylized_character(
     armature["character_base_mesh"] = body.name
     armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
     armature["character_geometry_stage"] = "whole_body_silhouette_and_facets"
-    armature["character_rigging_stage"] = "root_weighted_foundation_only"
+    armature["character_rigging_stage"] = "anatomical_vertex_weights_v1"
 
     return finalize_character_assembly(armature, [body], spec)
 
