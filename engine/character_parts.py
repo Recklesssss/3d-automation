@@ -411,18 +411,28 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
         )
 
     if hair_style == "quiff":
-        # Swept crown locks overlap the scalp as broad, tapered polygonal masses.
-        offsets = (-0.78, -0.40, 0.0, 0.40, 0.78)
+        # Layered crest: broad front roots rise above the scalp, sweep over the
+        # crown, then taper toward the rear instead of forming a short cap.
+        offsets = (-0.86, -0.62, -0.38, -0.13, 0.13, 0.38, 0.62, 0.86)
         for index, offset in enumerate(offsets):
             x = offset * head_rx
+            center_lift = 0.035 if index in (3, 4) else 0.0
             add_lock(
-                [(x * 0.68, -head_ry * 0.88, center_z + head_rz * 0.46),
-                 (x * 0.94, -head_ry * 0.18, center_z + head_rz * 0.98),
-                 (x * 0.52, head_ry * 0.56, center_z + head_rz * (1.20 + (0.035 if index == 2 else 0.0)))],
-                [(0.060 * s, 0.052 * s), (0.050 * s, 0.043 * s), (0.018 * s, 0.015 * s)],
-                segments=7,
+                [
+                    (x * 0.72, -head_ry * 0.92, center_z + head_rz * 0.48),
+                    (x * 0.98, -head_ry * 0.48, center_z + head_rz * (1.06 + center_lift)),
+                    (x * 0.82, head_ry * 0.02, center_z + head_rz * (1.48 + center_lift)),
+                    (x * 0.52, head_ry * 0.66, center_z + head_rz * 1.22),
+                ],
+                [
+                    (0.036 * s, 0.033 * s),
+                    (0.050 * s, 0.043 * s),
+                    (0.043 * s, 0.037 * s),
+                    (0.009 * s, 0.008 * s),
+                ],
+                segments=8,
             )
-        # Keep the forehead and brows exposed; quiff locks sweep upward/back.
+        # The high crest remains behind the forehead line; the face stays open.
     elif hair_style == "short_bangs":
         for index, offset in enumerate((-0.82, -0.46, -0.12, 0.26, 0.66, 0.90)):
             x = offset * head_rx
