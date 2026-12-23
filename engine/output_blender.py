@@ -450,6 +450,52 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
                 "Stylized character body scale metadata is internally inconsistent."
             )
 
+        # Verify every rest-bone endpoint stays inside the measured body
+        # envelope. This catches the previous failure mode where the old
+        # profile-space skeleton was offset from the converted source mesh.
+        body_vertices = list(body_base.data.vertices)
+        body_min = [
+            min(vertex.co[axis] for vertex in body_vertices)
+            for axis in range(3)
+        ]
+        body_max = [
+            max(vertex.co[axis] for vertex in body_vertices)
+            for axis in range(3)
+        ]
+        tolerance = max(0.002, float(body_base.get("character_target_height", 1.0)) * 0.01)
+        outside_bones = []
+        for bone in arm_obj.data.bones:
+            for label, endpoint in (("head", bone.head_local), ("tail", bone.tail_local)):
+                if any(
+                    endpoint[axis] < body_min[axis] - tolerance
+                    or endpoint[axis] > body_max[axis] + tolerance
+                    for axis in range(3)
+                ):
+                    outside_bones.append(f"{bone.name}.{label}")
+        if outside_bones:
+            raise RuntimeError(
+                "Character rest rig extends outside the complete-body bounds: "
+                + ", ".join(outside_bones)
+            )
+
+        # Evaluate the active Decimate modifier rather than trusting its ratio
+        # or the source polygon count. This makes the reduced-density target a
+        # real build-time acceptance check.
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        evaluated_body = body_base.evaluated_get(depsgraph)
+        evaluated_mesh = evaluated_body.to_mesh()
+        try:
+            evaluated_face_count = len(evaluated_mesh.polygons)
+        finally:
+            evaluated_body.to_mesh_clear()
+        if not 500 <= evaluated_face_count <= 3500:
+            raise RuntimeError(
+                "Character evaluated polygon density is outside the accepted "
+                f"foundation range: {evaluated_face_count} faces (expected 500-3500)."
+            )
+        arm_obj["character_evaluated_body_face_count"] = evaluated_face_count
+        arm_obj["character_rig_bounds_check"] = "all_rest_bone_endpoints_within_body_bbox"
+
         affected = [target_id]
         arm_obj["character_generator"] = "engine.stylized_library.build_stylized_character"
         arm_obj["character_style"] = "faceted_storybook_reference_base"
