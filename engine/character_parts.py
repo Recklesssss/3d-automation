@@ -375,10 +375,10 @@ def torso_clothing_rings(waist_z, mid_z, chest_z, waist_rx, waist_ry,
     """Return the fitted shirt's named waist-to-shoulder profile rings."""
     s = float(scale)
     return [
-        oval_ring(0, 0, waist_z - 0.058 * s, waist_rx * 1.18, waist_ry * 1.18, segments, facet_jitter=0.028),
-        oval_ring(0, 0, waist_z + 0.015 * s, waist_rx * 1.08, waist_ry * 1.08, segments, phase_rad=math.pi / segments, facet_jitter=0.025),
-        oval_ring(0, 0, mid_z, (waist_rx + chest_rx) * 0.52, (waist_ry + chest_ry) * 0.52, segments, facet_jitter=0.025),
-        oval_ring(0, 0, chest_z - 0.035 * s, chest_rx * 1.02, chest_ry * 1.02, segments, phase_rad=math.pi / segments, facet_jitter=0.022),
+        oval_ring(0, 0, waist_z - 0.058 * s, waist_rx * 1.18, waist_ry * 1.18, segments, facet_jitter=0.0),
+        oval_ring(0, 0, waist_z + 0.015 * s, waist_rx * 1.08, waist_ry * 1.08, segments, phase_rad=math.pi / segments, facet_jitter=0.0),
+        oval_ring(0, 0, mid_z, (waist_rx + chest_rx) * 0.52, (waist_ry + chest_ry) * 0.52, segments, facet_jitter=0.0),
+        oval_ring(0, 0, chest_z - 0.035 * s, chest_rx * 1.02, chest_ry * 1.02, segments, phase_rad=math.pi / segments, facet_jitter=0.0),
         oval_ring(0, 0, chest_z + 0.008 * s, chest_rx * 0.78, chest_ry * 0.84, segments),
         oval_ring(0, 0, chest_z + 0.032 * s, 0.078 * s, 0.074 * s, segments),
     ]
@@ -391,10 +391,10 @@ def trouser_leg_rings(x, hip_z, knee_z, ankle_z, leg_radius, scale=1.0, segments
     return [
         oval_ring(x * 0.92, 0, hip_z + 0.040 * s, r * 1.22, r * 1.24, segments),
         oval_ring(x * 0.96, 0, hip_z - 0.070 * s, r * 1.14, r * 1.15, segments, phase_rad=math.pi / segments),
-        oval_ring(x, 0, (hip_z + knee_z) * 0.52, r * 1.02, r * 1.04, segments, facet_jitter=0.010),
+        oval_ring(x, 0, (hip_z + knee_z) * 0.52, r * 1.02, r * 1.04, segments, facet_jitter=0.0),
         oval_ring(x, 0, knee_z + 0.055 * s, r * 0.90, r * 0.94, segments),
         oval_ring(x, 0, knee_z, r * 0.88, r * 0.90, segments, phase_rad=math.pi / segments),
-        oval_ring(x, 0.006 * s, (knee_z + ankle_z) * 0.52, r * 0.84, r * 0.88, segments, facet_jitter=0.012),
+        oval_ring(x, 0.006 * s, (knee_z + ankle_z) * 0.52, r * 0.84, r * 0.88, segments, facet_jitter=0.0),
         oval_ring(x, 0.004 * s, ankle_z + 0.075 * s, r * 0.78, r * 0.82, segments),
         oval_ring(x, 0.002 * s, ankle_z + 0.015 * s, r * 0.78, r * 0.82, segments),
     ]
