@@ -33,7 +33,9 @@ from character_parts import (
     nose_volume_profile,
     torso_clothing_rings,
     trouser_leg_rings,
-    hand_bmesh,
+    hand_volume_profile,
+    make_fused_bmesh_object,
+    ellipsoid_front_surface_y,
     sneaker_upper_rings,
     sneaker_sole_rings,
 )
@@ -305,9 +307,13 @@ def build_stylized_character(
     for sx in (-1.0, 1.0):
         ex = sx * head_rx * 0.43
         # Almond-shaped eyes are shallow and partially seated in the sockets.
-        ey = -(head_ry * 0.965)
         ez = hz + head_rz * 0.035
         er = head_rx * 0.135
+        skull_center_z = hz + 0.018 * s
+        ey = ellipsoid_front_surface_y(
+            ex, ez, skull_center_z,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - er * 0.16
         _add_ico(bm_sclera, (ex, ey, ez),
                  (er * 1.34, er * 0.34, er * 0.78), subdiv=2)
         _add_ico(bm_irises, (ex, ey - er * 0.27, ez - er * 0.015),
@@ -343,19 +349,27 @@ def build_stylized_character(
 
     # 5. Tapered nose bridge and tip fused as one sculpted volume.
     nose_obj = make_fused_volume_object(
-        f"{name}_Nose", col, nose_volume_profile(hz, head_ry, scale=s), m_skin,
+        f"{name}_Nose", col, nose_volume_profile(hz, head_rx, head_ry, head_rz, scale=s), m_skin,
         voxel_size=0.0045 * s, decimate_ratio=0.72,
     )
     _weight_single(nose_obj, arm_obj, "head")
 
     # 6. A curved smile follows the muzzle plane instead of a straight bar.
     bm_mouth = bmesh.new()
+    mouth_xz = [
+        (-0.052 * s, hz - head_rz * 0.40),
+        (-0.028 * s, hz - head_rz * 0.445),
+        (0.0, hz - head_rz * 0.455),
+        (0.028 * s, hz - head_rz * 0.445),
+        (0.052 * s, hz - head_rz * 0.40),
+    ]
+    skull_center_z = hz + 0.018 * s
     mouth_points = [
-        Vector((-0.052 * s, -(head_ry * 1.025), hz - head_rz * 0.40)),
-        Vector((-0.028 * s, -(head_ry * 1.055), hz - head_rz * 0.445)),
-        Vector((0.0, -(head_ry * 1.065), hz - head_rz * 0.455)),
-        Vector((0.028 * s, -(head_ry * 1.055), hz - head_rz * 0.445)),
-        Vector((0.052 * s, -(head_ry * 1.025), hz - head_rz * 0.40)),
+        Vector((x, ellipsoid_front_surface_y(
+            x, z, skull_center_z,
+            head_rx * 1.05, head_ry * 1.02, head_rz * 1.02, 0.006 * s,
+        ) - 0.0015 * s, z))
+        for x, z in mouth_xz
     ]
     _merge_bm(bm_mouth, tube_path_bmesh(
         mouth_points, 0.0048 * s, 0.0038 * s, segments=7
@@ -366,7 +380,11 @@ def build_stylized_character(
     bm_hair = build_chunky_hair_bmesh(
         hz, head_rx, head_ry, head_rz, s, hair_style
     )
-    _weight_single(_faceted_obj(f"{name}_Hair", bm_hair, col, m_hair), arm_obj, "head")
+    hair_obj = make_fused_bmesh_object(
+        f"{name}_Hair", col, bm_hair, m_hair,
+        voxel_size=0.0055 * s, decimate_ratio=0.62,
+    )
+    _weight_single(hair_obj, arm_obj, "head")
 
     # 8. Sculpted sleeves, hands, fitted trousers and sneakers
     for side, sx in (("R", -1.0), ("L", 1.0)):
@@ -400,8 +418,12 @@ def build_stylized_character(
         _weight_single(_faceted_obj(f"{name}_Forearm_{side}", _bm_loft(fa_rings), col, m_skin), arm_obj, f"forearm_{side}")
 
         # Named hand-part builder: palm, thumb and four tapered fingers.
-        bm_hd = hand_bmesh(wx, wr_z, hd_z, sx, scale=s)
-        _weight_single(_faceted_obj(f"{name}_Hand_{side}", bm_hd, col, m_skin), arm_obj, f"hand_{side}")
+        hand_obj = make_fused_volume_object(
+            f"{name}_Hand_{side}", col,
+            hand_volume_profile(wx, wr_z, hd_z, sx, scale=s),
+            m_skin, voxel_size=0.0038 * s, decimate_ratio=0.86,
+        )
+        _weight_single(hand_obj, arm_obj, f"hand_{side}")
 
         # Full-length tailored trouser leg, shaped continuously from hip to ankle.
         lx = sx * hip_x
