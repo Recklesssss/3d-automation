@@ -52,6 +52,24 @@ class CharacterSpecTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CharacterSpec(hair_style="unknown").validated()
 
+    def test_legacy_shorts_color_alias_migrates_to_trousers(self):
+        spec = CharacterSpec.from_mapping({
+            "archetype": "adult_male",
+            "shorts_rgb": [0.12, 0.24, 0.48],
+        })
+        self.assertEqual(spec.trousers_rgb, (0.12, 0.24, 0.48))
+        self.assertIn("trousers_rgb", spec.to_dict())
+        self.assertNotIn("shorts_rgb", spec.to_dict())
+
+    def test_explicit_trousers_color_takes_precedence_over_legacy_alias(self):
+        spec = CharacterSpec.from_mapping({
+            "archetype": "adult_male",
+            "trousers_rgb": [0.10, 0.20, 0.30],
+            "shorts_rgb": [0.90, 0.80, 0.70],
+        })
+        self.assertEqual(spec.trousers_rgb, (0.10, 0.20, 0.30))
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
