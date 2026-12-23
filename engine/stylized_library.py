@@ -31,6 +31,11 @@ from character_parts import (
     head_volume_profile,
     make_fused_volume_object,
     nose_volume_profile,
+    torso_clothing_rings,
+    trouser_leg_rings,
+    hand_bmesh,
+    sneaker_upper_rings,
+    sneaker_sole_rings,
 )
 from character_geometry import tube_path_bmesh
 
@@ -250,14 +255,9 @@ def build_stylized_character(
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # 2. Shaped upper torso shell with sloped shoulders and a fitted collar
-    torso_rings = [
-        _oval_ring(0, 0, waist_z - 0.058 * s, waist_rx * 1.18, waist_ry * 1.18, 14, facet_jitter=0.028),
-        _oval_ring(0, 0, waist_z + 0.015 * s, waist_rx * 1.08, waist_ry * 1.08, 14, phase_rad=math.pi / 14, facet_jitter=0.025),
-        _oval_ring(0, 0, mid_z, (waist_rx + chest_rx) * 0.52, (waist_ry + chest_ry) * 0.52, 14, facet_jitter=0.025),
-        _oval_ring(0, 0, chest_z - 0.035 * s, chest_rx * 1.02, chest_ry * 1.02, 14, phase_rad=math.pi / 14, facet_jitter=0.022),
-        _oval_ring(0, 0, chest_z + 0.008 * s, chest_rx * 0.78, chest_ry * 0.84, 14),
-        _oval_ring(0, 0, chest_z + 0.032 * s, 0.078 * s, 0.074 * s, 14),
-    ]
+    torso_rings = torso_clothing_rings(
+        waist_z, mid_z, chest_z, waist_rx, waist_ry, chest_rx, chest_ry, scale=s
+    )
     torso_obj = _faceted_obj(f"{name}_TorsoShirt", _bm_loft(torso_rings), col, m_shirt)
     _weight_z_blend(torso_obj, arm_obj, waist_z - 0.01 * s, "spine", chest_z - 0.02 * s, "chest")
 
@@ -398,40 +398,15 @@ def build_stylized_character(
         ]
         _weight_single(_faceted_obj(f"{name}_Forearm_{side}", _bm_loft(fa_rings), col, m_skin), arm_obj, f"forearm_{side}")
 
-        # Chunky Stylized Hand + Thumb
-        bm_hd = bmesh.new()
-        hd_rings = [
-            _oval_ring(wx, -0.025 * s, wr_z + 0.006 * s, 0.024 * s, 0.030 * s, 8),
-            _oval_ring(wx, -0.028 * s, (wr_z + hd_z) * 0.5 + 0.010 * s, 0.026 * s, 0.038 * s, 8, phase_rad=math.pi / 8),
-            _oval_ring(wx - sx * 0.005 * s, -0.034 * s, hd_z + 0.016 * s, 0.022 * s, 0.034 * s, 8),
-            _oval_ring(wx - sx * 0.008 * s, -0.038 * s, hd_z, 0.014 * s, 0.022 * s, 8),
-        ]
-        _merge_bm(bm_hd, _bm_loft(hd_rings))
-        _add_lock(bm_hd, Vector((wx - sx * 0.014 * s, -0.044 * s, wr_z - 0.010 * s)), Vector((wx - sx * 0.026 * s, -0.068 * s, wr_z - 0.048 * s)), 0.014 * s, 0.014 * s, segs=6)
-        # Four distinct tapered fingers. They share the hand bone in this
-        # 19-bone rig; the geometry is separated for later rig refinement.
-        finger_lengths = (0.043, 0.052, 0.049, 0.040)
-        for finger_index, finger_length in enumerate(finger_lengths):
-            offset = (finger_index - 1.5) * 0.012 * s
-            root = Vector((wx + offset, -0.047 * s, hd_z + 0.006 * s))
-            tip = Vector((wx + offset + sx * (finger_index - 1.5) * 0.0015 * s,
-                          -0.051 * s, hd_z - finger_length))
-            radius = (0.0062, 0.0068, 0.0064, 0.0054)[finger_index] * s
-            _add_lock(bm_hd, root, tip, radius, radius * 0.88, segs=6, mid_scale=0.92)
+        # Named hand-part builder: palm, thumb and four tapered fingers.
+        bm_hd = hand_bmesh(wx, wr_z, hd_z, sx, scale=s)
         _weight_single(_faceted_obj(f"{name}_Hand_{side}", bm_hd, col, m_skin), arm_obj, f"hand_{side}")
 
         # Full-length tailored trouser leg, shaped continuously from hip to ankle.
         lx = sx * hip_x
-        trouser_rings = [
-            _oval_ring(lx * 0.92, 0, hip_z + 0.040 * s, leg_r * 1.22, leg_r * 1.24, 14),
-            _oval_ring(lx * 0.96, 0, hip_z - 0.070 * s, leg_r * 1.14, leg_r * 1.15, 14, phase_rad=math.pi / 14),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.52, leg_r * 1.02, leg_r * 1.04, 14, facet_jitter=0.010),
-            _oval_ring(lx, 0, kn_z + 0.055 * s, leg_r * 0.90, leg_r * 0.94, 14),
-            _oval_ring(lx, 0, kn_z, leg_r * 0.88, leg_r * 0.90, 14, phase_rad=math.pi / 14),
-            _oval_ring(lx, 0.006 * s, (kn_z + ak_z) * 0.52, leg_r * 0.84, leg_r * 0.88, 14, facet_jitter=0.012),
-            _oval_ring(lx, 0.004 * s, ak_z + 0.075 * s, leg_r * 0.78, leg_r * 0.82, 14),
-            _oval_ring(lx, 0.002 * s, ak_z + 0.015 * s, leg_r * 0.78, leg_r * 0.82, 14),
-        ]
+        trouser_rings = trouser_leg_rings(
+            lx, hip_z, kn_z, ak_z, leg_r, scale=s
+        )
         trouser_obj = _faceted_obj(
             f"{name}_TrousersLeg_{side}", _bm_loft(trouser_rings), col, m_trousers
         )
@@ -466,12 +441,9 @@ def build_stylized_character(
         _weight_single(_faceted_obj(f"{name}_Sock_{side}", _bm_loft(so_rings), col, m_sole), arm_obj, f"shin_{side}")
 
         # Chunky Stylized Sneaker/Boot Upper + Contoured Sole (grounded at Z = 0.0)
-        shoe_upper_rings = [
-            _oval_ring(lx, -0.052 * s, shoe_h * 0.28, shoe_w * 0.54, shoe_l * 0.52, 12, front_scale=1.10, back_scale=0.90),
-            _oval_ring(lx, -0.048 * s, shoe_h * 0.58, shoe_w * 0.50, shoe_l * 0.48, 12, front_scale=1.06, back_scale=0.88, phase_rad=math.pi / 12),
-            _oval_ring(lx, -0.020 * s, shoe_h * 0.88, shoe_w * 0.46, shoe_l * 0.34, 12, front_scale=0.92, back_scale=0.88),
-            _oval_ring(lx, -0.004 * s, shoe_h * 1.12, shoe_w * 0.42, shoe_l * 0.24, 12),
-        ]
+        shoe_upper_rings = sneaker_upper_rings(
+            lx, shoe_w, shoe_l, shoe_h, scale=s
+        )
         _weight_single(_faceted_obj(f"{name}_ShoeUpper_{side}", _bm_loft(shoe_upper_rings), col, m_shoe), arm_obj, f"foot_{side}")
 
         # Raised cross-laces make the sneaker read as footwear rather than a boot.
@@ -487,10 +459,9 @@ def build_stylized_character(
             )
         _weight_single(_faceted_obj(f"{name}_ShoeLaces_{side}", bm_laces, col, m_sole), arm_obj, f"foot_{side}")
 
-        shoe_sole_rings = [
-            _oval_ring(lx, -0.052 * s, 0.0, shoe_w * 0.58, shoe_l * 0.55, 12, front_scale=1.10, back_scale=0.92),
-            _oval_ring(lx, -0.052 * s, shoe_h * 0.32, shoe_w * 0.58, shoe_l * 0.55, 12, front_scale=1.10, back_scale=0.92),
-        ]
+        shoe_sole_rings = sneaker_sole_rings(
+            lx, shoe_w, shoe_l, shoe_h, scale=s
+        )
         _weight_single(_faceted_obj(f"{name}_ShoeSole_{side}", _bm_loft(shoe_sole_rings), col, m_sole), arm_obj, f"foot_{side}")
 
     if spec.height is not None:
