@@ -721,7 +721,9 @@ def build_stylized_character(
     armature["character_rig_body_depth"] = float(body_depth)
     armature["character_rig_body_height"] = float(body_height)
     armature["character_rig_landmarks"] = "manual_reference_rig_remapped_to_body_bounds_v1"
-    armature["character_rig_hand_landmark_fit"] = str(hand_landmarks)
+    armature["character_rig_hand_landmark_fit"] = (
+        "manual_reference_hand_bones_remapped_to_body_bounds_v1"
+    )
     armature["character_base_mesh"] = body.name
     armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
     armature["character_geometry_stage"] = "whole_body_silhouette_and_reduced_facets"
