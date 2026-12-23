@@ -582,7 +582,7 @@ def build_stylized_character(
         col,
         skin_material,
         target_height=float(profile["reference_height"]),
-        decimate_ratio=0.18,
+        decimate_ratio=0.12,
     )
     body_coords = [vertex.co for vertex in body.data.vertices]
     body_min = Vector((
