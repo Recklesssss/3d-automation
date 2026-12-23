@@ -25,6 +25,7 @@ from mathutils import Euler, Matrix, Vector
 
 from character_spec import CharacterSpec, resolve_profile
 from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
+from character_assembly import finalize_character_assembly
 
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
 LIB_DIR = ROOT / "assets" / "library"
@@ -539,10 +540,11 @@ def build_stylized_character(
         ]
         _weight_single(_faceted_obj(f"{name}_ShoeSole_{side}", _bm_loft(shoe_sole_rings), col, m_sole), arm_obj, f"foot_{side}")
 
-    arm_obj["character_spec_json"] = json.dumps(spec.to_dict(), sort_keys=True, separators=(",", ":"))
-    arm_obj["character_spec_version"] = "1.0"
-    arm_obj["character_assembly"] = "engine.stylized_library.build_stylized_character"
-    return arm_obj
+    component_objects = [
+        obj for obj in col.objects
+        if obj is not arm_obj and obj.name.startswith(name + "_")
+    ]
+    return finalize_character_assembly(arm_obj, component_objects, spec)
 
 
 # ---------------------------------------------------------------------------
