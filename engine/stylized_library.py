@@ -599,188 +599,59 @@ def build_stylized_character(
     body_width = body_max.x - body_min.x
     body_depth = body_max.y - body_min.y
     body_height = body_max.z - body_min.z
-    # Locate each joint on an actual body cross-section. A ray is cast
-    # through the mesh along its depth axis at the requested X/Z location;
-    # the midpoint of the containing front/back interval gives a point inside
-    # the body volume. If a nominal landmark falls between sparse decimated
-    # sections, search a small, bounded X/Z neighborhood for the nearest
-    # valid section. This avoids averaging unrelated surface vertices.
-    bpy.context.view_layer.update()
-    body_bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
-    ray_margin = max(body_depth * 0.05, 0.01)
-    ray_epsilon = max(body_depth * 1e-5, 1e-6)
-    depth_center = (body_min.y + body_max.y) * 0.5
-
-    def section_interval(x, z):
-        origin = Vector((x, body_min.y - ray_margin, z))
-        direction = Vector((0.0, 1.0, 0.0))
-        max_distance = body_depth + ray_margin * 2.0
-        hits = []
-        travelled = 0.0
-        while travelled < max_distance:
-            hit, _normal, _face_index, distance = body_bvh.ray_cast(
-                origin, direction, max_distance - travelled
-            )
-            if hit is None:
-                break
-            hits.append(float(hit.y))
-            step = max(float(distance), 0.0) + ray_epsilon
-            origin += direction * step
-            travelled += step
-        intervals = [
-            (hits[index], hits[index + 1])
-            for index in range(0, len(hits) - 1, 2)
-            if hits[index + 1] - hits[index] > ray_epsilon * 4.0
-        ]
-        if not intervals:
-            return None
-        return min(
-            intervals,
-            key=lambda pair: abs((pair[0] + pair[1]) * 0.5 - depth_center),
-        )
-
-    def point(x_ratio, z_ratio, depth_fraction=0.5):
-        if not 0.0 <= depth_fraction <= 1.0:
-            raise ValueError("depth_fraction must be between 0 and 1.")
-        target_x = (body_min.x + body_max.x) * 0.5 + body_width * x_ratio
-        target_z = body_min.z + body_height * z_ratio
-        step_x = max(body_width * 0.004, 0.001)
-        step_z = max(body_height * 0.004, 0.001)
-        # Search nearest rings first; cap displacement to 5% of body width
-        # and height so an absent limb cannot silently snap to the torso.
-        max_ring = 12
-        for ring in range(max_ring + 1):
-            candidates = []
-            for dx in range(-ring, ring + 1):
-                for dz in range(-ring, ring + 1):
-                    if ring and max(abs(dx), abs(dz)) != ring:
-                        continue
-                    x = target_x + dx * step_x
-                    z = target_z + dz * step_z
-                    if not (body_min.x <= x <= body_max.x and body_min.z <= z <= body_max.z):
-                        continue
-                    interval = section_interval(x, z)
-                    if interval is not None:
-                        front, back = interval
-                        y = front + (back - front) * depth_fraction
-                        candidates.append((dx * dx + dz * dz, x, y, z))
-            if candidates:
-                _distance, x, y, z = min(candidates, key=lambda item: item[0])
-                return Vector((x, y, z))
-        raise RuntimeError(
-            f"Cannot place guide-rig joint at normalized body landmark "
-            f"({x_ratio:.3f}, {z_ratio:.3f}): no interior cross-section nearby."
-        )
-
-    # A hand guide bone must follow the palm's interior, not extend to the
-    # outermost fingertip bounds. On a decimated, curved hand surface, a
-    # straight wrist-to-fingertip chord can leave the body even when both
-    # landmarks were sampled from valid cross-sections. Search a small,
-    # bounded medial offset while preserving the hand-bone length.
-    hand_ray_directions = tuple(
-        Vector(direction).normalized()
-        for direction in (
-            (1.0, 0.371, 0.529),
-            (0.217, 1.0, 0.413),
-            (0.311, 0.239, 1.0),
-            (1.0, -0.613, 0.227),
-            (-0.431, 1.0, 0.719),
-            (0.593, 0.337, -1.0),
-            (-0.353, -0.811, 1.0),
-        )
+    # Rebuild the rest skeleton from the manually corrected reference rig.
+    # Coordinates are stored in the reference body's local bounding-box space
+    # and remapped proportionally onto this generated complete-body mesh.
+    rig_template_path = (
+        Path(__file__).resolve().parents[1]
+        / "assets" / "reference" / "manual_humanoid_rig.json"
     )
-    hand_ray_length = max(
-        Vector((body_width, body_depth, body_height)).length * 2.0,
-        body_height * 0.1,
-    )
-    hand_ray_epsilon = max(body_height * 1e-5, 1e-6)
-    # Hands are a much thinner anatomical region than the torso. Keep a
-    # positive interior margin, but scale it to 0.20% of body height rather
-    # than imposing the torso-oriented 0.25% margin that rejected a palm
-    # centerline already measured 4.14 mm inside the evaluated surface.
-    hand_clearance_min = max(0.002, body_height * 0.0020)
-
-    def hand_segment_quality(head, tail):
-        minimum_clearance = float("inf")
-        for fraction in (0.0, 0.125, 0.25, 0.375, 0.50, 0.625, 0.75, 0.875, 1.0):
-            sample = head.lerp(tail, fraction)
-            inside_votes = 0
-            for direction in hand_ray_directions:
-                origin = sample - direction * hand_ray_length
-                travelled = 0.0
-                intersections = 0
-                while travelled < hand_ray_length:
-                    hit, _normal, _face_index, hit_distance = body_bvh.ray_cast(
-                        origin, direction, hand_ray_length - travelled
-                    )
-                    if hit is None:
-                        break
-                    intersections += 1
-                    step = max(float(hit_distance), 0.0) + hand_ray_epsilon
-                    origin += direction * step
-                    travelled += step
-                if intersections % 2 == 1:
-                    inside_votes += 1
-            if inside_votes < 5:
-                return False, 0.0
-
-            nearest = body_bvh.find_nearest(sample)
-            if nearest[0] is None:
-                return False, 0.0
-            minimum_clearance = min(minimum_clearance, float(nearest[3]))
-
-        return minimum_clearance >= hand_clearance_min, minimum_clearance
-
-    hand_landmarks = {}
-    def fit_hand_segment(side, sign):
-        best_clearance = 0.0
-        best_candidate = None
-        # The original 0.585 body-height landmark falls through the narrow
-        # wrist/finger transition in this source mesh. Search a bounded band
-        # upward into the palm as well as slightly inward across the hand.
-        # Keep the nominal 0.025 body-width hand-bone span and require every
-        # sampled point to be inside with real surface clearance.
-        z_candidates = (0.585, 0.590, 0.595, 0.600, 0.605, 0.610, 0.615)
-        insets = (0.0, 0.005, 0.010, 0.015, 0.020, 0.025, 0.030, 0.035)
-        for z_ratio in z_candidates:
-            for inset in insets:
-                wrist = point(sign * (0.470 - inset), z_ratio)
-                hand_end = point(sign * (0.495 - inset), z_ratio)
-                valid, clearance = hand_segment_quality(wrist, hand_end)
-                best_clearance = max(best_clearance, clearance)
-                if best_candidate is None or clearance > best_candidate[0]:
-                    best_candidate = (clearance, z_ratio, inset)
-                if valid:
-                    hand_landmarks[side] = {
-                        "height_ratio": z_ratio,
-                        "inset_body_width_ratio": inset,
-                        "minimum_surface_clearance_m": clearance,
-                    }
-                    return wrist, hand_end
-        best_text = (
-            f"best candidate z_ratio={best_candidate[1]:.3f}, "
-            f"inset={best_candidate[2]:.3f}, "
-            f"clearance={best_candidate[0]:.5f}m"
-            if best_candidate is not None else "no interior candidate"
+    if not rig_template_path.is_file():
+        raise FileNotFoundError(
+            f"Manual humanoid rig reference is missing: {rig_template_path}"
         )
+    with rig_template_path.open("r", encoding="utf-8") as handle:
+        rig_template = json.load(handle)
+
+    reference_bounds = rig_template["reference_body_bounds"]
+    reference_min = Vector(reference_bounds["min"])
+    reference_max = Vector(reference_bounds["max"])
+    reference_size = reference_max - reference_min
+    current_size = body_max - body_min
+    if any(float(value) <= 1e-8 for value in reference_size) or any(
+        float(value) <= 1e-8 for value in current_size
+    ):
+        raise RuntimeError("Manual rig reference or generated body has degenerate bounds.")
+
+    def remap_reference_point(coordinate):
+        source_point = Vector(coordinate)
+        normalized = Vector((
+            (source_point.x - reference_min.x) / reference_size.x,
+            (source_point.y - reference_min.y) / reference_size.y,
+            (source_point.z - reference_min.z) / reference_size.z,
+        ))
+        return Vector((
+            body_min.x + normalized.x * current_size.x,
+            body_min.y + normalized.y * current_size.y,
+            body_min.z + normalized.z * current_size.z,
+        ))
+
+    rig_records = rig_template.get("bones", [])
+    expected_bone_names = {
+        "root", "hips", "spine", "chest", "neck", "head", "jaw",
+        "upper_arm_R", "forearm_R", "hand_R",
+        "upper_arm_L", "forearm_L", "hand_L",
+        "thigh_R", "shin_R", "foot_R",
+        "thigh_L", "shin_L", "foot_L",
+    }
+    template_names = [record.get("name") for record in rig_records]
+    if len(rig_records) != 19 or set(template_names) != expected_bone_names:
         raise RuntimeError(
-            f"Cannot fit {side} hand guide bone inside the evaluated palm: "
-            f"searched z ratios 0.585-0.615 and up to 0.035 body-width inward; "
-            f"{best_text} (required clearance {hand_clearance_min:.5f}m)."
+            "Manual rig reference must contain exactly the established 19 bone names."
         )
 
-    root_head = point(0.0, 0.43)
-    root_tail = point(0.0, 0.51)
-    pelvis = point(0.0, 0.48)
-    waist = point(0.0, 0.56)
-    mid_spine = point(0.0, 0.65)
-    chest = point(0.0, 0.74)
-    neck = point(0.0, 0.81)
-    head_base = point(0.0, 0.83)
-    head_top = point(0.0, 0.975)
-
-    # Keep the established 19-bone interface, but derive every joint from the
-    # actual body bounds instead of PROFILE_DATA's unrelated old landmarks.
+    # Keep the established bone interface and parent graph, but use the
+    # manually measured rest positions and roll orientations from the report.
     armature_data = bpy.data.armatures.new(f"{name}_Rig")
     armature = bpy.data.objects.new(name, armature_data)
     if engine_id:
@@ -791,63 +662,66 @@ def build_stylized_character(
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.mode_set(mode="EDIT")
     edit_bones = armature_data.edit_bones
-    forward = Vector((0.0, -1.0, 0.0))
+    edit_bones_by_name = {}
 
-    def add_bone(bone_name, head, tail, parent=None, connect=False):
-        bone = edit_bones.new(bone_name)
-        bone.head = Vector(head)
-        bone.tail = Vector(tail)
-        bone.align_roll(forward)
-        if parent:
-            bone.parent = edit_bones[parent]
-            bone.use_connect = connect
-        return bone
+    for record in rig_records:
+        bone_name = record["name"]
+        head = remap_reference_point(record["head"])
+        tail = remap_reference_point(record["tail"])
+        if (tail - head).length <= 1e-6:
+            raise RuntimeError(f"Manual rig reference contains a zero-length bone: {bone_name}.")
 
-    add_bone("root", root_head, root_tail)
-    add_bone("hips", pelvis, waist, "root")
-    add_bone("spine", waist, mid_spine, "hips", True)
-    add_bone("chest", mid_spine, chest, "spine", True)
-    add_bone("neck", chest, head_base, "chest", True)
-    add_bone("head", head_base, head_top, "neck", True)
-    add_bone(
-        "jaw",
-        point(0.0, 0.875),
-        point(0.0, 0.855),
-        "head",
-    )
+        orientation = Matrix(record["orientation"])
+        _axis, roll = bpy.types.Bone.AxisRollFromMatrix(
+            orientation,
+            axis=(tail - head),
+        )
 
-    for side, sign in (("R", -1.0), ("L", 1.0)):
-        shoulder = point(sign * 0.22, 0.745)
-        elbow = point(sign * 0.39, 0.675)
-        # Fit the straight hand guide inside the palm volume rather than
-        # targeting the fingertip edge of the complete-body bounds.
-        wrist, hand_end = fit_hand_segment(side, sign)
-        hip = point(sign * 0.15, 0.485)
-        knee = point(sign * 0.155, 0.275)
-        ankle = point(sign * 0.155, 0.075)
-        # MakeHuman feet point forward (+source Z, Blender -Y). Place the
-        # guide toe toward the front of the actual foot cross-section.
-        toe = point(sign * 0.155, 0.065, depth_fraction=0.15)
+        edit_bone = edit_bones.new(bone_name)
+        edit_bone.head = head
+        edit_bone.tail = tail
+        edit_bone.roll = float(roll)
+        edit_bones_by_name[bone_name] = edit_bone
 
-        add_bone(f"upper_arm_{side}", shoulder, elbow, "chest")
-        add_bone(f"forearm_{side}", elbow, wrist, f"upper_arm_{side}", True)
-        add_bone(f"hand_{side}", wrist, hand_end, f"forearm_{side}", True)
-        add_bone(f"thigh_{side}", hip, knee, "hips")
-        add_bone(f"shin_{side}", knee, ankle, f"thigh_{side}", True)
-        add_bone(f"foot_{side}", ankle, toe, f"shin_{side}", True)
+    for record in rig_records:
+        bone_name = record["name"]
+        parent_name = record.get("parent")
+        edit_bone = edit_bones_by_name[bone_name]
+        if parent_name:
+            parent_bone = edit_bones_by_name.get(parent_name)
+            if parent_bone is None:
+                raise RuntimeError(
+                    f"Manual rig reference has missing parent '{parent_name}' "
+                    f"for bone '{bone_name}'."
+                )
+            edit_bone.parent = parent_bone
+            edit_bone.use_connect = bool(record.get("connected", False))
+            if edit_bone.use_connect:
+                joint_gap = (edit_bone.head - parent_bone.tail).length
+                if joint_gap > 1e-5:
+                    raise RuntimeError(
+                        f"Connected manual joint '{parent_name}' -> '{bone_name}' "
+                        f"has a {joint_gap:.6f}m reference gap."
+                    )
+        elif record.get("connected", False):
+            raise RuntimeError(
+                f"Root bone '{bone_name}' cannot be connected without a parent."
+            )
 
     bpy.ops.object.mode_set(mode="OBJECT")
+
+
 
     # Parent the complete surface to the rig. Root-only weighting is explicit:
     # this pass fixes skeleton placement, not yet production deformation.
     _weight_single(body, armature, "root")
 
-    armature["character_rig_source"] = "measured_complete_body_bounds"
+    armature["character_rig_source"] = "user_manual_reference_rest_rig"
     armature["character_rig_stage"] = "neutral_in_mesh_guide_skeleton"
     armature["character_rig_body_width"] = float(body_width)
     armature["character_rig_body_depth"] = float(body_depth)
     armature["character_rig_body_height"] = float(body_height)
-    armature["character_rig_landmarks"] = "normalized_body_bounds_v1"
+    armature["character_rig_landmarks"] = "manual_reference_rig_remapped_to_body_bounds_v1"
     armature["character_rig_hand_landmark_fit"] = str(hand_landmarks)
     armature["character_base_mesh"] = body.name
     armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
