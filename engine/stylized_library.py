@@ -28,7 +28,7 @@ from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval
 from character_assembly import finalize_character_assembly
 from character_parts import (
     build_chunky_hair_bmesh,
-    head_volume_profile,
+    head_profile_rings,
     make_fused_volume_object,
     nose_volume_profile,
     torso_clothing_rings,
@@ -290,14 +290,28 @@ def build_stylized_character(
     # 3. Fused anatomical head: skull, jaw, chin, cheeks, brow ridge and ears.
     hz = (head_b + head_t) * 0.5
     h_span = head_t - head_b
-    head_volumes = head_volume_profile(
-        head_b, head_t, head_rx, head_ry, head_rz, scale=s
-    )
-    head_obj = make_fused_volume_object(
-        f"{name}_Head", col, head_volumes, m_skin,
-        voxel_size=0.017 * s, decimate_ratio=0.38,
+    head_obj = _faceted_obj(
+        f"{name}_Head",
+        _bm_loft(head_profile_rings(
+            head_b, head_t, head_rx, head_ry, head_rz, scale=s, segments=14
+        )),
+        col, m_skin,
     )
     _weight_single(head_obj, arm_obj, "head")
+
+    # Separate, symmetric low-poly ears overlap the skull shell cleanly.
+    bm_ears = bmesh.new()
+    for sx in (-1.0, 1.0):
+        _add_ico(
+            bm_ears,
+            (sx * head_rx * 0.96, -0.002 * s, hz - h_span * 0.055),
+            (head_rx * 0.16, head_ry * 0.15, head_rz * 0.27),
+            subdiv=1,
+        )
+    _weight_single(
+        _faceted_obj(f"{name}_Ears", bm_ears, col, m_skin),
+        arm_obj, "head",
+    )
 
     # 4. Large readable eyes, curved lids, and shaped brows.
     bm_sclera = bmesh.new()
@@ -386,10 +400,9 @@ def build_stylized_character(
     bm_hair = build_chunky_hair_bmesh(
         hz, head_rx, head_ry, head_rz, s, hair_style
     )
-    hair_obj = make_fused_bmesh_object(
-        f"{name}_Hair", col, bm_hair, m_hair,
-        voxel_size=0.014 * s, decimate_ratio=0.40,
-    )
+    # Keep the designed broad hair facets intact; voxel remeshing this
+    # assembly was creating noisy micro-facets and pinched clump intersections.
+    hair_obj = _faceted_obj(f"{name}_Hair", bm_hair, col, m_hair)
     _weight_single(hair_obj, arm_obj, "head")
 
     # 8. Sculpted sleeves, hands, fitted trousers and sneakers
@@ -407,21 +420,22 @@ def build_stylized_character(
         ]
         _weight_single(_faceted_obj(f"{name}_Sleeve_{side}", _bm_loft(sl_rings), col, m_shirt), arm_obj, f"upper_arm_{side}")
 
-        # Upper arm (tucked cleanly inside sleeve)
-        ua_rings = [
+        # One continuous arm shell removes the capped elbow intersection.
+        arm_rings = [
             _oval_ring(ax, 0, sh_z - 0.042 * s, arm_r * 0.78, arm_r * 0.78, 10),
             _oval_ring((ax + ex) * 0.5, 0.005 * s, (sh_z + el_z) * 0.5, arm_r * 0.96, arm_r * 0.96, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
             _oval_ring(ex, 0.010 * s, el_z, arm_r * 0.90, arm_r * 0.90, 10),
-        ]
-        _weight_single(_faceted_obj(f"{name}_UpperArm_{side}", _bm_loft(ua_rings), col, m_skin), arm_obj, f"upper_arm_{side}")
-
-        # Forearm (natural slight forward bend)
-        fa_rings = [
-            _oval_ring(ex, 0.010 * s, el_z + 0.015 * s, arm_r * 0.92, arm_r * 0.92, 10),
             _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
-            _oval_ring(wx, -0.030 * s, wr_z - 0.012 * s, arm_r * 0.82, arm_r * 0.80, 10),
+            _oval_ring(wx, -0.030 * s, wr_z - 0.006 * s, arm_r * 0.80, arm_r * 0.80, 10),
         ]
-        _weight_single(_faceted_obj(f"{name}_Forearm_{side}", _bm_loft(fa_rings), col, m_skin), arm_obj, f"forearm_{side}")
+        arm_shell = _faceted_obj(
+            f"{name}_ArmShell_{side}", _bm_loft(arm_rings), col, m_skin
+        )
+        _weight_z_blend(
+            arm_shell, arm_obj,
+            el_z - 0.045 * s, f"upper_arm_{side}",
+            el_z + 0.045 * s, f"forearm_{side}",
+        )
 
         # Named hand-part builder: palm, thumb and four tapered fingers.
         hand_obj = _faceted_obj(
