@@ -370,6 +370,23 @@ class MiddleLayerEngine:
                 if obj.get("collection"):
                     params["collection"] = obj["collection"]
                 add_op("character.create_humanoid_rigged", params, target_id=oid)
+            elif obj_type == "stylized_character":
+                character_spec = props.get("character_spec", {})
+                if not isinstance(character_spec, dict):
+                    raise ValueError(f"Object '{oid}' properties.character_spec must be an object.")
+                params = {
+                    "name": obj.get("name", oid),
+                    "archetype": character_spec.get("archetype", props.get("archetype", "adult_male")),
+                    "hair_style": character_spec.get("hair_style", props.get("hair_style", "short_bangs")),
+                    "character_spec": character_spec,
+                    "position": tr["position"],
+                    "rotation_deg": tr["rotation_deg"],
+                    "euler_order": tr["euler_order"],
+                    "scale": tr["scale"],
+                }
+                if obj.get("collection"):
+                    params["collection"] = obj["collection"]
+                add_op("library.spawn_stylized_character", params, target_id=oid)
             elif obj_type == "dragon_head_sculpt":
                 params = {
                     "name": obj.get("name", oid),
