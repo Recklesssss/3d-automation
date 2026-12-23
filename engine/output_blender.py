@@ -446,7 +446,8 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
         arm_obj["character_generator"] = "engine.stylized_library.build_stylized_character"
         arm_obj["character_style"] = "faceted_storybook_reference_base"
         arm_obj["character_archetype"] = archetype
-        arm_obj["character_hair_style"] = hair_style\n        arm_obj["character_review_stage"] = "complete_body_silhouette_and_polygon_density"
+        arm_obj["character_hair_style"] = hair_style
+        arm_obj["character_review_stage"] = "complete_body_silhouette_and_polygon_density"
 
         used_ids = {target_id}
         for obj in sorted(created, key=lambda item: item.name):
