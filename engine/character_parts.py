@@ -377,7 +377,12 @@ def add_chunky_hair_lock(target_bmesh, points, radii, segments=7):
 
 
 def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_style):
-    """Create one faceted hair object from a scalp mass plus swept geometric locks."""
+    """Build restrained swept locks over the extracted MakeHuman scalp cap.
+
+    The cap itself comes from the source head topology. This function adds only
+    the silhouette-defining locks; it deliberately does not create another
+    ellipsoid scalp volume.
+    """
     bm = bmesh.new()
     s = float(scale)
 
@@ -391,85 +396,65 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
     def add_lock(points, section_radii, segments=7):
         add_chunky_hair_lock(bm, points, section_radii, segments=segments)
 
-    # A shaped scalp volume; the separate locks create the broad, deliberate clumps.
-    # Keep the scalp mass compact; the swept locks must define the silhouette
-    # rather than disappearing into one oversized cap.
-    add_ellipsoid(
-        (0.0, 0.028 * s, center_z + head_rz * 0.40),
-        (head_rx * 1.06, head_ry * 1.01, head_rz * 0.72),
-        subdivisions=2,
-    )
-
-    # Sideburns frame the face and connect the hair mass to the ear line.
+    # Narrow temple locks frame the face without creating a second head-sized mass.
     for side in (-1.0, 1.0):
-        x = side * head_rx * 0.98
+        x = side * head_rx * 0.96
         add_lock(
-            [(x, -0.015 * s, center_z + head_rz * 0.28),
-             (x * 1.02, -0.030 * s, center_z - head_rz * 0.12),
-             (x * 0.94, -0.022 * s, center_z - head_rz * 0.38)],
-            [(0.024 * s, 0.025 * s), (0.020 * s, 0.018 * s), (0.002 * s, 0.002 * s)],
+            [(x, -0.012 * s, center_z + head_rz * 0.42),
+             (x * 1.01, -0.025 * s, center_z + head_rz * 0.12),
+             (x * 0.94, -0.018 * s, center_z - head_rz * 0.16)],
+            [(0.014 * s, 0.013 * s), (0.011 * s, 0.010 * s), (0.002 * s, 0.002 * s)],
+            segments=6,
         )
 
     if hair_style == "quiff":
-        # Layered crest: broad front roots rise above the scalp, sweep over the
-        # crown, then taper toward the rear instead of forming a short cap.
-        offsets = (-0.86, -0.62, -0.38, -0.13, 0.13, 0.38, 0.62, 0.86)
-        for index, offset in enumerate(offsets):
+        # Four swept locks give a readable crest while keeping the forehead open.
+        for index, offset in enumerate((-0.62, -0.22, 0.22, 0.62)):
             x = offset * head_rx
-            center_lift = 0.035 if index in (3, 4) else 0.0
+            lift = 0.025 if index in (1, 2) else 0.0
             add_lock(
                 [
-                    (x * 0.72, -head_ry * 0.92, center_z + head_rz * 0.48),
-                    (x * 0.98, -head_ry * 0.48, center_z + head_rz * (1.06 + center_lift)),
-                    (x * 0.82, head_ry * 0.02, center_z + head_rz * (1.48 + center_lift)),
-                    (x * 0.52, head_ry * 0.66, center_z + head_rz * 1.22),
+                    (x * 0.72, -head_ry * 0.80, center_z + head_rz * 0.58),
+                    (x, -head_ry * 0.38, center_z + head_rz * 0.94),
+                    (x * 0.78, head_ry * 0.12, center_z + head_rz * (1.17 + lift)),
+                    (x * 0.42, head_ry * 0.58, center_z + head_rz * 1.06),
                 ],
                 [
-                    (0.036 * s, 0.033 * s),
-                    (0.050 * s, 0.043 * s),
-                    (0.043 * s, 0.037 * s),
-                    (0.009 * s, 0.008 * s),
+                    (0.020 * s, 0.018 * s),
+                    (0.026 * s, 0.022 * s),
+                    (0.019 * s, 0.016 * s),
+                    (0.0025 * s, 0.0025 * s),
                 ],
-                segments=8,
+                segments=7,
             )
-        # The high crest remains behind the forehead line; the face stays open.
     elif hair_style == "short_bangs":
-        for index, offset in enumerate((-0.82, -0.46, -0.12, 0.26, 0.66, 0.90)):
+        for index, offset in enumerate((-0.66, -0.22, 0.22, 0.66)):
             x = offset * head_rx
             add_lock(
-                [(x * 0.74, -head_ry * 0.58, center_z + head_rz * 0.64),
-                 (x, -head_ry * 0.94, center_z + head_rz * 0.40),
-                 (x * 1.02, -head_ry * 1.06, center_z + head_rz * (0.10 + 0.025 * (index % 2)))],
-                [(0.030 * s, 0.026 * s), (0.024 * s, 0.018 * s), (0.002 * s, 0.002 * s)],
-                segments=6,
-            )
-        # A few crown facets create an irregular but controlled silhouette.
-        for offset in (-0.55, -0.15, 0.28, 0.62):
-            x = offset * head_rx
-            add_lock(
-                [(x, 0.035 * s, center_z + head_rz * 0.78),
-                 (x * 1.12, 0.005 * s, center_z + head_rz * 1.16),
-                 (x * 0.95, -0.045 * s, center_z + head_rz * 1.25)],
-                [(0.028 * s, 0.026 * s), (0.017 * s, 0.015 * s), (0.002 * s, 0.002 * s)],
+                [
+                    (x * 0.70, -head_ry * 0.52, center_z + head_rz * 0.82),
+                    (x, -head_ry * 0.88, center_z + head_rz * 0.58),
+                    (x * 1.02, -head_ry * 0.94, center_z + head_rz * (0.34 + 0.025 * (index % 2))),
+                ],
+                [(0.019 * s, 0.017 * s), (0.016 * s, 0.013 * s), (0.002 * s, 0.002 * s)],
                 segments=6,
             )
     elif hair_style in ("ponytail", "bun"):
         add_ellipsoid(
-            (0.0, head_ry * 0.94, center_z + head_rz * 0.54),
-            (head_rx * 0.42, head_ry * 0.42, head_rz * 0.40),
+            (0.0, head_ry * 0.91, center_z + head_rz * 0.62),
+            (head_rx * 0.25, head_ry * 0.25, head_rz * 0.23),
             subdivisions=2,
         )
         if hair_style == "ponytail":
             add_lock(
-                [(0.0, head_ry * 0.90, center_z + head_rz * 0.50),
-                 (0.01 * s, head_ry * 1.45, center_z + head_rz * 0.12),
-                 (0.025 * s, head_ry * 1.48, center_z - head_rz * 0.78)],
-                [(0.050 * s, 0.042 * s), (0.040 * s, 0.034 * s), (0.004 * s, 0.004 * s)],
-                segments=8,
+                [(0.0, head_ry * 0.94, center_z + head_rz * 0.55),
+                 (0.01 * s, head_ry * 1.30, center_z + head_rz * 0.18),
+                 (0.025 * s, head_ry * 1.36, center_z - head_rz * 0.72)],
+                [(0.030 * s, 0.026 * s), (0.024 * s, 0.020 * s), (0.003 * s, 0.003 * s)],
+                segments=7,
             )
 
     return bm
-
 
 def torso_clothing_rings(waist_z, mid_z, chest_z, waist_rx, waist_ry,
                          chest_rx, chest_ry, scale=1.0, segments=14):
