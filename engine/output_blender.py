@@ -367,7 +367,7 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
         scale = p.get("scale", [1.0, 1.0, 1.0])
         colors = {
             "shirt_rgb": p.get("shirt_rgb", (0.10, 0.40, 0.88)),
-            "shorts_rgb": p.get("shorts_rgb", (0.18, 0.28, 0.44)),
+            "trousers_rgb": p.get("trousers_rgb", p.get("shorts_rgb", (0.18, 0.28, 0.44))),
             "shoe_rgb": p.get("shoe_rgb", (0.86, 0.16, 0.18)),
             "skin_rgb": p.get("skin_rgb", (0.94, 0.76, 0.63)),
             "hair_rgb": p.get("hair_rgb", (0.30, 0.18, 0.11)),
@@ -394,7 +394,7 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             archetype=archetype,
             hair_style=hair_style,
             shirt_rgb=tuple(float(v) for v in colors["shirt_rgb"][:3]),
-            shorts_rgb=tuple(float(v) for v in colors["shorts_rgb"][:3]),
+            trousers_rgb=tuple(float(v) for v in colors.get("trousers_rgb", colors.get("shorts_rgb", (0.18, 0.28, 0.44)))[:3]),
             shoe_rgb=tuple(float(v) for v in colors["shoe_rgb"][:3]),
             skin_rgb=tuple(float(v) for v in colors["skin_rgb"][:3]),
             hair_rgb=tuple(float(v) for v in colors["hair_rgb"][:3]),
