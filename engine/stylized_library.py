@@ -694,7 +694,11 @@ def build_stylized_character(
         body_height * 0.1,
     )
     hand_ray_epsilon = max(body_height * 1e-5, 1e-6)
-    hand_clearance_min = max(0.003, body_height * 0.0025)
+    # Hands are a much thinner anatomical region than the torso. Keep a
+    # positive interior margin, but scale it to 0.20% of body height rather
+    # than imposing the torso-oriented 0.25% margin that rejected a palm
+    # centerline already measured 4.14 mm inside the evaluated surface.
+    hand_clearance_min = max(0.002, body_height * 0.0020)
 
     def hand_segment_quality(head, tail):
         minimum_clearance = float("inf")
