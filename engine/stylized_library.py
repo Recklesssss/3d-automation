@@ -313,7 +313,7 @@ def build_stylized_character(
     for sx in (-1.0, 1.0):
         ex = sx * head_rx * 0.34
         # Small almond-shaped eyes sit in the source mesh's actual eye region.
-        ez = head_b + (head_t - head_b) * 0.62
+        ez = head_b + (head_t - head_b) * 0.54
         er = head_rx * 0.105
         ey = face_surface_y(ex, ez) + er * 0.20
         _add_ico(bm_sclera, (ex, ey, ez),
