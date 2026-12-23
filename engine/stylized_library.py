@@ -29,6 +29,7 @@ from character_assembly import finalize_character_assembly
 from character_parts import (
     build_chunky_hair_bmesh,
     head_profile_rings,
+    head_volume_profile,
     make_fused_volume_object,
     nose_volume_profile,
     torso_clothing_rings,
@@ -37,8 +38,7 @@ from character_parts import (
     hand_bmesh,
     make_fused_bmesh_object,
     ellipsoid_front_surface_y,
-    head_front_surface_y,
-    sneaker_upper_rings,
+        sneaker_upper_rings,
     sneaker_sole_rings,
 )
 from character_geometry import tube_path_bmesh
@@ -291,28 +291,31 @@ def build_stylized_character(
     # 3. Fused anatomical head: skull, jaw, chin, cheeks, brow ridge and ears.
     hz = (head_b + head_t) * 0.5
     h_span = head_t - head_b
-    head_obj = _faceted_obj(
+    head_obj = make_fused_volume_object(
         f"{name}_Head",
-        _bm_loft(head_profile_rings(
-            head_b, head_t, head_rx, head_ry, head_rz, scale=s, segments=14
-        )),
-        col, m_skin,
+        col,
+        head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=s),
+        m_skin,
+        voxel_size=max(0.0028, head_rx * 0.028),
+        decimate_ratio=0.28,
+        triangulate=True,
+        smooth_iterations=3,
+        smooth_factor=0.55,
     )
     _weight_single(head_obj, arm_obj, "head")
 
-    # Separate, symmetric low-poly ears overlap the skull shell cleanly.
-    bm_ears = bmesh.new()
-    for sx in (-1.0, 1.0):
-        _add_ico(
-            bm_ears,
-            (sx * head_rx * 0.96, -0.002 * s, hz - h_span * 0.055),
-            (head_rx * 0.16, head_ry * 0.15, head_rz * 0.27),
-            subdiv=1,
+    def face_surface_y(x, z):
+        # Query the final fused head mesh, not a simplified ellipsoid estimate.
+        # This keeps eyes, nose, brows and mouth seated on the actual cheeks/jaw.
+        origin = Vector((float(x), -1.0, float(z)))
+        hit, location, _normal, _face_index = head_obj.ray_cast(
+            origin, Vector((0.0, 1.0, 0.0))
         )
-    _weight_single(
-        _faceted_obj(f"{name}_Ears", bm_ears, col, m_skin),
-        arm_obj, "head",
-    )
+        if not hit:
+            raise RuntimeError(
+                f"{name}: could not find the front head surface at x={x:.4f}, z={z:.4f}."
+            )
+        return location.y
 
     # 4. Large readable eyes, curved lids, and shaped brows.
     bm_sclera = bmesh.new()
@@ -326,7 +329,7 @@ def build_stylized_character(
         ez = hz + head_rz * 0.035
         er = head_rx * 0.135
         skull_center_z = hz + 0.018 * s
-        ey = head_front_surface_y(ex, ez, head_b, head_t, head_rx, head_ry, s) + er * 0.20
+        ey = face_surface_y(ex, ez) + er * 0.20
         _add_ico(bm_sclera, (ex, ey, ez),
                  (er * 1.20, er * 0.22, er * 0.68), subdiv=2)
         _add_ico(bm_irises, (ex, ey - er * 0.12, ez - er * 0.015),
@@ -348,7 +351,7 @@ def build_stylized_character(
         _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0028 * s, 0.0022 * s, segments=7))
 
         brow_z = ez + er * 1.55
-        brow_y = head_front_surface_y(ex, brow_z, head_b, head_t, head_rx, head_ry, s) + 0.003 * s
+        brow_y = face_surface_y(ex, brow_z) + 0.003 * s
         brow = [
             Vector((ex - er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.10)),
             Vector((ex, brow_y - 0.003 * s, brow_z + er * 0.30)),
@@ -364,10 +367,10 @@ def build_stylized_character(
 
     # 5. One controlled low-poly nose profile: no voxel pinching or nostril tabs.
     nose_rings = [
-        _oval_ring(0, head_front_surface_y(0, hz + 0.020 * s, head_b, head_t, head_rx, head_ry, s) - 0.004 * s, hz + 0.020 * s, 0.012 * s, 0.010 * s, 8),
-        _oval_ring(0, head_front_surface_y(0, hz - 0.004 * s, head_b, head_t, head_rx, head_ry, s) - 0.010 * s, hz - 0.004 * s, 0.015 * s, 0.013 * s, 8, phase_rad=math.pi / 8),
-        _oval_ring(0, head_front_surface_y(0, hz - 0.035 * s, head_b, head_t, head_rx, head_ry, s) - 0.018 * s, hz - 0.035 * s, 0.018 * s, 0.016 * s, 8),
-        _oval_ring(0, head_front_surface_y(0, hz - 0.054 * s, head_b, head_t, head_rx, head_ry, s) - 0.011 * s, hz - 0.054 * s, 0.010 * s, 0.009 * s, 8, phase_rad=math.pi / 8),
+        _oval_ring(0, face_surface_y(0, hz + 0.020 * s) - 0.004 * s, hz + 0.020 * s, 0.012 * s, 0.010 * s, 8),
+        _oval_ring(0, face_surface_y(0, hz - 0.004 * s) - 0.010 * s, hz - 0.004 * s, 0.015 * s, 0.013 * s, 8, phase_rad=math.pi / 8),
+        _oval_ring(0, face_surface_y(0, hz - 0.035 * s) - 0.018 * s, hz - 0.035 * s, 0.018 * s, 0.016 * s, 8),
+        _oval_ring(0, face_surface_y(0, hz - 0.054 * s) - 0.011 * s, hz - 0.054 * s, 0.010 * s, 0.009 * s, 8, phase_rad=math.pi / 8),
     ]
     nose_obj = _faceted_obj(f"{name}_Nose", _bm_loft(nose_rings), col, m_skin)
     _weight_single(nose_obj, arm_obj, "head")
@@ -383,7 +386,7 @@ def build_stylized_character(
     ]
     skull_center_z = hz + 0.018 * s
     mouth_points = [
-        Vector((x, head_front_surface_y(x, z, head_b, head_t, head_rx, head_ry, s) - 0.010 * s, z))
+        Vector((x, face_surface_y(x, z) - 0.010 * s, z))
         for x, z in mouth_xz
     ]
     _merge_bm(bm_mouth, tube_path_bmesh(
