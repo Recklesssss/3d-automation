@@ -211,20 +211,20 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
         for index, offset in enumerate(offsets):
             x = offset * head_rx
             add_lock(
-                [(x * 0.72, 0.055 * s, center_z + head_rz * 0.55),
-                 (x * 0.88, -0.005 * s, center_z + head_rz * 0.98),
-                 (x * 0.55, -0.095 * s, center_z + head_rz * (1.23 + (0.04 if index == 2 else 0.0)))],
-                [(0.050 * s, 0.044 * s), (0.038 * s, 0.032 * s), (0.002 * s, 0.002 * s)],
+                [(x * 0.68, 0.060 * s, center_z + head_rz * 0.54),
+                 (x * 0.94, -0.030 * s, center_z + head_rz * 1.02),
+                 (x * 0.52, -0.145 * s, center_z + head_rz * (1.34 + (0.07 if index == 2 else 0.0)))],
+                [(0.062 * s, 0.052 * s), (0.048 * s, 0.040 * s), (0.002 * s, 0.002 * s)],
                 segments=7,
             )
         # Short front clumps break the hairline into readable locks.
         for index, offset in enumerate((-0.72, -0.36, 0.0, 0.36, 0.72)):
             x = offset * head_rx
             add_lock(
-                [(x * 0.92, -head_ry * 0.66, center_z + head_rz * 0.60),
-                 (x, -head_ry * 1.02, center_z + head_rz * 0.42),
-                 (x * 0.86, -head_ry * 1.08, center_z + head_rz * 0.16)],
-                [(0.034 * s, 0.024 * s), (0.024 * s, 0.018 * s), (0.002 * s, 0.002 * s)],
+                [(x * 0.92, -head_ry * 0.62, center_z + head_rz * 0.66),
+                 (x, -head_ry * 1.02, center_z + head_rz * 0.48),
+                 (x * 0.82, -head_ry * 1.12, center_z + head_rz * 0.12)],
+                [(0.042 * s, 0.030 * s), (0.032 * s, 0.022 * s), (0.002 * s, 0.002 * s)],
                 segments=6,
             )
     elif hair_style == "short_bangs":
