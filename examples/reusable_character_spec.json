@@ -188,13 +188,6 @@
         "ground_01"
       ],
       "reason": "Stands on ground plane."
-    },
-    {
-      "object_id": "char_b",
-      "depends_on": [
-        "ground_01"
-      ],
-      "reason": "Stands on ground plane."
     }
   ],
   "outputs": [
