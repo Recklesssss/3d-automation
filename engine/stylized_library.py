@@ -411,7 +411,7 @@ def build_stylized_character(
         Vector((0.025 * s, -(head_ry * 1.04), hz - 0.058 * s)),
         0.0045 * s, 0.0040 * s, segs=6, mid_scale=1.15,
     )
-    _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
 
     # Sculpted Layered Hair (sits outside skull, visible triangular bangs + sideburns + crown tufts!)
     bm_hair = bmesh.new()
