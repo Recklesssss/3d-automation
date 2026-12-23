@@ -25,29 +25,29 @@ PROFILE_DATA = {
     },
     "adult_female": {
         "reference_height": 1.66,
-        "head_radii": (0.104, 0.118, 0.134),
+        "head_radii": (0.132, 0.140, 0.158),
         "landmarks": (0.89, 1.01, 1.18, 1.34, 1.39, 1.43, 1.70),
-        "shoulder_hip_width": (0.164, 0.090),
-        "elbow_wrist_x": (0.205, 0.218),
+        "shoulder_hip_width": (0.178, 0.096),
+        "elbow_wrist_x": (0.222, 0.238),
         "elbow_wrist_hand_z": (1.10, 0.87, 0.75),
         "knee_ankle_z": (0.48, 0.092),
-        "waist_radii": (0.120, 0.090),
-        "chest_radii": (0.144, 0.102),
-        "limb_radii": (0.045, 0.070),
-        "shoe_dimensions": (0.104, 0.242, 0.092),
+        "waist_radii": (0.132, 0.100),
+        "chest_radii": (0.165, 0.116),
+        "limb_radii": (0.050, 0.076),
+        "shoe_dimensions": (0.112, 0.258, 0.098),
     },
     "adult_male": {
         "reference_height": 1.75,
-        "head_radii": (0.110, 0.124, 0.140),
+        "head_radii": (0.145, 0.148, 0.168),
         "landmarks": (0.92, 1.05, 1.22, 1.39, 1.44, 1.48, 1.77),
-        "shoulder_hip_width": (0.190, 0.096),
-        "elbow_wrist_x": (0.236, 0.250),
+        "shoulder_hip_width": (0.216, 0.102),
+        "elbow_wrist_x": (0.264, 0.280),
         "elbow_wrist_hand_z": (1.14, 0.90, 0.77),
         "knee_ankle_z": (0.50, 0.096),
-        "waist_radii": (0.138, 0.102),
-        "chest_radii": (0.168, 0.116),
-        "limb_radii": (0.054, 0.080),
-        "shoe_dimensions": (0.116, 0.268, 0.100),
+        "waist_radii": (0.150, 0.112),
+        "chest_radii": (0.196, 0.136),
+        "limb_radii": (0.064, 0.086),
+        "shoe_dimensions": (0.128, 0.292, 0.108),
     },
 }
 HAIR_STYLES = {"short_bangs", "quiff", "ponytail", "bun"}
@@ -58,7 +58,7 @@ class CharacterSpec:
     archetype: str = "child"
     hair_style: str = "short_bangs"
     shirt_rgb: tuple[float, float, float] = (0.10, 0.40, 0.88)
-    shorts_rgb: tuple[float, float, float] = (0.18, 0.28, 0.44)
+    trousers_rgb: tuple[float, float, float] = (0.18, 0.28, 0.44)
     shoe_rgb: tuple[float, float, float] = (0.86, 0.16, 0.18)
     sole_rgb: tuple[float, float, float] = (0.94, 0.94, 0.92)
     skin_rgb: tuple[float, float, float] = (0.94, 0.76, 0.63)
@@ -73,7 +73,7 @@ class CharacterSpec:
             raise ValueError(f"Unsupported hair style: {self.hair_style!r}")
         if self.height is not None and (not math.isfinite(self.height) or self.height <= 0):
             raise ValueError("Character height must be a positive finite number.")
-        for name in ("shirt_rgb", "shorts_rgb", "shoe_rgb", "sole_rgb", "skin_rgb", "hair_rgb"):
+        for name in ("shirt_rgb", "trousers_rgb", "shoe_rgb", "sole_rgb", "skin_rgb", "hair_rgb"):
             color = getattr(self, name)
             if len(color) != 3 or any(not math.isfinite(float(v)) or not 0.0 <= float(v) <= 1.0 for v in color):
                 raise ValueError(f"{name} must contain three finite RGB values in [0, 1].")
@@ -90,7 +90,7 @@ class CharacterSpec:
     def to_dict(self) -> dict:
         return {
             "archetype": self.archetype, "hair_style": self.hair_style,
-            "shirt_rgb": list(self.shirt_rgb), "shorts_rgb": list(self.shorts_rgb),
+            "shirt_rgb": list(self.shirt_rgb), "trousers_rgb": list(self.trousers_rgb),
             "shoe_rgb": list(self.shoe_rgb), "sole_rgb": list(self.sole_rgb),
             "skin_rgb": list(self.skin_rgb), "hair_rgb": list(self.hair_rgb),
             "height": self.height,
@@ -102,9 +102,13 @@ class CharacterSpec:
         if not isinstance(value, Mapping):
             raise TypeError("Character specification must be a mapping.")
         data = dict(value)
+        if "shorts_rgb" in data and "trousers_rgb" not in data:
+            data["trousers_rgb"] = data.pop("shorts_rgb")
+        else:
+            data.pop("shorts_rgb", None)
         if "proportions" in data:
             data["proportions"] = {k: tuple(v) for k, v in data["proportions"].items()}
-        for key in ("shirt_rgb", "shorts_rgb", "shoe_rgb", "sole_rgb", "skin_rgb", "hair_rgb"):
+        for key in ("shirt_rgb", "trousers_rgb", "shoe_rgb", "sole_rgb", "skin_rgb", "hair_rgb"):
             if key in data:
                 data[key] = tuple(data[key])
         return cls(**data).validated()
