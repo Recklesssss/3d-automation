@@ -224,3 +224,128 @@ def create_reference_hair_cap(
         radial_offset=0.0018 * float(scale),
         decimate_ratio=0.62,
     )
+
+def create_reference_body(
+    name,
+    collection,
+    material,
+    *,
+    target_height,
+    decimate_ratio=0.40,
+):
+    """Create the complete human body from the vendored MakeHuman body group.
+
+    A single uniform scale maps the source body's measured vertical extent to
+    target_height. The same scale is used on X, depth, and height so anatomical
+    proportions are not independently stretched. The converted mesh is
+    centered horizontally/depth-wise and grounded at Blender Z=0.
+    """
+    target_height = float(target_height)
+    decimate_ratio = float(decimate_ratio)
+    if not target_height > 0.0:
+        raise ValueError("Reference body target_height must be positive.")
+    if not 0.05 <= decimate_ratio <= 1.0:
+        raise ValueError("Reference body decimate_ratio must be in [0.05, 1.0].")
+
+    vertices, faces = _read_body_group()
+    used = sorted({index for face in faces for index in face})
+    if not used:
+        raise RuntimeError("MakeHuman body group has no referenced vertices.")
+
+    source_mins = [
+        min(vertices[index][axis] for index in used)
+        for axis in range(3)
+    ]
+    source_maxs = [
+        max(vertices[index][axis] for index in used)
+        for axis in range(3)
+    ]
+    source_spans = [
+        source_maxs[axis] - source_mins[axis]
+        for axis in range(3)
+    ]
+    source_height = source_spans[1]
+    if source_height <= 1e-8:
+        raise RuntimeError("MakeHuman full-body source height is degenerate.")
+
+    # Cross-reference all dimensions against one measured vertical scale.
+    uniform_scale = target_height / source_height
+    center_x = (source_mins[0] + source_maxs[0]) * 0.5
+    center_depth = (source_mins[2] + source_maxs[2]) * 0.5
+
+    mapped_vertices = []
+    for index in used:
+        source_x, source_y, source_z = vertices[index]
+        mapped_vertices.append((
+            (source_x - center_x) * uniform_scale,
+            -(source_z - center_depth) * uniform_scale,
+            (source_y - source_mins[1]) * uniform_scale,
+        ))
+
+    remap = {old: new for new, old in enumerate(used)}
+    mapped_faces = [
+        tuple(remap[index] for index in face)
+        for face in faces
+    ]
+
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    mesh.from_pydata(mapped_vertices, [], mapped_faces)
+    mesh.validate(clean_customdata=False)
+    mesh.update()
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    if not bm.verts or not bm.faces:
+        bm.free()
+        bpy.data.meshes.remove(mesh)
+        raise RuntimeError("Complete MakeHuman body conversion produced an empty mesh.")
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    if material:
+        obj.data.materials.append(material)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = False
+
+    # Collapse decimation with triangulation gives one consistent faceted
+    # treatment to the complete body instead of simplifying body regions apart.
+    decimate = obj.modifiers.new("Whole_Body_Reference_Facets", "DECIMATE")
+    decimate.ratio = decimate_ratio
+    if hasattr(decimate, "use_collapse_triangulate"):
+        decimate.use_collapse_triangulate = True
+
+    obj["character_component"] = name
+    obj["character_geometry_source"] = "MakeHuman HM08 base.obj"
+    obj["character_geometry_license"] = "CC0"
+    obj["character_geometry_style"] = "whole_body_reference_facets"
+    obj["character_source_vertex_count"] = len(used)
+    obj["character_source_face_count"] = len(faces)
+    obj["character_source_bounds"] = str({
+        "min": source_mins,
+        "max": source_maxs,
+    })
+    obj["character_source_height"] = source_height
+    obj["character_target_height"] = target_height
+    obj["character_uniform_source_scale"] = uniform_scale
+    obj["character_decimate_ratio"] = decimate_ratio
+    obj["character_expected_face_count"] = int(round(len(faces) * decimate_ratio))
+
+    # Store the actual converted bounds as a cross-check against the target.
+    actual_min_z = min(vertex.co.z for vertex in mesh.vertices)
+    actual_max_z = max(vertex.co.z for vertex in mesh.vertices)
+    actual_height = actual_max_z - actual_min_z
+    if abs(actual_min_z) > max(1e-5, target_height * 1e-5):
+        raise RuntimeError(
+            f"{name}: grounded body minimum Z is {actual_min_z:.6f}, expected 0."
+        )
+    if abs(actual_height - target_height) > max(1e-5, target_height * 1e-5):
+        raise RuntimeError(
+            f"{name}: mapped body height is {actual_height:.6f}, "
+            f"expected {target_height:.6f}."
+        )
+    return obj
+
