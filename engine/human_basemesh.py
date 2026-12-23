@@ -14,7 +14,7 @@ import bpy
 import bmesh
 from mathutils import Vector
 
-from human_basemesh_math import make_body_transform, map_makehuman_vertex
+from human_basemesh_math import (\n    make_body_transform, map_makehuman_vertex, mapped_body_dimensions,\n)
 
 _ASSET_PATH = (
     Path(__file__).resolve().parents[1]
@@ -346,10 +346,9 @@ def create_reference_body(
         "min": source_mins,
         "max": source_maxs,
     })
-    expected_width = transform["expected_width"]
-    expected_depth = transform["expected_depth"]
+    expected_width, expected_depth, expected_height = mapped_body_dimensions(transform)
     obj["character_source_height"] = source_height
-    obj["character_target_height"] = target_height
+    obj["character_target_height"] = expected_height
     obj["character_uniform_source_scale"] = uniform_scale
     obj["character_target_width"] = expected_width
     obj["character_target_depth"] = expected_depth
@@ -376,10 +375,10 @@ def create_reference_body(
         raise RuntimeError(
             f"{name}: grounded body minimum Z is {actual_min_z:.6f}, expected 0."
         )
-    if abs(actual_height - target_height) > max(1e-5, target_height * 1e-5):
+    if abs(actual_height - expected_height) > max(1e-5, expected_height * 1e-5):
         raise RuntimeError(
             f"{name}: mapped body height is {actual_height:.6f}, "
-            f"expected {target_height:.6f}."
+            f"expected {expected_height:.6f}."
         )
     for axis_name, actual, expected in (
         ("width", actual_width, expected_width),
