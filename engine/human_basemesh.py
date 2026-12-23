@@ -21,7 +21,7 @@ _ASSET_PATH = (
     / "makehuman_base.obj"
 )
 _HEAD_CUT_Y = 6.40
-_HEAD_CAP_FRACTION = 0.55
+_HEAD_CAP_FRACTION = 0.66
 _BODY_CACHE = None
 
 
