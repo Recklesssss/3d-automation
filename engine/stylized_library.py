@@ -304,9 +304,9 @@ def build_stylized_character(
     bm_brows = bmesh.new()
     for sx in (-1.0, 1.0):
         ex = sx * head_rx * 0.43
-        ey = -(head_ry * 0.91)
+        ey = -(head_ry * 0.88)
         ez = hz + head_rz * 0.045
-        er = head_rx * 0.165
+        er = head_rx * 0.125
         _add_ico(bm_sclera, (ex, ey - 0.002 * s, ez),
                  (er, er * 0.58, er * 1.15), subdiv=2)
         _add_ico(bm_irises, (ex, ey - er * 0.48, ez - er * 0.02),
@@ -332,7 +332,7 @@ def build_stylized_character(
             Vector((ex, ey - 0.020 * s, ez + er * 1.88)),
             Vector((ex + er * 1.55, ey - 0.012 * s, ez + er * 1.42)),
         ]
-        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.010 * s, 0.008 * s, segments=7))
+        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.007 * s, 0.006 * s, segments=7))
 
     _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
