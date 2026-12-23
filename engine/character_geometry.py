@@ -103,4 +103,7 @@ def add_tapered_form(target_bmesh, base, tip, rx, ry, segments=6,
     if merge_bmesh is not None:
         merge_bmesh(target_bmesh, part)
     else:
-        target_bmesh.from_mesh(_mesh_from_bmesh(part))
+        mesh = _mesh_from_bmesh(part)
+        target_bmesh.from_mesh(mesh)
+        import bpy
+        bpy.data.meshes.remove(mesh)
