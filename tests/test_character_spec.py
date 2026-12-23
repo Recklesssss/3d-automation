@@ -19,14 +19,15 @@ class CharacterSpecTests(unittest.TestCase):
     def test_profiles_preserve_existing_reference_dimensions(self):
         child = resolve_profile(CharacterSpec(archetype="child"))
         male = resolve_profile(CharacterSpec(archetype="adult_male"))
-        self.assertAlmostEqual(child["scale"], 1.0)
+        self.assertAlmostEqual(child["scale"], 1.28 / 1.75)
         self.assertAlmostEqual(male["scale"], 1.0)
         self.assertEqual(male["head_radii"], (0.110, 0.124, 0.140))
         self.assertEqual(child["shoe_dimensions"], (0.102, 0.215, 0.088))
 
     def test_height_scales_profile_deterministically(self):
         profile = resolve_profile(CharacterSpec(archetype="adult_male", height=1.90))
-        self.assertAlmostEqual(profile["scale"], 1.90 / 1.75)
+        self.assertAlmostEqual(profile["scale"], 1.0)
+        self.assertAlmostEqual(profile["requested_height_scale"], 1.90 / 1.75)
 
     def test_named_proportion_override_is_applied(self):
         spec = CharacterSpec(
