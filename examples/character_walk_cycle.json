@@ -293,7 +293,13 @@
     "summary": "One reusable stylized character performing a 25-frame looping in-place walk cycle at 24 FPS. Includes alternating leg and arm swing, knee flexion, subtle hip bounce, and torso counter-rotation. Rendered key poses are provided for visual inspection.",
     "assumptions": [],
     "unresolved_items": [
-      "Cycle interpolation and foot contact/sliding must be visually inspected in Blender; this first pass uses the existing pose-keyframe capability and does not add IK or foot-lock constraints."
+      {
+        "id": "walk_cycle_foot_contact_review",
+        "question": "Inspect cycle interpolation and foot contact/sliding in Blender. This first pass uses the existing pose-keyframe capability and does not add IK or foot-lock constraints.",
+        "affected_ids": [
+          "char_a"
+        ]
+      }
     ]
   },
   "animations": [
