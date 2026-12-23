@@ -3,9 +3,10 @@
 The active character builder starts from the complete vendored MakeHuman CC0
 body mesh. One uniform source-to-target scale preserves the whole-body
 proportions; controlled decimation and flat shading establish the initial
-faceted style. Facial details, hair, clothing, and anatomical rig weights are
-deliberately deferred until the complete silhouette and polygon density pass
-visual review. Character orientation is -Y forward and +Z up.
+faceted style. The complete body is skinned to the unchanged 19-bone reference
+rig with normalized, joint-local weights. Facial details, hair, and clothing
+remain deferred until the complete silhouette and polygon density pass visual
+review. Character orientation is -Y forward and +Z up.
 """
 
 from __future__ import annotations
@@ -837,10 +838,10 @@ def build_stylized_character(
     # Skin the complete reference surface to the established 19-bone rig.
     # Root remains a non-deforming global control; the other 18 bones receive
     # normalized anatomical weights based on their measured rest segments.
-    skin_weight_counts = _weight_body_to_reference_rig(body, armature)
+    _weight_body_to_reference_rig(body, armature)
 
     armature["character_rig_source"] = "user_manual_reference_rest_rig"
-    armature["character_rig_stage"] = "neutral_in_mesh_guide_skeleton"
+    armature["character_rig_stage"] = "weighted_reference_body_rig"
     armature["character_rig_body_width"] = float(body_width)
     armature["character_rig_body_depth"] = float(body_depth)
     armature["character_rig_body_height"] = float(body_height)
