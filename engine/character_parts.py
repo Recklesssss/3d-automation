@@ -341,9 +341,9 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
         for index, offset in enumerate(offsets):
             x = offset * head_rx
             add_lock(
-                [(x * 0.68, 0.060 * s, center_z + head_rz * 0.54),
-                 (x * 0.94, -0.030 * s, center_z + head_rz * 1.02),
-                 (x * 0.52, -0.145 * s, center_z + head_rz * (1.18 + (0.035 if index == 2 else 0.0)))],
+                [(x * 0.68, -head_ry * 0.88, center_z + head_rz * 0.46),
+                 (x * 0.94, -head_ry * 0.18, center_z + head_rz * 0.98),
+                 (x * 0.52, head_ry * 0.56, center_z + head_rz * (1.20 + (0.035 if index == 2 else 0.0)))],
                 [(0.060 * s, 0.052 * s), (0.050 * s, 0.043 * s), (0.018 * s, 0.015 * s)],
                 segments=7,
             )
