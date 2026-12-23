@@ -328,124 +328,134 @@ def _bm_uv_sphere(center: tuple[float, float, float], scale: tuple[float, float,
     return bm
 
 
-def _exec_create_humanoid_rigged(op: dict) -> dict:
+def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
+    """Build a rigged character through the shared faceted character library.
+
+    The legacy capability is retained as a parameter adapter so existing
+    constructions stop producing the former box-based humanoid without
+    changing their capability ID or input contract.
+    """
     p = op["parameters"]
     target_id = op["target_id"]
+    if _find_by_engine_id(target_id) is not None:
+        raise RuntimeError(f"Character target ID '{target_id}' already exists.")
+
     name = p.get("name", target_id)
-    col = p.get("collection", name)
-    variant = p.get("variant", "male")
-    h = float(p.get("height", 1.75))
-    s = h / 1.75  # normalized scale factor
-    has_ponytail = bool(p.get("has_ponytail", variant == "female"))
+    collection_name = p.get("collection", name)
 
-    shirt_mat = _make_mat(f"{name}_Shirt", _rgba(p.get("shirt_color"), (0.18, 0.36, 0.65, 1.0)), roughness=0.72)
-    trousers_mat = _make_mat(f"{name}_Trousers", _rgba(p.get("trousers_color"), (0.09, 0.09, 0.11, 1.0)), roughness=0.78)
-    shoe_mat = _make_mat(f"{name}_Sneakers", _rgba(p.get("shoe_color"), (0.92, 0.92, 0.94, 1.0)), roughness=0.55)
-    skin_mat = _make_mat(f"{name}_Skin", _rgba(p.get("skin_color"), (0.86, 0.66, 0.52, 1.0)), roughness=0.62)
-    hair_mat = _make_mat(f"{name}_Hair", _rgba(p.get("hair_color"), (0.12, 0.09, 0.07, 1.0)), roughness=0.75)
-    eye_mat = _make_mat(f"{name}_Eyes", (0.06, 0.05, 0.05, 1.0), roughness=0.25)
-    mouth_mat = _make_mat(f"{name}_Mouth", (0.52, 0.25, 0.22, 1.0), roughness=0.6)
+    if legacy:
+        variant = p.get("variant", "male")
+        if variant not in ("male", "female"):
+            raise ValueError("Legacy humanoid variant must be 'male' or 'female'.")
+        archetype = "adult_female" if variant == "female" else "adult_male"
+        has_ponytail = bool(p.get("has_ponytail", variant == "female"))
+        hair_style = "ponytail" if has_ponytail else ("quiff" if variant == "male" else "short_bangs")
+        base_height = 1.66 if variant == "female" else 1.75
+        height_scale = float(p.get("height", base_height)) / base_height
+        supplied_scale = p.get("scale", [1.0, 1.0, 1.0])
+        scale = [float(v) * height_scale for v in supplied_scale]
+        colors = {
+            "shirt_rgb": p.get("shirt_color", (0.18, 0.36, 0.65)),
+            "shorts_rgb": p.get("trousers_color", (0.09, 0.09, 0.11)),
+            "shoe_rgb": p.get("shoe_color", (0.92, 0.92, 0.94)),
+            "skin_rgb": p.get("skin_color", (0.86, 0.66, 0.52)),
+            "hair_rgb": p.get("hair_color", (0.12, 0.09, 0.07)),
+        }
+    else:
+        archetype = p.get("archetype", "adult_male")
+        hair_style = p.get("hair_style", "short_bangs")
+        scale = p.get("scale", [1.0, 1.0, 1.0])
+        colors = {
+            "shirt_rgb": p.get("shirt_rgb", (0.10, 0.40, 0.88)),
+            "shorts_rgb": p.get("shorts_rgb", (0.18, 0.28, 0.44)),
+            "shoe_rgb": p.get("shoe_rgb", (0.86, 0.16, 0.18)),
+            "skin_rgb": p.get("skin_rgb", (0.94, 0.76, 0.63)),
+            "hair_rgb": p.get("hair_rgb", (0.30, 0.18, 0.11)),
+        }
 
-    # Body proportions in armature local space (Forward = -Y, Up = +Z, Right = -X, Left = +X)
-    hip_z = 0.92 * s
-    waist_z = 1.04 * s
-    chest_z = 1.38 * s
-    neck_z = 1.46 * s
-    head_base_z = 1.50 * s
-    head_top_z = 1.74 * s
-    shoulder_w = (0.20 if variant == "male" else 0.175) * s
-    hip_w = (0.105 if variant == "male" else 0.115) * s
-    elbow_z = 1.13 * s
-    wrist_z = 0.89 * s
-    hand_end_z = 0.77 * s
-    knee_z = 0.50 * s
-    ankle_z = 0.09 * s
+    if archetype not in ("child", "adult_male", "adult_female"):
+        raise ValueError(f"Unsupported character archetype '{archetype}'.")
+    if hair_style not in ("short_bangs", "quiff", "ponytail", "bun"):
+        raise ValueError(f"Unsupported hair style '{hair_style}'.")
+    if len(scale) != 3 or any(not math.isfinite(float(v)) or float(v) <= 0 for v in scale):
+        raise ValueError("Character scale must contain three positive finite values.")
 
-    # 1. Create Armature with hierarchical bones
-    arm_data = bpy.data.armatures.new(f"{name}_Armature")
-    arm_obj = bpy.data.objects.new(name, arm_data)
-    arm_obj["engine_id"] = target_id
-    _link_object(arm_obj, col)
-    _apply_transform(arm_obj, p)
+    script_dir = str(Path(__file__).resolve().parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    import stylized_library as character_library
 
-    bpy.context.view_layer.objects.active = arm_obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    eb = arm_data.edit_bones
+    collection = _get_or_create_collection(collection_name)
+    before = set(bpy.data.objects)
+    try:
+        arm_obj = character_library.build_stylized_character(
+            name,
+            collection,
+            archetype=archetype,
+            hair_style=hair_style,
+            shirt_rgb=tuple(float(v) for v in colors["shirt_rgb"][:3]),
+            shorts_rgb=tuple(float(v) for v in colors["shorts_rgb"][:3]),
+            shoe_rgb=tuple(float(v) for v in colors["shoe_rgb"][:3]),
+            skin_rgb=tuple(float(v) for v in colors["skin_rgb"][:3]),
+            hair_rgb=tuple(float(v) for v in colors["hair_rgb"][:3]),
+            engine_id=target_id,
+        )
+        _apply_transform(arm_obj, {
+            **p,
+            "scale": scale,
+        })
+        bpy.context.view_layer.update()
 
-    def add_bone(bname, head, tail, parent=None, connect=False):
-        b = eb.new(bname)
-        b.head = Vector(head)
-        b.tail = Vector(tail)
-        if parent is not None:
-            b.parent = eb[parent]
-            b.use_connect = connect
-        return b
+        created = [obj for obj in bpy.data.objects if obj not in before]
+        if arm_obj not in created:
+            raise RuntimeError("Stylized character library did not return a newly created armature.")
+        if arm_obj.type != "ARMATURE" or len(arm_obj.data.bones) != 19:
+            raise RuntimeError("Stylized character must contain the shared 19-bone armature.")
 
-    add_bone("root", (0.0, 0.0, 0.0), (0.0, -0.25 * s, 0.0))
-    add_bone("hips", (0.0, 0.0, hip_z), (0.0, 0.0, waist_z), "root", False)
-    add_bone("spine", (0.0, 0.0, waist_z), (0.0, 0.0, chest_z), "hips", True)
-    add_bone("neck", (0.0, 0.0, chest_z), (0.0, 0.0, head_base_z), "spine", True)
-    add_bone("head", (0.0, 0.0, head_base_z), (0.0, 0.0, head_top_z), "neck", True)
-    if has_ponytail:
-        add_bone("ponytail", (0.0, 0.09 * s, 1.66 * s), (0.0, 0.22 * s, 1.46 * s), "head", False)
+        required_parts = (
+            "_Head", "_Eyes", "_Brows", "_Nose", "_Mouth", "_Hair",
+            "_TorsoShirt", "_Hand_L", "_Hand_R", "_ShoeUpper_L", "_ShoeUpper_R",
+        )
+        missing = [
+            suffix for suffix in required_parts
+            if not any(obj.name.startswith(name + suffix) for obj in created)
+        ]
+        if missing:
+            raise RuntimeError("Stylized character is missing required visual parts: " + ", ".join(missing))
 
-    for side, sx in (("R", -1.0), ("L", 1.0)):
-        add_bone(f"upper_arm_{side}", (sx * shoulder_w, 0.0, chest_z), (sx * (shoulder_w + 0.05 * s), 0.0, elbow_z), "spine", False)
-        add_bone(f"forearm_{side}", (sx * (shoulder_w + 0.05 * s), 0.0, elbow_z), (sx * (shoulder_w + 0.07 * s), -0.02 * s, wrist_z), f"upper_arm_{side}", True)
-        add_bone(f"hand_{side}", (sx * (shoulder_w + 0.07 * s), -0.02 * s, wrist_z), (sx * (shoulder_w + 0.07 * s), -0.03 * s, hand_end_z), f"forearm_{side}", True)
-        add_bone(f"thigh_{side}", (sx * hip_w, 0.0, hip_z), (sx * hip_w, 0.0, knee_z), "hips", False)
-        add_bone(f"shin_{side}", (sx * hip_w, 0.0, knee_z), (sx * hip_w, 0.0, ankle_z), f"thigh_{side}", True)
-        add_bone(f"foot_{side}", (sx * hip_w, 0.0, ankle_z), (sx * hip_w, -0.17 * s, 0.02 * s), f"shin_{side}", True)
+        affected = [target_id]
+        arm_obj["character_generator"] = "engine.stylized_library.build_stylized_character"
+        arm_obj["character_style"] = "faceted_storybook_reference"
+        arm_obj["character_archetype"] = archetype
+        arm_obj["character_hair_style"] = hair_style
 
-    bpy.ops.object.mode_set(mode="OBJECT")
+        used_ids = {target_id}
+        for obj in sorted(created, key=lambda item: item.name):
+            if obj is arm_obj:
+                continue
+            suffix = obj.name[len(name) + 1:] if obj.name.startswith(name + "_") else obj.name
+            safe_suffix = "".join(
+                ch if ch.isascii() and (ch.isalnum() or ch in "._-") else "_"
+                for ch in suffix
+            ).strip("._-") or "part"
+            child_id = f"{target_id}_{safe_suffix}"
+            if child_id in used_ids or _find_by_engine_id(child_id) is not None:
+                raise RuntimeError(f"Generated character part ID collision: '{child_id}'.")
+            obj["engine_id"] = child_id
+            used_ids.add(child_id)
+            affected.append(child_id)
 
-    affected = [target_id]
+        return {"affected_engine_ids": affected}
+    except Exception:
+        for obj in list(bpy.data.objects):
+            if obj not in before:
+                bpy.data.objects.remove(obj, do_unlink=True)
+        raise
 
-    def part(suffix, bone, mat, bm):
-        pid = f"{target_id}_{suffix}"
-        _create_skinned_part(f"{name}_{suffix}", arm_obj, bone, mat, bm, col, pid)
-        affected.append(pid)
 
-    # 2. Connected low-poly body meshes skinned to bones
-    torso_w = (0.31 if variant == "male" else 0.25) * s
-    pelvis_w = (0.28 if variant == "male" else 0.30) * s
-    part("Pelvis", "hips", trousers_mat, _bm_box((0.0, 0.0, 0.96 * s), (pelvis_w, 0.17 * s, 0.17 * s)))
-    part("Torso", "spine", shirt_mat, _bm_box((0.0, 0.0, 1.22 * s), (torso_w, 0.18 * s, 0.39 * s)))
-    part("Neck", "neck", skin_mat, _bm_tapered_limb((0.0, 0.0, 1.40 * s), (0.0, 0.0, 1.52 * s), 0.055 * s, 0.05 * s, 8))
-
-    # Head & facial features (facing -Y)
-    part("Head", "head", skin_mat, _bm_uv_sphere((0.0, 0.0, 1.62 * s), (0.105 * s, 0.115 * s, 0.125 * s), 10, 7))
-    part("Nose", "head", skin_mat, _bm_box((0.0, -0.115 * s, 1.61 * s), (0.026 * s, 0.032 * s, 0.042 * s)))
-    part("Eye_L", "head", eye_mat, _bm_box((0.038 * s, -0.102 * s, 1.64 * s), (0.024 * s, 0.018 * s, 0.018 * s)))
-    part("Eye_R", "head", eye_mat, _bm_box((-0.038 * s, -0.102 * s, 1.64 * s), (0.024 * s, 0.018 * s, 0.018 * s)))
-    part("Brow_L", "head", hair_mat, _bm_box((0.038 * s, -0.105 * s, 1.665 * s), (0.038 * s, 0.016 * s, 0.011 * s)))
-    part("Brow_R", "head", hair_mat, _bm_box((-0.038 * s, -0.105 * s, 1.665 * s), (0.038 * s, 0.016 * s, 0.011 * s)))
-    part("Mouth", "head", mouth_mat, _bm_box((0.0, -0.103 * s, 1.565 * s), (0.052 * s, 0.014 * s, 0.012 * s)))
-    part("HairCap", "head", hair_mat, _bm_uv_sphere((0.0, 0.016 * s, 1.665 * s), (0.114 * s, 0.12 * s, 0.092 * s), 10, 6))
-    if has_ponytail:
-        part("Ponytail", "ponytail", hair_mat, _bm_tapered_limb((0.0, 0.09 * s, 1.66 * s), (0.0, 0.22 * s, 1.44 * s), 0.042 * s, 0.018 * s, 8))
-
-    # Limbs, sleeves, hands, trousers, and white sneakers
-    for side, sx in (("R", -1.0), ("L", 1.0)):
-        sh = (sx * shoulder_w, 0.0, chest_z)
-        el = (sx * (shoulder_w + 0.05 * s), 0.0, elbow_z)
-        wr = (sx * (shoulder_w + 0.07 * s), -0.02 * s, wrist_z)
-        sleeve_end = (sx * (shoulder_w + 0.025 * s), 0.0, 1.25 * s)
-        part(f"Sleeve_{side}", f"upper_arm_{side}", shirt_mat, _bm_tapered_limb(sh, sleeve_end, 0.062 * s, 0.056 * s, 8))
-        part(f"UpperArm_{side}", f"upper_arm_{side}", skin_mat, _bm_tapered_limb(sh, el, 0.046 * s, 0.040 * s, 8))
-        part(f"Forearm_{side}", f"forearm_{side}", skin_mat, _bm_tapered_limb(el, wr, 0.039 * s, 0.032 * s, 8))
-        part(f"Hand_{side}", f"hand_{side}", skin_mat, _bm_box((sx * (shoulder_w + 0.07 * s), -0.025 * s, 0.83 * s), (0.042 * s, 0.072 * s, 0.11 * s)))
-
-        hip_pt = (sx * hip_w, 0.0, hip_z)
-        knee_pt = (sx * hip_w, 0.0, knee_z)
-        ank_pt = (sx * hip_w, 0.0, ankle_z)
-        part(f"Thigh_{side}", f"thigh_{side}", trousers_mat, _bm_tapered_limb(hip_pt, knee_pt, 0.082 * s, 0.065 * s, 8))
-        part(f"Shin_{side}", f"shin_{side}", trousers_mat, _bm_tapered_limb(knee_pt, ank_pt, 0.064 * s, 0.048 * s, 8))
-        # Sneaker sits cleanly on Z = 0.0 (bottom at 0.0, height 0.09*s)
-        part(f"Shoe_{side}", f"foot_{side}", shoe_mat, _bm_box((sx * hip_w, -0.065 * s, 0.045 * s), (0.092 * s, 0.23 * s, 0.09 * s)))
-
-    return {"affected_engine_ids": affected}
-
+def _exec_create_humanoid_rigged(op: dict) -> dict:
+    """Backward-compatible adapter to the shared faceted character builder."""
+    return _exec_spawn_stylized_character(op, legacy=True)
 
 def _exec_keyframe_pose(op: dict, sampled_frames_by_id: dict) -> dict:
     p = op["parameters"]
@@ -767,6 +777,8 @@ def run_execute(batch: dict) -> dict:
                 info = _exec_keyframe_transform(op, sampled_frames_by_id)
             elif cap_id == "character.create_humanoid_rigged":
                 info = _exec_create_humanoid_rigged(op)
+            elif cap_id == "library.spawn_stylized_character":
+                info = _exec_spawn_stylized_character(op)
             elif cap_id == "animation.keyframe_pose":
                 info = _exec_keyframe_pose(op, sampled_frames_by_id)
             elif cap_id == "sculpt.create_dragon_head":
