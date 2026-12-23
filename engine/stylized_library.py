@@ -325,15 +325,15 @@ def build_stylized_character(
             Vector((ex, ey - er * 0.28, ez - er * 0.78)),
             Vector((ex + er * 1.08, ey - er * 0.18, ez - er * 0.12)),
         ]
-        _merge_bm(bm_lids, tube_path_bmesh(upper_lid, 0.0070 * s, 0.0050 * s, segments=7))
-        _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0050 * s, 0.0038 * s, segments=7))
+        _merge_bm(bm_lids, tube_path_bmesh(upper_lid, 0.0038 * s, 0.0030 * s, segments=7))
+        _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0028 * s, 0.0022 * s, segments=7))
 
         brow = [
             Vector((ex - er * 1.55, ey - 0.012 * s, ez + er * 1.38)),
             Vector((ex, ey - 0.020 * s, ez + er * 1.88)),
             Vector((ex + er * 1.55, ey - 0.012 * s, ez + er * 1.42)),
         ]
-        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.009 * s, 0.007 * s, segments=7))
+        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.006 * s, 0.0045 * s, segments=7))
 
     _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
@@ -351,14 +351,14 @@ def build_stylized_character(
     # 6. A curved smile follows the muzzle plane instead of a straight bar.
     bm_mouth = bmesh.new()
     mouth_points = [
-        Vector((-0.052 * s, -(head_ry * 1.055), hz - head_rz * 0.40)),
-        Vector((-0.028 * s, -(head_ry * 1.095), hz - head_rz * 0.445)),
-        Vector((0.0, -(head_ry * 1.11), hz - head_rz * 0.455)),
-        Vector((0.028 * s, -(head_ry * 1.095), hz - head_rz * 0.445)),
-        Vector((0.052 * s, -(head_ry * 1.055), hz - head_rz * 0.40)),
+        Vector((-0.052 * s, -(head_ry * 1.025), hz - head_rz * 0.40)),
+        Vector((-0.028 * s, -(head_ry * 1.055), hz - head_rz * 0.445)),
+        Vector((0.0, -(head_ry * 1.065), hz - head_rz * 0.455)),
+        Vector((0.028 * s, -(head_ry * 1.055), hz - head_rz * 0.445)),
+        Vector((0.052 * s, -(head_ry * 1.025), hz - head_rz * 0.40)),
     ]
     _merge_bm(bm_mouth, tube_path_bmesh(
-        mouth_points, 0.0080 * s, 0.0060 * s, segments=7
+        mouth_points, 0.0048 * s, 0.0038 * s, segments=7
     ))
     _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
 
