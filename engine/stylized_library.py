@@ -121,6 +121,129 @@ def _weight_single(obj, arm_obj, bone_name: str):
     mod.object = arm_obj
 
 
+def _point_segment_distance(point: Vector, head: Vector, tail: Vector) -> float:
+    axis = tail - head
+    length_sq = axis.length_squared
+    if length_sq <= 1e-12:
+        return (point - head).length
+    t = max(0.0, min(1.0, (point - head).dot(axis) / length_sq))
+    return (point - (head + axis * t)).length
+
+
+def _weight_body_to_reference_rig(body, arm_obj):
+    """Skin the complete body to the unchanged 19-bone reference rig.
+
+    Each vertex is assigned to its nearest deforming bone segment. Only that
+    bone and directly connected parent/child bones may share influence, which
+    keeps blending local to anatomical joints and prevents cross-limb weights.
+    The root remains a non-deforming global control bone.
+    """
+    bones = {bone.name: bone for bone in arm_obj.data.bones}
+    expected = {
+        "root", "hips", "spine", "chest", "neck", "head", "jaw",
+        "upper_arm_R", "forearm_R", "hand_R",
+        "upper_arm_L", "forearm_L", "hand_L",
+        "thigh_R", "shin_R", "foot_R",
+        "thigh_L", "shin_L", "foot_L",
+    }
+    if len(bones) != 19 or set(bones) != expected:
+        raise RuntimeError("Body skinning requires the exact existing 19-bone interface.")
+
+    deform_names = sorted(expected - {"root"})
+    adjacency = {name: set() for name in deform_names}
+    for name in deform_names:
+        parent = bones[name].parent
+        if parent and parent.name in adjacency:
+            adjacency[name].add(parent.name)
+            adjacency[parent.name].add(name)
+
+    body_height = max(
+        (v.co.z for v in body.data.vertices), default=1.0
+    ) - min((v.co.z for v in body.data.vertices), default=0.0)
+    blend_width = max(0.035, body_height * 0.045)
+    segments = {
+        name: (bones[name].head_local.copy(), bones[name].tail_local.copy())
+        for name in deform_names
+    }
+
+    # Rebuild groups deterministically; the root group is retained as an
+    # explicit control-bone slot but receives no deforming weights.
+    for group in list(body.vertex_groups):
+        body.vertex_groups.remove(group)
+    groups = {
+        name: body.vertex_groups.new(name=name)
+        for name in sorted(expected)
+    }
+    weighted_counts = {name: 0 for name in expected}
+
+    for vertex in body.data.vertices:
+        point = vertex.co
+        distances = {
+            name: _point_segment_distance(point, head, tail)
+            for name, (head, tail) in segments.items()
+        }
+        nearest = min(distances, key=distances.get)
+        nearest_distance = distances[nearest]
+        candidates = [nearest]
+        candidates.extend(
+            name for name in sorted(adjacency[nearest])
+            if distances[name] - nearest_distance <= blend_width
+        )
+
+        raw = {
+            name: math.exp(
+                -((distances[name] - nearest_distance) / blend_width) ** 2
+            )
+            for name in candidates
+        }
+        total = sum(raw.values())
+        if total <= 1e-12:
+            raise RuntimeError(
+                f"Could not calculate normalized skin weights for vertex {vertex.index}."
+            )
+        for name, value in raw.items():
+            weight = value / total
+            if weight > 1e-6:
+                groups[name].add([vertex.index], weight, "REPLACE")
+                weighted_counts[name] += 1
+
+    missing = [name for name in deform_names if weighted_counts[name] == 0]
+    if missing:
+        raise RuntimeError(
+            "Reference body skinning produced no weighted vertices for deform bones: "
+            + ", ".join(missing)
+        )
+
+    unweighted = []
+    non_normalized = []
+    for vertex in body.data.vertices:
+        total = sum(item.weight for item in vertex.groups)
+        if total <= 1e-8:
+            unweighted.append(vertex.index)
+        elif abs(total - 1.0) > 1e-4:
+            non_normalized.append((vertex.index, total))
+    if unweighted or non_normalized:
+        raise RuntimeError(
+            "Reference body skin weights failed coverage/normalization: "
+            f"{len(unweighted)} unweighted vertices, "
+            f"{len(non_normalized)} non-normalized vertices."
+        )
+
+    body.parent = arm_obj
+    body.matrix_parent_inverse = Matrix.Identity(4)
+    modifier = body.modifiers.new("Armature", "ARMATURE")
+    modifier.object = arm_obj
+    body["character_skinning_method"] = "adjacent_bone_segment_distance_v1"
+    body["character_skinning_deform_bones"] = json.dumps(deform_names)
+    body["character_skinning_root_role"] = "non_deforming_global_control"
+    body["character_skinning_blend_width"] = float(blend_width)
+    body["character_skinning_weighted_vertex_count"] = len(body.data.vertices)
+    body["character_skinning_group_weighted_counts"] = json.dumps(
+        weighted_counts, sort_keys=True, separators=(",", ":")
+    )
+    return weighted_counts
+
+
 def _weight_z_blend(obj, arm_obj, z_low: float, bone_low: str, z_high: float, bone_high: str):
     obj.parent = arm_obj
     obj.matrix_parent_inverse = Matrix.Identity(4)
@@ -711,9 +834,10 @@ def build_stylized_character(
 
 
 
-    # Parent the complete surface to the rig. Root-only weighting is explicit:
-    # this pass fixes skeleton placement, not yet production deformation.
-    _weight_single(body, armature, "root")
+    # Skin the complete reference surface to the established 19-bone rig.
+    # Root remains a non-deforming global control; the other 18 bones receive
+    # normalized anatomical weights based on their measured rest segments.
+    skin_weight_counts = _weight_body_to_reference_rig(body, armature)
 
     armature["character_rig_source"] = "user_manual_reference_rest_rig"
     armature["character_rig_stage"] = "neutral_in_mesh_guide_skeleton"
@@ -727,7 +851,7 @@ def build_stylized_character(
     armature["character_base_mesh"] = body.name
     armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
     armature["character_geometry_stage"] = "whole_body_silhouette_and_reduced_facets"
-    armature["character_rigging_stage"] = "root_weighted_foundation_only"
+    armature["character_rigging_stage"] = "anatomical_vertex_weights_v1"
 
     if spec.height is not None:
         armature["character_requested_height_scale"] = float(
