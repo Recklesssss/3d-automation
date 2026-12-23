@@ -129,6 +129,7 @@ def make_fused_volume_object(
 def make_fused_bmesh_object(
     name, collection, source_bmesh, material, *,
     voxel_size=0.006, decimate_ratio=0.72,
+    smooth_iterations=2, smooth_factor=0.35,
 ):
     """Voxel-union intersecting BMesh shells into one watertight faceted surface."""
     raw_mesh = bpy.data.meshes.new(f"{name}_Raw")
@@ -143,6 +144,10 @@ def make_fused_bmesh_object(
         remesh.voxel_size = float(voxel_size)
         if hasattr(remesh, "use_smooth_shade"):
             remesh.use_smooth_shade = False
+        if int(smooth_iterations) > 0:
+            smooth = raw_obj.modifiers.new("Relax_Fused_Surface", "SMOOTH")
+            smooth.factor = float(smooth_factor)
+            smooth.iterations = int(smooth_iterations)
         decimate = raw_obj.modifiers.new("Restore_Faceted_LowPoly_Surface", "DECIMATE")
         decimate.ratio = float(decimate_ratio)
         depsgraph = bpy.context.evaluated_depsgraph_get()
