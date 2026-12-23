@@ -304,9 +304,9 @@ def build_stylized_character(
     bm_brows = bmesh.new()
     for sx in (-1.0, 1.0):
         ex = sx * head_rx * 0.43
-        ey = -(head_ry * 0.97)
+        ey = -(head_ry * 0.91)
         ez = hz + head_rz * 0.045
-        er = head_rx * 0.215
+        er = head_rx * 0.165
         _add_ico(bm_sclera, (ex, ey - 0.002 * s, ez),
                  (er, er * 0.58, er * 1.15), subdiv=2)
         _add_ico(bm_irises, (ex, ey - er * 0.48, ez - er * 0.02),
@@ -350,9 +350,9 @@ def build_stylized_character(
     # 6. A curved smile follows the muzzle plane instead of a straight bar.
     bm_mouth = bmesh.new()
     mouth_points = [
-        Vector((-0.050 * s, -(head_ry * 1.025), hz - head_rz * 0.42)),
-        Vector((-0.026 * s, -(head_ry * 1.055), hz - head_rz * 0.47)),
-        Vector((0.0, -(head_ry * 1.065), hz - head_rz * 0.49)),
+        Vector((-0.050 * s, -(head_ry * 0.985), hz - head_rz * 0.42)),
+        Vector((-0.026 * s, -(head_ry * 1.005), hz - head_rz * 0.47)),
+        Vector((0.0, -(head_ry * 1.015), hz - head_rz * 0.49)),
         Vector((0.026 * s, -(head_ry * 1.055), hz - head_rz * 0.47)),
         Vector((0.050 * s, -(head_ry * 1.025), hz - head_rz * 0.42)),
     ]
@@ -438,7 +438,7 @@ def build_stylized_character(
             _oval_ring(lx, 0, ak_z + 0.060 * s, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12),
             _oval_ring(lx, 0, ak_z, leg_r * 0.74, leg_r * 0.74, 12),
         ]
-        _weight_single(_faceted_obj(f"{name}_Sock_{side}", _bm_loft(so_rings), col, m_sole), arm_obj, f"shin_{side}")
+        _weight_single(_faceted_obj(f"{name}_Sock_{side}", _bm_loft(so_rings), col, m_trousers), arm_obj, f"shin_{side}")
 
         # Chunky Stylized Sneaker/Boot Upper + Contoured Sole (grounded at Z = 0.0)
         shoe_upper_rings = sneaker_upper_rings(
