@@ -40,6 +40,13 @@ class CharacterSpecTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown proportion"):
             CharacterSpec(proportions={"mystery": (1.0,)}).validated()
 
+    def test_scalar_profile_metadata_cannot_be_overridden_as_a_proportion(self):
+        with self.assertRaisesRegex(ValueError, "Unknown proportion"):
+            CharacterSpec(
+                archetype="adult_male",
+                proportions={"reference_height": (1.80,)},
+            ).validated()
+
     def test_invalid_color_and_height_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "RGB"):
             CharacterSpec(shirt_rgb=(1.2, 0.2, 0.3)).validated()
