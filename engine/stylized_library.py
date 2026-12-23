@@ -1,12 +1,11 @@
-"""Reference-oriented faceted humanoid builder with named clothing parts.
+"""Whole-body reference character foundation and reusable scene library.
 
-The head is extracted from the vendored MakeHuman CC0 base topology and fitted
-to the existing character landmarks. The source mesh supplies natural jaw,
-nose, lip, and ear transitions; small procedural eyes/brows and a tight scalp
-cap with restrained swept locks provide the stylized finish.
-
-The existing deterministic torso, limb, clothing, footwear, and 19-bone rig
-builders remain in place. Character orientation stays -Y forward and +Z up.
+The active character builder starts from the complete vendored MakeHuman CC0
+body mesh. One uniform source-to-target scale preserves the whole-body
+proportions; controlled decimation and flat shading establish the initial
+faceted style. Facial details, hair, clothing, and anatomical rig weights are
+deliberately deferred until the complete silhouette and polygon density pass
+visual review. Character orientation is -Y forward and +Z up.
 """
 
 from __future__ import annotations
