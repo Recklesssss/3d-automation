@@ -22,6 +22,8 @@ import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
 
+from character_spec import CharacterSpec, resolve_profile
+
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
 LIB_DIR = ROOT / "assets" / "library"
 
@@ -200,8 +202,39 @@ def build_stylized_character(
     skin_rgb=(0.94, 0.76, 0.63),
     hair_rgb=(0.30, 0.18, 0.11),
     engine_id: str | None = None,
+    spec: CharacterSpec | dict | None = None,
 ):
-    if archetype == "child":
+    if spec is None:
+        spec = CharacterSpec(
+            archetype=archetype, hair_style=hair_style,
+            shirt_rgb=tuple(shirt_rgb), shorts_rgb=tuple(shorts_rgb),
+            shoe_rgb=tuple(shoe_rgb), skin_rgb=tuple(skin_rgb), hair_rgb=tuple(hair_rgb),
+        ).validated()
+    elif isinstance(spec, dict):
+        spec = CharacterSpec.from_mapping(spec)
+    elif not isinstance(spec, CharacterSpec):
+        raise TypeError("spec must be a CharacterSpec or mapping.")
+    else:
+        spec.validated()
+
+    archetype, hair_style = spec.archetype, spec.hair_style
+    shirt_rgb, shorts_rgb = spec.shirt_rgb, spec.shorts_rgb
+    shoe_rgb, sole_rgb = spec.shoe_rgb, spec.sole_rgb
+    skin_rgb, hair_rgb = spec.skin_rgb, spec.hair_rgb
+    profile = resolve_profile(spec)
+    s = profile["scale"]
+    head_rx, head_ry, head_rz = profile["head_radii"]
+    hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = profile["landmarks"]
+    sh_x, hip_x = profile["shoulder_hip_width"]
+    el_x, wr_x = profile["elbow_wrist_x"]
+    el_z, wr_z, hd_z = profile["elbow_wrist_hand_z"]
+    kn_z, ak_z = profile["knee_ankle_z"]
+    waist_rx, waist_ry = profile["waist_radii"]
+    chest_rx, chest_ry = profile["chest_radii"]
+    arm_r, leg_r = profile["limb_radii"]
+    shoe_w, shoe_l, shoe_h = profile["shoe_dimensions"]
+
+
         s = 1.28 / 1.75
         head_rx, head_ry, head_rz = 0.116, 0.130, 0.146
         hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.61, 0.71, 0.83, 0.95, 0.99, 1.02, 1.31
