@@ -230,10 +230,31 @@ def _weight_body_to_reference_rig(body, arm_obj):
             f"{len(non_normalized)} non-normalized vertices."
         )
 
+    # Attach the existing MakeHuman mesh without changing its current
+    # world-space rest shape or placement. Setting the parent first and then
+    # restoring matrix_world lets Blender calculate the required local
+    # transform instead of assuming the mesh and armature share an identity
+    # transform.
+    body_world_matrix = body.matrix_world.copy()
     body.parent = arm_obj
-    body.matrix_parent_inverse = Matrix.Identity(4)
-    modifier = body.modifiers.new("Armature", "ARMATURE")
+    body.matrix_parent_inverse = arm_obj.matrix_world.inverted_safe()
+    body.matrix_world = body_world_matrix
+
+    # Keep one Armature modifier, explicitly targeting the same armature
+    # object that owns the established 19-bone interface.
+    armature_modifiers = [
+        modifier for modifier in body.modifiers
+        if modifier.type == "ARMATURE"
+    ]
+    if armature_modifiers:
+        modifier = armature_modifiers[0]
+        for extra_modifier in armature_modifiers[1:]:
+            body.modifiers.remove(extra_modifier)
+    else:
+        modifier = body.modifiers.new("Armature", "ARMATURE")
     modifier.object = arm_obj
+    modifier.use_vertex_groups = True
+    modifier.use_bone_envelopes = False
     body["character_skinning_method"] = "adjacent_bone_segment_distance_v1"
     body["character_skinning_deform_bones"] = json.dumps(deform_names)
     body["character_skinning_root_role"] = "non_deforming_global_control"
