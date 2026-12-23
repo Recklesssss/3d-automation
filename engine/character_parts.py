@@ -300,30 +300,34 @@ def hand_bmesh(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
     sx = float(side_sign)
     bm = bmesh.new()
     palm_rings = [
-        oval_ring(wrist_x, -0.025 * s, wrist_z + 0.006 * s, 0.027 * s, 0.032 * s, 10),
-        oval_ring(wrist_x, -0.028 * s, (wrist_z + hand_z) * 0.5 + 0.010 * s, 0.029 * s, 0.040 * s, 10, phase_rad=math.pi / 10),
-        oval_ring(wrist_x - sx * 0.005 * s, -0.034 * s, hand_z + 0.016 * s, 0.024 * s, 0.036 * s, 10),
-        oval_ring(wrist_x - sx * 0.008 * s, -0.038 * s, hand_z, 0.016 * s, 0.024 * s, 10),
+        oval_ring(wrist_x, -0.025 * s, wrist_z + 0.006 * s, 0.031 * s, 0.034 * s, 10),
+        oval_ring(wrist_x, -0.028 * s, (wrist_z + hand_z) * 0.5 + 0.010 * s, 0.034 * s, 0.043 * s, 10, phase_rad=math.pi / 10),
+        oval_ring(wrist_x - sx * 0.005 * s, -0.034 * s, hand_z + 0.016 * s, 0.029 * s, 0.039 * s, 10),
+        oval_ring(wrist_x - sx * 0.008 * s, -0.038 * s, hand_z, 0.019 * s, 0.027 * s, 10),
     ]
     _merge_bmesh(bm, loft_rings(palm_rings))
     _merge_bmesh(bm, tube_path_bmesh(
-        [Vector((wrist_x - sx * 0.014 * s, -0.044 * s, wrist_z - 0.010 * s)),
-         Vector((wrist_x - sx * 0.026 * s, -0.068 * s, wrist_z - 0.048 * s))],
-        0.015 * s, 0.014 * s, segments=7
+        [Vector((wrist_x - sx * 0.018 * s, -0.044 * s, wrist_z - 0.008 * s)),
+         Vector((wrist_x - sx * 0.034 * s, -0.071 * s, wrist_z - 0.052 * s))],
+        0.018 * s, 0.016 * s, segments=7
     ))
-    finger_lengths = (0.050, 0.060, 0.056, 0.046)
-    finger_radii = (0.0068, 0.0074, 0.0070, 0.0060)
+    # Individually modeled fingers are enlarged and separated enough to read
+    # in a full-body render, with a slight natural bend.
+    finger_lengths = (0.074, 0.088, 0.083, 0.068)
+    finger_radii = (0.0085, 0.0092, 0.0088, 0.0078)
     for index, length in enumerate(finger_lengths):
-        offset = (index - 1.5) * 0.013 * s
-        root = Vector((wrist_x + offset, -0.047 * s, hand_z + 0.006 * s))
-        tip = Vector((wrist_x + offset + sx * (index - 1.5) * 0.0018 * s,
-                      -0.053 * s, hand_z - length * s))
+        offset = (index - 1.5) * 0.016 * s
+        root = Vector((wrist_x + offset, -0.047 * s, hand_z + 0.010 * s))
+        mid = Vector((wrist_x + offset + sx * (index - 1.5) * 0.003 * s,
+                      -0.060 * s, hand_z - length * 0.56 * s))
+        tip = Vector((wrist_x + offset + sx * (index - 1.5) * 0.004 * s,
+                      -0.055 * s, hand_z - length * s))
         radius = finger_radii[index] * s
         _merge_bmesh(bm, tube_path_bmesh(
-            [root, root.lerp(tip, 0.58), tip],
-            [radius, radius * 0.88, radius * 0.30],
-            [radius * 0.88, radius * 0.78, radius * 0.28],
-            segments=6,
+            [root, mid, tip],
+            [radius, radius * 0.90, radius * 0.34],
+            [radius * 0.88, radius * 0.82, radius * 0.30],
+            segments=7,
         ))
     return bm
 
