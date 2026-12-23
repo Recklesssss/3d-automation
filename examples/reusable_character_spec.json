@@ -1,0 +1,281 @@
+{
+  "schema_version": "1.1",
+  "project": {
+    "project_id": "proj_reusable_character_spec",
+    "name": "Reusable Character Specification Build",
+    "proposal_id": "prop_reusable_character_spec",
+    "proposal_version": 1,
+    "conventions": {
+      "units": "meters",
+      "unit_scale": 1,
+      "coordinate_system": "right_handed",
+      "up_axis": "Z",
+      "horizontal_axes": [
+        "X",
+        "Y"
+      ],
+      "rotation_unit": "degrees",
+      "euler_order": "XYZ",
+      "forward_axis": "-Y",
+      "project_origin": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "objects": [
+    {
+      "id": "ground_01",
+      "name": "Ground",
+      "type": "slab",
+      "collection": "Stage",
+      "origin": {
+        "convention": "top_center"
+      },
+      "dimensions": {
+        "width": 14,
+        "depth": 10,
+        "height": 0.1
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_ground",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "char_a",
+      "name": "CharacterA_Male",
+      "type": "stylized_character",
+      "collection": "Characters",
+      "dimensions": {
+        "height": 1.78
+      },
+      "transform": {
+        "position": [
+          -1.55,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          90
+        ]
+      },
+      "properties": {
+        "character_spec": {
+          "archetype": "adult_male",
+          "hair_style": "quiff",
+          "shirt_rgb": [
+            0.16,
+            0.36,
+            0.68
+          ],
+          "shorts_rgb": [
+            0.09,
+            0.09,
+            0.11
+          ],
+          "shoe_rgb": [
+            0.92,
+            0.92,
+            0.95
+          ],
+          "skin_rgb": [
+            0.86,
+            0.65,
+            0.5
+          ],
+          "hair_rgb": [
+            0.1,
+            0.08,
+            0.06
+          ],
+          "height": 1.78
+        }
+      },
+      "provenance": "user_provided"
+    },
+    {
+      "id": "char_b",
+      "name": "CharacterB_Female",
+      "type": "stylized_character",
+      "collection": "Characters",
+      "dimensions": {
+        "height": 1.68
+      },
+      "transform": {
+        "position": [
+          1.05,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "character_spec": {
+          "archetype": "adult_female",
+          "hair_style": "ponytail",
+          "shirt_rgb": [
+            0.76,
+            0.18,
+            0.22
+          ],
+          "shorts_rgb": [
+            0.09,
+            0.09,
+            0.11
+          ],
+          "shoe_rgb": [
+            0.92,
+            0.92,
+            0.95
+          ],
+          "skin_rgb": [
+            0.88,
+            0.68,
+            0.55
+          ],
+          "hair_rgb": [
+            0.1,
+            0.08,
+            0.06
+          ],
+          "height": 1.68
+        }
+      },
+      "provenance": "user_provided"
+    },
+    {
+      "id": "camera_main",
+      "name": "MainCamera",
+      "type": "camera",
+      "collection": "Stage",
+      "transform": {
+        "position": [
+          -0.15,
+          -5,
+          1.65
+        ],
+        "rotation_deg": [
+          81,
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "lens_mm": 38,
+        "set_active": true
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "light_key",
+      "name": "KeyLight",
+      "type": "light",
+      "collection": "Stage",
+      "transform": {
+        "position": [
+          3.5,
+          -4.5,
+          5.5
+        ],
+        "rotation_deg": [
+          52,
+          0,
+          38
+        ]
+      },
+      "properties": {
+        "light_type": "SUN",
+        "energy": 3,
+        "color": [
+          1,
+          0.96,
+          0.9
+        ]
+      },
+      "provenance": "ai_inferred"
+    }
+  ],
+  "materials": [
+    {
+      "id": "mat_ground",
+      "name": "StageGround",
+      "properties": {
+        "base_color": [
+          0.22,
+          0.23,
+          0.25,
+          1
+        ],
+        "roughness": 0.85,
+        "metallic": 0
+      },
+      "provenance": "ai_inferred"
+    }
+  ],
+  "dependencies": [
+    {
+      "object_id": "char_a",
+      "depends_on": [
+        "ground_01"
+      ],
+      "reason": "Stands on ground plane."
+    },
+    {
+      "object_id": "char_b",
+      "depends_on": [
+        "ground_01"
+      ],
+      "reason": "Stands on ground plane."
+    }
+  ],
+  "outputs": [
+    {
+      "id": "out_blend",
+      "type": "blend_file",
+      "parameters": {
+        "filepath": "reusable_character_spec.blend"
+      }
+    },
+    {
+      "id": "out_f001",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "reusable_character_spec.png",
+        "frame": 1,
+        "resolution_x": 960,
+        "resolution_y": 540,
+        "render_engine": "CYCLES",
+        "samples": 16,
+        "world_color": [
+          0.16,
+          0.17,
+          0.19
+        ],
+        "world_strength": 1
+      }
+    }
+  ],
+  "review": {
+    "summary": "Two reusable faceted characters generated from structured specifications. This test validates geometry construction, specification-driven proportions/materials, and deterministic assembly only; animation is intentionally excluded.",
+    "assumptions": [],
+    "unresolved_items": []
+  }
+}
