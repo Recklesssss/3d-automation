@@ -17,7 +17,6 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
-from mathutils.bvhtree import BVHTree
 
 from character_spec import CharacterSpec, resolve_profile
 from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
