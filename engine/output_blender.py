@@ -786,6 +786,15 @@ def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
                 "object_type": obj.type,
                 "bone_count": len(obj.data.bones),
                 "bones": [b.name for b in obj.data.bones],
+                "bone_rest_positions": {
+                    bone.name: {
+                        "head": [round(float(v), 6) for v in bone.head_local],
+                        "tail": [round(float(v), 6) for v in bone.tail_local],
+                    }
+                    for bone in obj.data.bones
+                },
+                "guide_rig_stage": obj.get("character_rig_stage"),
+                "evaluated_body_face_count": obj.get("character_evaluated_body_face_count"),
             }
         else:
             props = {"object_type": obj.type}
