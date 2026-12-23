@@ -1,10 +1,10 @@
-"""MakeHuman CC0 base-mesh extraction for reference-oriented character heads.
+"""Complete MakeHuman CC0 human base mesh conversion for Blender.
 
-The vendored OBJ is the MakeHuman HM08 base mesh, explicitly released as CC0.
-Only the OBJ primary body group is read; helper/joint geometry is ignored.
-The mesh is transformed from MakeHuman Y-up / +Z-forward convention into
-this project's Blender convention (-Y forward, +Z up), then fitted to the
-existing character landmarks. No MPFB add-on or runtime dependency is required.
+The vendored HM08 OBJ primary body group supplies the entire human surface.
+All source dimensions are measured from vertices referenced by that group.
+A single uniform scale preserves the source proportions while converting
+MakeHuman Y-up / +Z-forward coordinates into Blender -Y-forward / Z-up.
+No MPFB add-on or runtime dependency is required.
 """
 from __future__ import annotations
 
@@ -328,16 +328,32 @@ def create_reference_body(
         "min": source_mins,
         "max": source_maxs,
     })
+    expected_width = source_spans[0] * uniform_scale
+    expected_depth = source_spans[2] * uniform_scale
     obj["character_source_height"] = source_height
     obj["character_target_height"] = target_height
     obj["character_uniform_source_scale"] = uniform_scale
+    obj["character_target_width"] = expected_width
+    obj["character_target_depth"] = expected_depth
+    obj["character_width_to_height_ratio"] = source_spans[0] / source_height
+    obj["character_depth_to_height_ratio"] = source_spans[2] / source_height
     obj["character_decimate_ratio"] = decimate_ratio
     obj["character_expected_face_count"] = int(round(len(faces) * decimate_ratio))
 
-    # Store the actual converted bounds as a cross-check against the target.
-    actual_min_z = min(vertex.co.z for vertex in mesh.vertices)
-    actual_max_z = max(vertex.co.z for vertex in mesh.vertices)
+    # Cross-check every mapped axis against the same source-to-target scale.
+    actual_mins = [
+        min(vertex.co[axis] for vertex in mesh.vertices)
+        for axis in range(3)
+    ]
+    actual_maxs = [
+        max(vertex.co[axis] for vertex in mesh.vertices)
+        for axis in range(3)
+    ]
+    actual_min_z = actual_mins[2]
+    actual_max_z = actual_maxs[2]
     actual_height = actual_max_z - actual_min_z
+    actual_width = actual_maxs[0] - actual_mins[0]
+    actual_depth = actual_maxs[1] - actual_mins[1]
     if abs(actual_min_z) > max(1e-5, target_height * 1e-5):
         raise RuntimeError(
             f"{name}: grounded body minimum Z is {actual_min_z:.6f}, expected 0."
@@ -347,5 +363,18 @@ def create_reference_body(
             f"{name}: mapped body height is {actual_height:.6f}, "
             f"expected {target_height:.6f}."
         )
+    for axis_name, actual, expected in (
+        ("width", actual_width, expected_width),
+        ("depth", actual_depth, expected_depth),
+    ):
+        if abs(actual - expected) > max(1e-5, expected * 1e-5):
+            raise RuntimeError(
+                f"{name}: mapped body {axis_name} is {actual:.6f}, "
+                f"expected {expected:.6f} from the shared uniform scale."
+            )
+    obj["character_mapped_bounds"] = str({
+        "min": actual_mins,
+        "max": actual_maxs,
+    })
     return obj
 
