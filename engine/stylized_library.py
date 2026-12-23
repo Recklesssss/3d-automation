@@ -400,7 +400,16 @@ def build_stylized_character(
     )
     # Keep the designed broad hair facets intact; voxel remeshing this
     # assembly was creating noisy micro-facets and pinched clump intersections.
-    hair_obj = _faceted_obj(f"{name}_Hair", bm_hair, col, m_hair)
+    hair_obj = make_fused_bmesh_object(
+        f"{name}_Hair",
+        col,
+        bm_hair,
+        m_hair,
+        voxel_size=max(0.0025, head_rx * 0.025),
+        decimate_ratio=0.24,
+        smooth_iterations=2,
+        smooth_factor=0.28,
+    )
     _weight_single(hair_obj, arm_obj, "head")
 
     # 8. Sculpted sleeves, hands, fitted trousers and sneakers
