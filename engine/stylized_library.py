@@ -15,6 +15,7 @@ triangulated 3D art:
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -69,6 +70,8 @@ def _faceted_obj(name: str, bm: bmesh.types.BMesh, col, mat=None, triangulate: b
     obj = bpy.data.objects.new(name, mesh)
     if mat:
         obj.data.materials.append(mat)
+    obj["character_component"] = name
+    obj["character_geometry_style"] = "faceted"
     _link(obj, col)
     return obj
 
@@ -529,6 +532,9 @@ def build_stylized_character(
         ]
         _weight_single(_faceted_obj(f"{name}_ShoeSole_{side}", _bm_loft(shoe_sole_rings), col, m_sole), arm_obj, f"foot_{side}")
 
+    arm_obj["character_spec_json"] = json.dumps(spec.to_dict(), sort_keys=True, separators=(",", ":"))
+    arm_obj["character_spec_version"] = "1.0"
+    arm_obj["character_assembly"] = "engine.stylized_library.build_stylized_character"
     return arm_obj
 
 
