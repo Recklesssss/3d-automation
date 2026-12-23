@@ -611,7 +611,7 @@ def build_stylized_character(
     ray_epsilon = max(body_depth * 1e-5, 1e-6)
     depth_center = (body_min.y + body_max.y) * 0.5
 
-    def section_midpoint(x, z):
+    def section_interval(x, z):
         origin = Vector((x, body_min.y - ray_margin, z))
         direction = Vector((0.0, 1.0, 0.0))
         max_distance = body_depth + ray_margin * 2.0
@@ -634,13 +634,14 @@ def build_stylized_character(
         ]
         if not intervals:
             return None
-        front, back = min(
+        return min(
             intervals,
             key=lambda pair: abs((pair[0] + pair[1]) * 0.5 - depth_center),
         )
-        return (front + back) * 0.5
 
-    def point(x_ratio, z_ratio):
+    def point(x_ratio, z_ratio, depth_fraction=0.5):
+        if not 0.0 <= depth_fraction <= 1.0:
+            raise ValueError("depth_fraction must be between 0 and 1.")
         target_x = (body_min.x + body_max.x) * 0.5 + body_width * x_ratio
         target_z = body_min.z + body_height * z_ratio
         step_x = max(body_width * 0.004, 0.001)
@@ -658,8 +659,10 @@ def build_stylized_character(
                     z = target_z + dz * step_z
                     if not (body_min.x <= x <= body_max.x and body_min.z <= z <= body_max.z):
                         continue
-                    y = section_midpoint(x, z)
-                    if y is not None:
+                    interval = section_interval(x, z)
+                    if interval is not None:
+                        front, back = interval
+                        y = front + (back - front) * depth_fraction
                         candidates.append((dx * dx + dz * dz, x, y, z))
             if candidates:
                 _distance, x, y, z = min(candidates, key=lambda item: item[0])
@@ -720,11 +723,14 @@ def build_stylized_character(
         shoulder = point(sign * 0.22, 0.745)
         elbow = point(sign * 0.39, 0.675)
         wrist = point(sign * 0.47, 0.585)
-        hand_end = point(sign * 0.48, 0.535)
+        # The hand extends laterally from the wrist, not down the forearm.
+        hand_end = point(sign * 0.495, 0.585)
         hip = point(sign * 0.15, 0.485)
         knee = point(sign * 0.155, 0.275)
         ankle = point(sign * 0.155, 0.075)
-        toe = point(sign * 0.155, 0.035)
+        # MakeHuman feet point forward (+source Z, Blender -Y). Place the
+        # guide toe toward the front of the actual foot cross-section.
+        toe = point(sign * 0.155, 0.065, depth_fraction=0.15)
 
         add_bone(f"upper_arm_{side}", shoulder, elbow, "chest")
         add_bone(f"forearm_{side}", elbow, wrist, f"upper_arm_{side}", True)
