@@ -364,8 +364,9 @@ def build_stylized_character(
     )
     _weight_single(hair_cap_obj, arm_obj, "head")
 
+    head_center_z = (head_b + head_t) * 0.5
     bm_hair = build_chunky_hair_bmesh(
-        hz, head_rx, head_ry, head_rz, s, hair_style
+        head_center_z, head_rx, head_ry, head_rz, s, hair_style
     )
     hair_obj = _faceted_obj(f"{name}_HairLocks", bm_hair, col, m_hair)
     _weight_single(hair_obj, arm_obj, "head")
