@@ -433,6 +433,14 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             raise RuntimeError(
                 "Stylized character body foundation is incomplete or unexpectedly sparse."
             )
+        if (
+            int(body_base.get("character_source_boundary_edges", -1)) != 0
+            or int(body_base.get("character_source_nonmanifold_edges", -1)) != 0
+            or int(body_base.get("character_source_connected_components", -1)) != 1
+        ):
+            raise RuntimeError(
+                "Stylized character body foundation failed closed-manifold connectivity checks."
+            )
         if abs(
             float(body_base.get("character_target_height", 0.0))
             - float(body_base.get("character_source_height", 0.0))
