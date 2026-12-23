@@ -34,8 +34,8 @@
         "convention": "top_center"
       },
       "dimensions": {
-        "width": 14,
-        "depth": 10,
+        "width": 5,
+        "depth": 4,
         "height": 0.1
       },
       "transform": {
@@ -63,7 +63,7 @@
       },
       "transform": {
         "position": [
-          -1.55,
+          0,
           0,
           0
         ],
@@ -113,74 +113,15 @@
       "provenance": "user_provided"
     },
     {
-      "id": "char_b",
-      "name": "CharacterB_Female",
-      "type": "stylized_character",
-      "collection": "Characters",
-      "dimensions": {
-        "height": 1.68
-      },
-      "transform": {
-        "position": [
-          1.05,
-          0,
-          0
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "properties": {
-        "character_spec": {
-          "archetype": "adult_female",
-          "hair_style": "ponytail",
-          "shirt_rgb": [
-            0.82,
-            0.22,
-            0.1
-          ],
-          "shoe_rgb": [
-            0.42,
-            0.44,
-            0.48
-          ],
-          "skin_rgb": [
-            0.88,
-            0.68,
-            0.55
-          ],
-          "hair_rgb": [
-            0.1,
-            0.08,
-            0.06
-          ],
-          "height": 1.68,
-          "trousers_rgb": [
-            0.1,
-            0.24,
-            0.46
-          ],
-          "sole_rgb": [
-            0.92,
-            0.91,
-            0.87
-          ]
-        }
-      },
-      "provenance": "user_provided"
-    },
-    {
       "id": "camera_main",
       "name": "MainCamera",
       "type": "camera",
       "collection": "Stage",
       "transform": {
         "position": [
-          -0.15,
-          -5,
-          1.65
+          0,
+          -4.8,
+          1.58
         ],
         "rotation_deg": [
           81,
@@ -189,7 +130,7 @@
         ]
       },
       "properties": {
-        "lens_mm": 38,
+        "lens_mm": 48,
         "set_active": true
       },
       "provenance": "ai_inferred"
@@ -284,7 +225,7 @@
     }
   ],
   "review": {
-    "summary": "Two reference-oriented faceted characters generated from structured specifications without animation: one adult male shown in three-quarter view and one adult female shown front-on. The test isolates geometry, specification-driven proportions/materials, and deterministic assembly.",
+    "summary": "One adult male generated from a structured character specification without animation. The test isolates geometry, specification-driven proportions/materials, and deterministic assembly.",
     "assumptions": [],
     "unresolved_items": []
   }
