@@ -1,26 +1,37 @@
-"""Reusable Faceted Low-Poly Stylized Asset Library Builder (YouTube Shorts Style).
+"""Whole-body reference character foundation and reusable scene library.
 
-Completely redesigned sculpted faceted geometry inspired by crisp storybook
-triangulated 3D art:
-- Oval/egg-shaped sculpted heads with forward chin, nose bridge, eye sockets,
-  expressive eyes/brows, C-shaped ears, and gentle smile.
-- Layered faceted hair sitting outside the skull with distinct bangs, sideburns,
-  and crown tufts (or swept quiff / ponytail / bun).
-- Natural sloping shoulders, sculpted neck collar, relaxed A-line shirt & shorts
-  with clean cuff overhangs (zero poke-through, zero boxy hip/shoulder shelves).
-- Sturdy proportional limbs, chunky stylized hands, sock cuffs, and sculpted
-  sneakers/boots with contoured soles.
-- Standardized 19-bone armature (-Y forward, +Z up) shared across all archetypes.
+The active character builder starts from the complete vendored MakeHuman CC0
+body mesh. One uniform source-to-target scale preserves the whole-body
+proportions; controlled decimation and flat shading establish the initial
+faceted style. Facial details, hair, clothing, and anatomical rig weights are
+deliberately deferred until the complete silhouette and polygon density pass
+visual review. Character orientation is -Y forward and +Z up.
 """
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
 import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
+
+from character_spec import CharacterSpec, resolve_profile
+from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
+from character_assembly import finalize_character_assembly
+from character_parts import (
+    build_chunky_hair_bmesh,
+    torso_clothing_rings,
+    trouser_leg_rings,
+    hand_bmesh,
+    make_fused_bmesh_object,
+    sneaker_upper_rings,
+    sneaker_sole_rings,
+)
+from human_basemesh import create_reference_body, create_reference_head, create_reference_hair_cap
+from character_geometry import tube_path_bmesh
 
 ROOT = Path(r"c:\Users\Brook\Desktop\EDITING\3d automation")
 LIB_DIR = ROOT / "assets" / "library"
@@ -66,23 +77,14 @@ def _faceted_obj(name: str, bm: bmesh.types.BMesh, col, mat=None, triangulate: b
     obj = bpy.data.objects.new(name, mesh)
     if mat:
         obj.data.materials.append(mat)
+    obj["character_component"] = name
+    obj["character_geometry_style"] = "faceted"
     _link(obj, col)
     return obj
 
 
 def _bm_loft(rings_pts: list[list[Vector]], cap_start: bool = True, cap_end: bool = True) -> bmesh.types.BMesh:
-    bm = bmesh.new()
-    rings = [[bm.verts.new(p) for p in r] for r in rings_pts]
-    segs = len(rings[0])
-    for i in range(len(rings) - 1):
-        for s in range(segs):
-            sn = (s + 1) % segs
-            bm.faces.new((rings[i][s], rings[i][sn], rings[i + 1][sn], rings[i + 1][s]))
-    if cap_start:
-        bm.faces.new(list(reversed(rings[0])))
-    if cap_end:
-        bm.faces.new(rings[-1])
-    return bm
+    return loft_rings(rings_pts, cap_start=cap_start, cap_end=cap_end)
 
 
 def _merge_bm(dst: bmesh.types.BMesh, src: bmesh.types.BMesh):
@@ -93,68 +95,20 @@ def _merge_bm(dst: bmesh.types.BMesh, src: bmesh.types.BMesh):
     bpy.data.meshes.remove(m_tmp)
 
 
-def _oval_ring(
-    cx: float,
-    cy: float,
-    cz: float,
-    rx: float,
-    ry: float,
-    segs: int = 12,
-    front_scale: float = 1.0,
-    back_scale: float = 1.0,
-    tilt_x_deg: float = 0.0,
-    tilt_y_deg: float = 0.0,
-    phase_rad: float = 0.0,
-    facet_jitter: float = 0.0,
-) -> list[Vector]:
-    pts = []
-    rm = Euler((math.radians(tilt_x_deg), math.radians(tilt_y_deg), 0.0), "XYZ").to_matrix() if (tilt_x_deg or tilt_y_deg) else None
-    center = Vector((cx, cy, cz))
-    for s in range(segs):
-        ang = (s / segs) * math.pi * 2.0 + phase_rad
-        ca, sa = math.cos(ang), math.sin(ang)
-        y_fac = front_scale if sa < 0 else back_scale
-        jit = 1.0 + facet_jitter * math.sin((s + 1) * 7.3 + cz * 19.1) if facet_jitter else 1.0
-        local = Vector((ca * rx * jit, sa * ry * y_fac * jit, 0.0))
-        if rm is not None:
-            local = rm @ local
-        pts.append(center + local)
-    return pts
+def _oval_ring(cx, cy, cz, rx, ry, segs=12, front_scale=1.0, back_scale=1.0,
+               tilt_x_deg=0.0, tilt_y_deg=0.0, phase_rad=0.0, facet_jitter=0.0):
+    return oval_ring(cx, cy, cz, rx, ry, segs, front_scale, back_scale,
+                     tilt_x_deg, tilt_y_deg, phase_rad, facet_jitter)
 
 
-def _add_ico(bm: bmesh.types.BMesh, center, scale, subdiv: int = 2, jitter: float = 0.0, seed: int = 1):
-    b_tmp = bmesh.new()
-    bmesh.ops.create_icosphere(b_tmp, subdivisions=subdiv, radius=1.0)
-    if jitter > 0.0:
-        for i, v in enumerate(b_tmp.verts):
-            n = math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453
-            f = 1.0 + (n - math.floor(n) - 0.5) * 2.0 * jitter
-            v.co *= f
-    bmesh.ops.scale(b_tmp, vec=Vector(scale), verts=b_tmp.verts)
-    bmesh.ops.translate(b_tmp, verts=b_tmp.verts, vec=Vector(center))
-    _merge_bm(bm, b_tmp)
+def _add_ico(bm, center, scale, subdiv=2, jitter=0.0, seed=1):
+    add_ellipsoid(bm, center, scale, subdivisions=subdiv, jitter=jitter,
+                  seed=seed, merge_bmesh=_merge_bm)
 
 
-def _add_lock(bm: bmesh.types.BMesh, base: Vector, tip: Vector, rx: float, ry: float, segs: int = 6, mid_scale: float = 0.85):
-    d = tip - base
-    if d.length < 1e-5:
-        return
-    z_axis = d.normalized()
-    up_ref = Vector((0.0, 0.0, 1.0)) if abs(z_axis.z) < 0.9 else Vector((1.0, 0.0, 0.0))
-    x_axis = up_ref.cross(z_axis).normalized()
-    y_axis = z_axis.cross(x_axis).normalized()
-    rot = Matrix((x_axis, y_axis, z_axis)).transposed()
-
-    rings = []
-    for t, sc in [(0.0, 1.0), (0.45, mid_scale), (0.82, 0.45), (1.0, 0.08)]:
-        c = base.lerp(tip, t)
-        ring = []
-        for s in range(segs):
-            ang = (s / segs) * math.pi * 2.0
-            local = Vector((math.cos(ang) * rx * sc, math.sin(ang) * ry * sc, 0.0))
-            ring.append(c + (rot @ local))
-        rings.append(ring)
-    _merge_bm(bm, _bm_loft(rings, cap_start=True, cap_end=True))
+def _add_lock(bm, base, tip, rx, ry, segs=6, mid_scale=0.85):
+    add_tapered_form(bm, base, tip, rx, ry, segments=segs,
+                     mid_scale=mid_scale, merge_bmesh=_merge_bm)
 
 
 def _weight_single(obj, arm_obj, bone_name: str):
@@ -184,70 +138,76 @@ def _weight_z_blend(obj, arm_obj, z_low: float, bone_low: str, z_high: float, bo
 
 
 # ---------------------------------------------------------------------------
-# Universal Stylized Character Builder (19-bone rig, Storybook Faceted Style)
+# Reusable Faceted Character Builder (19-bone rig, Anatomical Volume Workflow)
 # ---------------------------------------------------------------------------
 
-def build_stylized_character(
+def _build_legacy_stylized_character(
     name: str,
     col,
     *,
     archetype: str = "child",  # "child" | "adult_male" | "adult_female"
     hair_style: str = "short_bangs",  # "short_bangs" | "quiff" | "ponytail" | "bun"
     shirt_rgb=(0.10, 0.40, 0.88),
-    shorts_rgb=(0.18, 0.28, 0.44),
+    trousers_rgb=(0.18, 0.28, 0.44),
+    shorts_rgb=None,
     shoe_rgb=(0.86, 0.16, 0.18),
     sole_rgb=(0.94, 0.94, 0.92),
     skin_rgb=(0.94, 0.76, 0.63),
     hair_rgb=(0.30, 0.18, 0.11),
     engine_id: str | None = None,
+    spec: CharacterSpec | dict | None = None,
 ):
-    if archetype == "child":
-        s = 1.28 / 1.75
-        head_rx, head_ry, head_rz = 0.116, 0.130, 0.146
-        hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.61, 0.71, 0.83, 0.95, 0.99, 1.02, 1.31
-        sh_x, hip_x = 0.136, 0.074
-        el_x, wr_x = 0.172, 0.185
-        el_z, wr_z, hd_z = 0.79, 0.63, 0.53
-        kn_z, ak_z = 0.34, 0.082
-        waist_rx, waist_ry = 0.116, 0.088
-        chest_rx, chest_ry = 0.128, 0.096
-        arm_r, leg_r = 0.042, 0.062
-        shoe_w, shoe_l, shoe_h = 0.102, 0.215, 0.088
-    elif archetype == "adult_female":
-        s = 1.66 / 1.75
-        head_rx, head_ry, head_rz = 0.104, 0.118, 0.134
-        hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.89, 1.01, 1.18, 1.34, 1.39, 1.43, 1.70
-        sh_x, hip_x = 0.164, 0.090
-        el_x, wr_x = 0.205, 0.218
-        el_z, wr_z, hd_z = 1.10, 0.87, 0.75
-        kn_z, ak_z = 0.48, 0.092
-        waist_rx, waist_ry = 0.120, 0.090
-        chest_rx, chest_ry = 0.144, 0.102
-        arm_r, leg_r = 0.045, 0.070
-        shoe_w, shoe_l, shoe_h = 0.104, 0.242, 0.092
-    else:  # adult_male
-        s = 1.0
-        head_rx, head_ry, head_rz = 0.110, 0.124, 0.140
-        hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = 0.92, 1.05, 1.22, 1.39, 1.44, 1.48, 1.77
-        sh_x, hip_x = 0.190, 0.096
-        el_x, wr_x = 0.236, 0.250
-        el_z, wr_z, hd_z = 1.14, 0.90, 0.77
-        kn_z, ak_z = 0.50, 0.096
-        waist_rx, waist_ry = 0.138, 0.102
-        chest_rx, chest_ry = 0.168, 0.116
-        arm_r, leg_r = 0.054, 0.080
-        shoe_w, shoe_l, shoe_h = 0.116, 0.268, 0.100
+    if shorts_rgb is not None:
+        trousers_rgb = shorts_rgb
+    if spec is None:
+        spec = CharacterSpec(
+            archetype=archetype, hair_style=hair_style,
+            shirt_rgb=tuple(shirt_rgb), trousers_rgb=tuple(trousers_rgb),
+            shoe_rgb=tuple(shoe_rgb), skin_rgb=tuple(skin_rgb), hair_rgb=tuple(hair_rgb),
+        ).validated()
+    elif isinstance(spec, dict):
+        merged_spec = {
+            "archetype": archetype, "hair_style": hair_style,
+            "shirt_rgb": tuple(shirt_rgb), "trousers_rgb": tuple(trousers_rgb),
+            "shoe_rgb": tuple(shoe_rgb), "sole_rgb": tuple(sole_rgb),
+            "skin_rgb": tuple(skin_rgb), "hair_rgb": tuple(hair_rgb),
+        }
+        merged_spec.update(spec)
+        spec = CharacterSpec.from_mapping(merged_spec)
+    elif not isinstance(spec, CharacterSpec):
+        raise TypeError("spec must be a CharacterSpec or mapping.")
+    else:
+        spec.validated()
+
+    archetype, hair_style = spec.archetype, spec.hair_style
+    shirt_rgb, trousers_rgb = spec.shirt_rgb, spec.trousers_rgb
+    shoe_rgb, sole_rgb = spec.shoe_rgb, spec.sole_rgb
+    skin_rgb, hair_rgb = spec.skin_rgb, spec.hair_rgb
+    profile = resolve_profile(spec)
+    s = profile["scale"]
+    head_rx, head_ry, head_rz = profile["head_radii"]
+    hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = profile["landmarks"]
+    sh_x, hip_x = profile["shoulder_hip_width"]
+    el_x, wr_x = profile["elbow_wrist_x"]
+    el_z, wr_z, hd_z = profile["elbow_wrist_hand_z"]
+    kn_z, ak_z = profile["knee_ankle_z"]
+    waist_rx, waist_ry = profile["waist_radii"]
+    chest_rx, chest_ry = profile["chest_radii"]
+    arm_r, leg_r = profile["limb_radii"]
+    shoe_w, shoe_l, shoe_h = profile["shoe_dimensions"]
 
     m_shirt = _mat(f"{name}_Shirt", shirt_rgb, roughness=0.76)
-    m_shorts = _mat(f"{name}_Shorts", shorts_rgb, roughness=0.80)
+    m_trousers = _mat(f"{name}_Trousers", trousers_rgb, roughness=0.80)
     m_shoe = _mat(f"{name}_Shoe", shoe_rgb, roughness=0.62)
     m_sole = _mat(f"{name}_Sole", sole_rgb, roughness=0.68)
     m_skin = _mat(f"{name}_Skin", skin_rgb, roughness=0.64)
     m_hair = _mat(f"{name}_Hair", hair_rgb, roughness=0.78)
     m_eye = _mat(f"{name}_EyeDark", (0.11, 0.09, 0.08), roughness=0.22)
-    m_mouth = _mat(f"{name}_Mouth", (0.62, 0.34, 0.30), roughness=0.58)
+    m_sclera = _mat(f"{name}_Sclera", (0.91, 0.88, 0.82), roughness=0.32)
+    m_iris = _mat(f"{name}_Iris", (0.24, 0.15, 0.09), roughness=0.28)
+    m_mouth = _mat(f"{name}_Mouth", (0.30, 0.095, 0.075), roughness=0.58)
 
-    # 1. Universal 19-bone Armature (-Y forward, +Z up)
+    # 1. Reusable 19-bone Armature (-Y forward, +Z up)
     arm_data = bpy.data.armatures.new(f"{name}_Rig")
     arm_obj = bpy.data.objects.new(name, arm_data)
     if engine_id:
@@ -288,15 +248,10 @@ def build_stylized_character(
 
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # 2. Relaxed A-Line Torso Shirt + Sculpted Neck Collar (continuous sloped shoulders)
-    torso_rings = [
-        _oval_ring(0, 0, waist_z - 0.058 * s, waist_rx * 1.18, waist_ry * 1.18, 14, facet_jitter=0.028),
-        _oval_ring(0, 0, waist_z + 0.015 * s, waist_rx * 1.08, waist_ry * 1.08, 14, phase_rad=math.pi / 14, facet_jitter=0.025),
-        _oval_ring(0, 0, mid_z, (waist_rx + chest_rx) * 0.52, (waist_ry + chest_ry) * 0.52, 14, facet_jitter=0.025),
-        _oval_ring(0, 0, chest_z - 0.035 * s, chest_rx * 1.02, chest_ry * 1.02, 14, phase_rad=math.pi / 14, facet_jitter=0.022),
-        _oval_ring(0, 0, chest_z + 0.008 * s, chest_rx * 0.78, chest_ry * 0.84, 14),
-        _oval_ring(0, 0, chest_z + 0.032 * s, 0.078 * s, 0.074 * s, 14),
-    ]
+    # 2. Shaped upper torso shell with sloped shoulders and a fitted collar
+    torso_rings = torso_clothing_rings(
+        waist_z, mid_z, chest_z, waist_rx, waist_ry, chest_rx, chest_ry, scale=s
+    )
     torso_obj = _faceted_obj(f"{name}_TorsoShirt", _bm_loft(torso_rings), col, m_shirt)
     _weight_z_blend(torso_obj, arm_obj, waist_z - 0.01 * s, "spine", chest_z - 0.02 * s, "chest")
 
@@ -308,129 +263,140 @@ def build_stylized_character(
     ]
     _weight_single(_faceted_obj(f"{name}_Collar", _bm_loft(collar_rings), col, m_shirt), arm_obj, "chest")
 
-    # Pelvis shorts (smooth transition into relaxed shorts legs)
+    # Trouser seat and waistband (continuous overlap with the full-length legs)
     pelvis_rings = [
-        _oval_ring(0, 0, hip_z - 0.055 * s, waist_rx * 1.14, waist_ry * 1.12, 12, facet_jitter=0.022),
-        _oval_ring(0, 0, hip_z + 0.012 * s, waist_rx * 1.15, waist_ry * 1.12, 12, phase_rad=math.pi / 12, facet_jitter=0.022),
+        _oval_ring(0, 0, hip_z - 0.045 * s, waist_rx * 1.04, waist_ry * 1.04, 12, facet_jitter=0.0),
+        _oval_ring(0, 0, hip_z + 0.018 * s, waist_rx * 1.06, waist_ry * 1.05, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
         _oval_ring(0, 0, waist_z + 0.010 * s, waist_rx * 1.04, waist_ry * 1.04, 12),
     ]
-    _weight_single(_faceted_obj(f"{name}_PelvisShorts", _bm_loft(pelvis_rings), col, m_shorts), arm_obj, "hips")
+    _weight_single(_faceted_obj(f"{name}_TrouserSeat", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
 
-    # Sturdy short neck
+    # Shaped neck with shoulder connection
     neck_rings = [
         _oval_ring(0, 0, chest_z + 0.010 * s, 0.060 * s, 0.058 * s, 10),
         _oval_ring(0, 0, head_b + 0.035 * s, 0.056 * s, 0.054 * s, 10),
     ]
     _weight_single(_faceted_obj(f"{name}_Neck", _bm_loft(neck_rings), col, m_skin), arm_obj, "neck")
 
-    # 3. Sculpted Oval Storybook Head (forward chin, cheek volume, nose bridge, C-ears)
-    hz = (head_b + head_t) * 0.5
-    h_span = head_t - head_b
-    head_profile = [
-        (0.00, -0.026 * s, 0.34, 0.42, 1.05, 0.88),  # chin bottom
-        (0.11, -0.022 * s, 0.68, 0.78, 1.08, 0.90),  # jawline / chin forward
-        (0.28, -0.012 * s, 0.90, 0.96, 1.04, 0.94),  # mouth / lower cheek
-        (0.46, -0.004 * s, 1.00, 1.00, 1.00, 0.98),  # eye / cheekbone
-        (0.65, 0.002 * s, 0.98, 0.98, 0.98, 1.00),   # brow / forehead
-        (0.84, 0.008 * s, 0.80, 0.84, 0.98, 1.00),   # upper crown
-        (0.97, 0.012 * s, 0.38, 0.42, 1.00, 1.00),   # top cap
-    ]
-    head_rings = [
-        _oval_ring(0, cy_off, head_b + zf * h_span, head_rx * rx_f, head_ry * ry_f, 14, front_scale=fs, back_scale=bs, phase_rad=math.pi / 14 if i % 2 else 0.0)
-        for i, (zf, cy_off, rx_f, ry_f, fs, bs) in enumerate(head_profile)
-    ]
-    bm_head = _bm_loft(head_rings)
-    # Sculpted rounded ears on sides (YZ-oriented, no spikes!)
-    for sx in (-1.0, 1.0):
-        _add_ico(bm_head, (sx * (head_rx * 0.96), 0.016 * s, hz - 0.008 * s), (0.015 * s, 0.022 * s, 0.032 * s), subdiv=2)
-    _weight_single(_faceted_obj(f"{name}_Head", bm_head, col, m_skin), arm_obj, "head")
+    # 3. Reference head extracted from the original MakeHuman base topology.
+    # This replaces the oversized fused ellipsoid head and preserves real human
+    # facial transitions, ears, jaw, and nose as one continuous surface.
+    head_obj, head_transform = create_reference_head(
+        f"{name}_Head",
+        col,
+        m_skin,
+        head_b=head_b,
+        head_t=head_t,
+        head_rx=head_rx,
+        head_ry=head_ry,
+    )
+    _weight_single(head_obj, arm_obj, "head")
 
-    # Expressive Facial Features (-Y forward)
-    bm_eyes = bmesh.new()
+    def face_surface_y(x, z):
+        origin = Vector((float(x), -1.0, float(z)))
+        hit, location, _normal, _face_index = head_obj.ray_cast(
+            origin, Vector((0.0, 1.0, 0.0))
+        )
+        if not hit:
+            raise RuntimeError(
+                f"{name}: could not find the front head surface at x={x:.4f}, z={z:.4f}."
+            )
+        return location.y
+
+    # 4. Large readable eyes, curved lids, and shaped brows.
+    bm_sclera = bmesh.new()
+    bm_irises = bmesh.new()
+    bm_pupils = bmesh.new()
+    bm_lids = bmesh.new()
     bm_brows = bmesh.new()
     for sx in (-1.0, 1.0):
-        ex = sx * (0.046 * (1.05 if archetype == "child" else 1.0) * s)
-        ey = -(head_ry * 0.96)
-        ez = hz + 0.008 * s
-        er = (0.021 if archetype == "child" else 0.016) * s
-        _add_ico(bm_eyes, (ex, ey, ez), (er * 0.85, er * 0.55, er * 1.32), subdiv=2)
-        _add_lock(
-            bm_brows,
-            Vector((ex - sx * er * 1.3, ey - 0.012 * s, ez + er * 1.65)),
-            Vector((ex + sx * er * 1.3, ey - 0.004 * s, ez + er * 1.68)),
-            0.0085 * s,
-            0.0085 * s,
-            segs=5,
-        )
-    _weight_single(_faceted_obj(f"{name}_Eyes", bm_eyes, col, m_eye), arm_obj, "head")
+        ex = sx * head_rx * 0.34
+        # Small almond-shaped eyes sit in the source mesh's actual eye region.
+        ez = head_b + (head_t - head_b) * 0.54
+        er = head_rx * 0.105
+        ey = face_surface_y(ex, ez) + er * 0.20
+        _add_ico(bm_sclera, (ex, ey, ez),
+                 (er * 1.20, er * 0.22, er * 0.68), subdiv=2)
+        _add_ico(bm_irises, (ex, ey - er * 0.12, ez - er * 0.015),
+                 (er * 0.42, er * 0.13, er * 0.48), subdiv=2)
+        _add_ico(bm_pupils, (ex, ey - er * 0.20, ez - er * 0.015),
+                 (er * 0.20, er * 0.085, er * 0.28), subdiv=1)
+
+        upper_lid = [
+            Vector((ex - er * 1.12, ey - er * 0.20, ez + er * 0.15)),
+            Vector((ex, ey - er * 0.48, ez + er * 0.88)),
+            Vector((ex + er * 1.12, ey - er * 0.20, ez + er * 0.15)),
+        ]
+        lower_lid = [
+            Vector((ex - er * 1.08, ey - er * 0.18, ez - er * 0.12)),
+            Vector((ex, ey - er * 0.28, ez - er * 0.78)),
+            Vector((ex + er * 1.08, ey - er * 0.18, ez - er * 0.12)),
+        ]
+        _merge_bm(bm_lids, tube_path_bmesh(upper_lid, 0.0038 * s, 0.0030 * s, segments=7))
+        _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0028 * s, 0.0022 * s, segments=7))
+
+        brow_z = ez + er * 1.55
+        brow_y = face_surface_y(ex, brow_z) + 0.003 * s
+        brow = [
+            Vector((ex - er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.10)),
+            Vector((ex, brow_y - 0.003 * s, brow_z + er * 0.30)),
+            Vector((ex + er * 1.55, brow_y + 0.002 * s, brow_z - er * 0.06)),
+        ]
+        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.012 * s, 0.008 * s, segments=7))
+
+    _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Pupils", bm_pupils, col, m_eye), arm_obj, "head")
+    _weight_single(_faceted_obj(f"{name}_Eyelids", bm_lids, col, m_skin), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Brows", bm_brows, col, m_hair), arm_obj, "head")
 
-    # Sculpted nose bridge/tip
-    bm_nose = bmesh.new()
-    _add_lock(
-        bm_nose,
-        Vector((0, -(head_ry * 0.96), hz + 0.008 * s)),
-        Vector((0, -(head_ry * 1.18), hz - 0.024 * s)),
-        0.016 * s,
-        0.016 * s,
-        segs=6,
-        mid_scale=1.1,
-    )
-    _weight_single(_faceted_obj(f"{name}_Nose", bm_nose, col, m_skin), arm_obj, "head")
-
-    # Gentle smile mouth (proud of face surface!)
-    bm_mouth = bmesh.new()
-    _add_lock(
-        bm_mouth,
-        Vector((-0.026 * s, -(head_ry * 1.03), hz - 0.056 * s)),
-        Vector((0.026 * s, -(head_ry * 1.03), hz - 0.056 * s)),
-        0.0055 * s,
-        0.0055 * s,
-        segs=5,
-        mid_scale=1.2,
-    )
-    _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
-
-    # Sculpted Layered Hair (sits outside skull, visible triangular bangs + sideburns + crown tufts!)
-    bm_hair = bmesh.new()
-    hair_rings = [
-        _oval_ring(0, 0.028 * s, hz - 0.03 * s, head_rx * 1.06, head_ry * 1.00, 14, front_scale=0.45, back_scale=1.10),
-        _oval_ring(0, 0.020 * s, hz + head_rz * 0.24, head_rx * 1.13, head_ry * 1.10, 14, front_scale=0.82, back_scale=1.12, phase_rad=math.pi / 14, facet_jitter=0.02),
-        _oval_ring(0, 0.012 * s, hz + head_rz * 0.58, head_rx * 1.12, head_ry * 1.10, 14, front_scale=0.98, back_scale=1.10, facet_jitter=0.02),
-        _oval_ring(0, 0.008 * s, hz + head_rz * 0.88, head_rx * 0.92, head_ry * 0.94, 14, phase_rad=math.pi / 14),
-        _oval_ring(0, 0.008 * s, hz + head_rz * 1.10, head_rx * 0.44, head_ry * 0.46, 14),
+    # The MakeHuman head carries the underlying nose/lip anatomy. Keep the
+    # required named components as restrained surface accents so the assembly
+    # manifest and output validator can identify them independently.
+    nose_bm = bmesh.new()
+    nose_bridge = [
+        _oval_ring(0.0, face_surface_y(0.0, head_b + (head_t-head_b)*0.435) - 0.0025*s,
+                   head_b + (head_t-head_b)*0.435, 0.010*s, 0.008*s, 8),
+        _oval_ring(0.0, face_surface_y(0.0, head_b + (head_t-head_b)*0.385) - 0.0040*s,
+                   head_b + (head_t-head_b)*0.385, 0.013*s, 0.010*s, 8),
+        _oval_ring(0.0, face_surface_y(0.0, head_b + (head_t-head_b)*0.345) - 0.0050*s,
+                   head_b + (head_t-head_b)*0.345, 0.016*s, 0.011*s, 8),
     ]
-    _merge_bm(bm_hair, _bm_loft(hair_rings))
+    _merge_bm(nose_bm, _bm_loft(nose_bridge))
+    _weight_single(_faceted_obj(f"{name}_Nose", nose_bm, col, m_skin), arm_obj, "head")
 
-    # Sideburns in front of ears
-    for sx in (-1.0, 1.0):
-        _add_lock(bm_hair, Vector((sx * head_rx * 0.98, -0.015 * s, hz + 0.04 * s)), Vector((sx * head_rx * 0.98, -0.018 * s, hz - 0.032 * s)), 0.020 * s, 0.022 * s, segs=6)
+    mouth_bm = bmesh.new()
+    mouth_z = head_b + (head_t - head_b) * 0.265
+    mouth_points = [
+        Vector((-0.030*s, face_surface_y(-0.030*s, mouth_z + 0.002*s) - 0.0018*s, mouth_z + 0.002*s)),
+        Vector((-0.015*s, face_surface_y(-0.015*s, mouth_z) - 0.0025*s, mouth_z)),
+        Vector((0.0, face_surface_y(0.0, mouth_z - 0.001*s) - 0.0028*s, mouth_z - 0.001*s)),
+        Vector((0.015*s, face_surface_y(0.015*s, mouth_z) - 0.0025*s, mouth_z)),
+        Vector((0.030*s, face_surface_y(0.030*s, mouth_z + 0.002*s) - 0.0018*s, mouth_z + 0.002*s)),
+    ]
+    _merge_bm(mouth_bm, tube_path_bmesh(
+        mouth_points, 0.0032*s, 0.0022*s, segments=6
+    ))
+    _weight_single(_faceted_obj(f"{name}_Mouth", mouth_bm, col, m_mouth), arm_obj, "head")
 
-    if hair_style == "short_bangs":
-        # Distinct layered bangs sweeping over the forehead (reference style!)
-        bang_specs = [
-            ((-0.072, -0.088, 0.095), (-0.098, -0.132, 0.036), 0.032, 0.026),
-            ((-0.032, -0.112, 0.115), (-0.056, -0.156, 0.044), 0.036, 0.028),
-            ((0.014, -0.118, 0.120), (-0.006, -0.162, 0.038), 0.038, 0.028),
-            ((0.056, -0.104, 0.110), (0.048, -0.148, 0.046), 0.034, 0.026),
-            ((0.084, -0.078, 0.092), (0.100, -0.124, 0.038), 0.030, 0.024),
-            # Crown/back cowlick tufts
-            ((-0.022, 0.082, 0.122), (-0.046, 0.132, 0.168), 0.024, 0.018),
-            ((0.018, 0.088, 0.118), (0.034, 0.138, 0.158), 0.022, 0.016),
-        ]
-        for b_pt, t_pt, rx_l, ry_l in bang_specs:
-            _add_lock(bm_hair, Vector((b_pt[0] * s, b_pt[1] * s, hz + b_pt[2] * s)), Vector((t_pt[0] * s, t_pt[1] * s, hz + t_pt[2] * s)), rx_l * s, ry_l * s, segs=6)
-    elif hair_style == "quiff":
-        _add_lock(bm_hair, Vector((0.0, 0.01 * s, hz + head_rz * 0.88)), Vector((0.0, -0.135 * s, hz + head_rz * 1.24)), 0.070 * s, 0.045 * s, segs=8)
-        _add_lock(bm_hair, Vector((-0.042 * s, -0.02 * s, hz + head_rz * 0.82)), Vector((-0.052 * s, -0.122 * s, hz + head_rz * 1.10)), 0.040 * s, 0.028 * s, segs=6)
-        _add_lock(bm_hair, Vector((0.042 * s, -0.02 * s, hz + head_rz * 0.82)), Vector((0.052 * s, -0.122 * s, hz + head_rz * 1.10)), 0.040 * s, 0.028 * s, segs=6)
-    elif hair_style in ("ponytail", "bun"):
-        _add_ico(bm_hair, (0.0, head_ry * 1.16, hz + 0.02 * s), (0.048 * s, 0.054 * s, 0.048 * s), subdiv=2)
-        if hair_style == "ponytail":
-            _add_lock(bm_hair, Vector((0.0, head_ry * 1.12, hz + 0.02 * s)), Vector((0.0, head_ry * 1.54, hz - 0.18 * s)), 0.044 * s, 0.036 * s, segs=8)
-    _weight_single(_faceted_obj(f"{name}_Hair", bm_hair, col, m_hair), arm_obj, "head")
+    # 7. Tight source-topology scalp cap plus a few deliberate swept locks.
+    hair_cap_obj = create_reference_hair_cap(
+        f"{name}_HairCap",
+        col,
+        m_hair,
+        head_transform,
+        scale=s,
+    )
+    _weight_single(hair_cap_obj, arm_obj, "head")
 
-    # 4. Natural Angled Sleeves, Arms, Chunky Hands, Relaxed Shorts, Legs & Sneakers
+    head_center_z = (head_b + head_t) * 0.5
+    bm_hair = build_chunky_hair_bmesh(
+        head_center_z, head_rx, head_ry, head_rz, s, hair_style
+    )
+    hair_obj = _faceted_obj(f"{name}_HairLocks", bm_hair, col, m_hair)
+    _weight_single(hair_obj, arm_obj, "head")
+
+    # 8. Sculpted sleeves, hands, fitted trousers and sneakers
     for side, sx in (("R", -1.0), ("L", 1.0)):
         ax = sx * sh_x
         ex = sx * el_x
@@ -439,90 +405,312 @@ def build_stylized_character(
 
         # Relaxed Sleeve (flows seamlessly from sloped shoulder, angled outward along arm)
         sl_rings = [
-            _oval_ring(ax - sx * 0.046 * s, 0, sh_z + 0.010 * s, arm_r * 1.06, arm_r * 1.18, 10),
-            _oval_ring(ax + (ex - ax) * 0.25, 0.002 * s, sh_z - 0.050 * s, arm_r * 1.24, arm_r * 1.26, 10, phase_rad=math.pi / 10, facet_jitter=0.02),
-            _oval_ring(ax + (ex - ax) * 0.54, 0.005 * s, sh_z - 0.115 * s, arm_r * 1.26, arm_r * 1.28, 10),
+            _oval_ring(ax - sx * 0.060 * s, 0, sh_z + 0.018 * s, arm_r * 1.34, arm_r * 1.34, 12),
+            _oval_ring(ax + (ex - ax) * 0.18, 0.002 * s, sh_z - 0.040 * s, arm_r * 1.28, arm_r * 1.28, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
+            _oval_ring(ax + (ex - ax) * 0.54, 0.005 * s, sh_z - 0.115 * s, arm_r * 1.26, arm_r * 1.28, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Sleeve_{side}", _bm_loft(sl_rings), col, m_shirt), arm_obj, f"upper_arm_{side}")
 
-        # Upper arm (tucked cleanly inside sleeve)
-        ua_rings = [
+        # One continuous arm shell removes the capped elbow intersection.
+        arm_rings = [
             _oval_ring(ax, 0, sh_z - 0.042 * s, arm_r * 0.78, arm_r * 0.78, 10),
-            _oval_ring((ax + ex) * 0.5, 0.005 * s, (sh_z + el_z) * 0.5, arm_r * 0.96, arm_r * 0.96, 10, phase_rad=math.pi / 10, facet_jitter=0.02),
+            _oval_ring((ax + ex) * 0.5, 0.005 * s, (sh_z + el_z) * 0.5, arm_r * 0.96, arm_r * 0.96, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
             _oval_ring(ex, 0.010 * s, el_z, arm_r * 0.90, arm_r * 0.90, 10),
+            _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
+            _oval_ring(wx, -0.032 * s, wr_z + 0.012 * s, arm_r * 0.58, arm_r * 0.58, 10),
         ]
-        _weight_single(_faceted_obj(f"{name}_UpperArm_{side}", _bm_loft(ua_rings), col, m_skin), arm_obj, f"upper_arm_{side}")
+        arm_shell = _faceted_obj(
+            f"{name}_ArmShell_{side}", _bm_loft(arm_rings), col, m_skin
+        )
+        _weight_z_blend(
+            arm_shell, arm_obj,
+            el_z - 0.045 * s, f"upper_arm_{side}",
+            el_z + 0.045 * s, f"forearm_{side}",
+        )
 
-        # Forearm (natural slight forward bend)
-        fa_rings = [
-            _oval_ring(ex, 0.010 * s, el_z + 0.015 * s, arm_r * 0.92, arm_r * 0.92, 10),
-            _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.02),
-            _oval_ring(wx, -0.025 * s, wr_z, arm_r * 0.76, arm_r * 0.74, 10),
-        ]
-        _weight_single(_faceted_obj(f"{name}_Forearm_{side}", _bm_loft(fa_rings), col, m_skin), arm_obj, f"forearm_{side}")
+        # Named hand-part builder: palm, thumb and four tapered fingers.
+        hand_obj = make_fused_bmesh_object(
+            f"{name}_Hand_{side}",
+            col,
+            hand_bmesh(wx, wr_z, hd_z, sx, scale=s),
+            m_skin,
+            voxel_size=max(0.0018, 0.0025 * s),
+            decimate_ratio=0.30,
+            smooth_iterations=2,
+            smooth_factor=0.35,
+        )
+        _weight_single(hand_obj, arm_obj, f"hand_{side}")
 
-        # Chunky Stylized Hand + Thumb
-        bm_hd = bmesh.new()
-        hd_rings = [
-            _oval_ring(wx, -0.025 * s, wr_z + 0.006 * s, 0.024 * s, 0.030 * s, 8),
-            _oval_ring(wx, -0.028 * s, (wr_z + hd_z) * 0.5 + 0.010 * s, 0.026 * s, 0.038 * s, 8, phase_rad=math.pi / 8),
-            _oval_ring(wx - sx * 0.005 * s, -0.034 * s, hd_z + 0.016 * s, 0.022 * s, 0.034 * s, 8),
-            _oval_ring(wx - sx * 0.008 * s, -0.038 * s, hd_z, 0.014 * s, 0.022 * s, 8),
-        ]
-        _merge_bm(bm_hd, _bm_loft(hd_rings))
-        _add_lock(bm_hd, Vector((wx - sx * 0.014 * s, -0.044 * s, wr_z - 0.010 * s)), Vector((wx - sx * 0.026 * s, -0.068 * s, wr_z - 0.048 * s)), 0.014 * s, 0.014 * s, segs=6)
-        _weight_single(_faceted_obj(f"{name}_Hand_{side}", bm_hd, col, m_skin), arm_obj, f"hand_{side}")
-
-        # Relaxed A-Line Shorts Leg (flares gently over thigh, clean open hem)
+        # Full-length tailored trouser leg, shaped continuously from hip to ankle.
         lx = sx * hip_x
-        sh_rings = [
-            _oval_ring(lx * 0.92, 0, hip_z + 0.018 * s, leg_r * 1.15, leg_r * 1.18, 12),
-            _oval_ring(lx * 0.98, 0, (hip_z + kn_z) * 0.5 + 0.045 * s, leg_r * 1.22, leg_r * 1.24, 12, phase_rad=math.pi / 12, facet_jitter=0.025),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5 - 0.005 * s, leg_r * 1.26, leg_r * 1.28, 12, facet_jitter=0.025),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5 - 0.022 * s, leg_r * 1.18, leg_r * 1.20, 12),
-        ]
-        _weight_single(_faceted_obj(f"{name}_ShortsLeg_{side}", _bm_loft(sh_rings), col, m_shorts), arm_obj, f"thigh_{side}")
+        trouser_rings = trouser_leg_rings(
+            lx, hip_z, kn_z, ak_z, leg_r, scale=s
+        )
+        trouser_obj = _faceted_obj(
+            f"{name}_TrousersLeg_{side}", _bm_loft(trouser_rings), col, m_trousers
+        )
+        _weight_z_blend(
+            trouser_obj, arm_obj,
+            kn_z - 0.055 * s, f"thigh_{side}",
+            kn_z + 0.055 * s, f"shin_{side}",
+        )
 
-        # Thigh (tucked inside shorts)
+        # Thigh (anatomical base beneath the fitted trousers)
         th_rings = [
-            _oval_ring(lx, 0, hip_z - 0.015 * s, leg_r * 0.88, leg_r * 0.88, 12),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.94, leg_r * 0.94, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
-            _oval_ring(lx, 0, kn_z - 0.01 * s, leg_r * 0.88, leg_r * 0.88, 12),
+            _oval_ring(lx, 0, hip_z - 0.015 * s, leg_r * 0.76, leg_r * 0.76, 12),
+            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
+            _oval_ring(lx, 0, kn_z - 0.01 * s, leg_r * 0.72, leg_r * 0.72, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Thigh_{side}", _bm_loft(th_rings), col, m_skin), arm_obj, f"thigh_{side}")
 
-        # Shin (proportional knee -> calf -> ankle)
+        # Shin (anatomical base beneath the fitted trousers)
         sk_rings = [
-            _oval_ring(lx, 0, kn_z + 0.015 * s, leg_r * 0.88, leg_r * 0.88, 12),
-            _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.88, leg_r * 0.92, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
-            _oval_ring(lx, 0, ak_z + 0.085 * s, leg_r * 0.72, leg_r * 0.72, 12),
+            _oval_ring(lx, 0, kn_z + 0.015 * s, leg_r * 0.66, leg_r * 0.66, 12),
+            _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.64, leg_r * 0.66, 12, phase_rad=math.pi / 12, facet_jitter=0.0),
+            _oval_ring(lx, 0, ak_z + 0.085 * s, leg_r * 0.58, leg_r * 0.58, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Shin_{side}", _bm_loft(sk_rings), col, m_skin), arm_obj, f"shin_{side}")
 
         # Visible Sock Cuff
         so_rings = [
-            _oval_ring(lx, 0, ak_z + 0.095 * s, leg_r * 0.80, leg_r * 0.80, 12),
-            _oval_ring(lx, 0, ak_z + 0.060 * s, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12),
-            _oval_ring(lx, 0, ak_z, leg_r * 0.74, leg_r * 0.74, 12),
+            _oval_ring(lx, 0, ak_z + 0.095 * s, leg_r * 0.62, leg_r * 0.62, 12),
+            _oval_ring(lx, 0, ak_z + 0.060 * s, leg_r * 0.60, leg_r * 0.60, 12, phase_rad=math.pi / 12),
+            _oval_ring(lx, 0, ak_z, leg_r * 0.58, leg_r * 0.58, 12),
         ]
-        _weight_single(_faceted_obj(f"{name}_Sock_{side}", _bm_loft(so_rings), col, m_sole), arm_obj, f"shin_{side}")
+        _weight_single(_faceted_obj(f"{name}_Sock_{side}", _bm_loft(so_rings), col, m_trousers), arm_obj, f"shin_{side}")
 
         # Chunky Stylized Sneaker/Boot Upper + Contoured Sole (grounded at Z = 0.0)
-        shoe_upper_rings = [
-            _oval_ring(lx, -0.052 * s, shoe_h * 0.28, shoe_w * 0.54, shoe_l * 0.52, 12, front_scale=1.10, back_scale=0.90),
-            _oval_ring(lx, -0.048 * s, shoe_h * 0.58, shoe_w * 0.50, shoe_l * 0.48, 12, front_scale=1.06, back_scale=0.88, phase_rad=math.pi / 12),
-            _oval_ring(lx, -0.020 * s, shoe_h * 0.88, shoe_w * 0.46, shoe_l * 0.34, 12, front_scale=0.92, back_scale=0.88),
-            _oval_ring(lx, -0.004 * s, shoe_h * 1.12, shoe_w * 0.42, shoe_l * 0.24, 12),
-        ]
+        shoe_upper_rings = sneaker_upper_rings(
+            lx, shoe_w, shoe_l, shoe_h, scale=s
+        )
         _weight_single(_faceted_obj(f"{name}_ShoeUpper_{side}", _bm_loft(shoe_upper_rings), col, m_shoe), arm_obj, f"foot_{side}")
 
-        shoe_sole_rings = [
-            _oval_ring(lx, -0.052 * s, 0.0, shoe_w * 0.58, shoe_l * 0.55, 12, front_scale=1.10, back_scale=0.92),
-            _oval_ring(lx, -0.052 * s, shoe_h * 0.32, shoe_w * 0.58, shoe_l * 0.55, 12, front_scale=1.10, back_scale=0.92),
-        ]
+        # Raised cross-laces make the sneaker read as footwear rather than a boot.
+        bm_laces = bmesh.new()
+        for lace_index in range(4):
+            lace_z = shoe_h * (0.70 + lace_index * 0.085)
+            lace_y = -0.080 * s + lace_index * 0.014 * s
+            _add_lock(
+                bm_laces,
+                Vector((lx - shoe_w * 0.22, lace_y, lace_z)),
+                Vector((lx + shoe_w * 0.22, lace_y, lace_z + 0.004 * s)),
+                0.0035 * s, 0.0030 * s, segs=5, mid_scale=0.85,
+            )
+        _weight_single(_faceted_obj(f"{name}_ShoeLaces_{side}", bm_laces, col, m_sole), arm_obj, f"foot_{side}")
+
+        shoe_sole_rings = sneaker_sole_rings(
+            lx, shoe_w, shoe_l, shoe_h, scale=s
+        )
         _weight_single(_faceted_obj(f"{name}_ShoeSole_{side}", _bm_loft(shoe_sole_rings), col, m_sole), arm_obj, f"foot_{side}")
 
-    return arm_obj
+    if spec.height is not None:
+        arm_obj["character_requested_height_scale"] = float(profile["requested_height_scale"])
+    component_objects = [
+        obj for obj in col.objects
+        if obj is not arm_obj and obj.name.startswith(name + "_")
+    ]
+    return finalize_character_assembly(arm_obj, component_objects, spec)
+
+
+
+def build_stylized_character(
+    name: str,
+    col,
+    *,
+    archetype: str = "child",
+    hair_style: str = "short_bangs",
+    shirt_rgb=(0.10, 0.40, 0.88),
+    trousers_rgb=(0.18, 0.28, 0.44),
+    shorts_rgb=None,
+    shoe_rgb=(0.86, 0.16, 0.18),
+    sole_rgb=(0.94, 0.94, 0.92),
+    skin_rgb=(0.94, 0.76, 0.63),
+    hair_rgb=(0.30, 0.18, 0.11),
+    engine_id: str | None = None,
+    spec: CharacterSpec | dict | None = None,
+):
+    """Build the complete-body reference foundation, without detail layers.
+
+    The complete MakeHuman body is the sole character geometry foundation in
+    this stage. Facial parts, hair, clothing, shoes, and decorative meshes are
+    intentionally deferred until the whole-body silhouette and facet style
+    have been accepted.
+    """
+    if spec is None:
+        spec = CharacterSpec(
+            archetype=archetype,
+            hair_style=hair_style,
+            shirt_rgb=tuple(shirt_rgb),
+            trousers_rgb=tuple(shorts_rgb if shorts_rgb is not None else trousers_rgb),
+            shoe_rgb=tuple(shoe_rgb),
+            sole_rgb=tuple(sole_rgb),
+            skin_rgb=tuple(skin_rgb),
+            hair_rgb=tuple(hair_rgb),
+        ).validated()
+    elif isinstance(spec, dict):
+        merged = {
+            "archetype": archetype,
+            "hair_style": hair_style,
+            "shirt_rgb": tuple(shirt_rgb),
+            "trousers_rgb": tuple(shorts_rgb if shorts_rgb is not None else trousers_rgb),
+            "shoe_rgb": tuple(shoe_rgb),
+            "sole_rgb": tuple(sole_rgb),
+            "skin_rgb": tuple(skin_rgb),
+            "hair_rgb": tuple(hair_rgb),
+        }
+        merged.update(spec)
+        spec = CharacterSpec.from_mapping(merged)
+    elif not isinstance(spec, CharacterSpec):
+        raise TypeError("spec must be a CharacterSpec or mapping.")
+    else:
+        spec.validated()
+
+    profile = resolve_profile(spec)
+
+    skin_material = _mat(
+        f"{name}_BaseSurface",
+        spec.skin_rgb,
+        roughness=0.72,
+    )
+
+    # Build the complete body first. Its measured bounds—not the old
+    # procedural archetype landmarks—are the single source of truth for rig
+    # placement. This prevents a skeleton authored for a different body scale
+    # or proportion set from floating outside the imported mesh.
+    body = create_reference_body(
+        f"{name}_BodyBase",
+        col,
+        skin_material,
+        target_height=float(profile["reference_height"]),
+        decimate_ratio=0.12,
+    )
+    body_coords = [vertex.co for vertex in body.data.vertices]
+    body_min = Vector((
+        min(point.x for point in body_coords),
+        min(point.y for point in body_coords),
+        min(point.z for point in body_coords),
+    ))
+    body_max = Vector((
+        max(point.x for point in body_coords),
+        max(point.y for point in body_coords),
+        max(point.z for point in body_coords),
+    ))
+    body_width = body_max.x - body_min.x
+    body_depth = body_max.y - body_min.y
+    body_height = body_max.z - body_min.z
+    # Joint targets begin as normalized whole-body coordinates, then snap
+    # to the centroid of the nearest local mesh neighborhood in the X/Z
+    # projection. Averaging the neighborhood's full 3D coordinates estimates
+    # the actual limb/body centerline depth instead of assuming Y=0. This is
+    # important because the source character's arms and legs are not all
+    # centered at the body's depth midpoint.
+    def point(x_ratio, z_ratio):
+        target_x = (body_min.x + body_max.x) * 0.5 + body_width * x_ratio
+        target_z = body_min.z + body_height * z_ratio
+        nearest = sorted(
+            body_coords,
+            key=lambda vertex: (vertex.x - target_x) ** 2 + (vertex.z - target_z) ** 2,
+        )[:24]
+        if not nearest:
+            raise RuntimeError("Cannot place guide rig: complete body has no vertices.")
+        inverse_count = 1.0 / len(nearest)
+        return Vector((
+            sum(vertex.x for vertex in nearest) * inverse_count,
+            sum(vertex.y for vertex in nearest) * inverse_count,
+            sum(vertex.z for vertex in nearest) * inverse_count,
+        ))
+
+    root_head = point(0.0, 0.43)
+    root_tail = point(0.0, 0.51)
+    pelvis = point(0.0, 0.48)
+    waist = point(0.0, 0.56)
+    mid_spine = point(0.0, 0.65)
+    chest = point(0.0, 0.74)
+    neck = point(0.0, 0.81)
+    head_base = point(0.0, 0.83)
+    head_top = point(0.0, 0.975)
+
+    # Keep the established 19-bone interface, but derive every joint from the
+    # actual body bounds instead of PROFILE_DATA's unrelated old landmarks.
+    armature_data = bpy.data.armatures.new(f"{name}_Rig")
+    armature = bpy.data.objects.new(name, armature_data)
+    if engine_id:
+        armature["engine_id"] = engine_id
+    armature.rotation_mode = "XYZ"
+    _link(armature, col)
+
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="EDIT")
+    edit_bones = armature_data.edit_bones
+    forward = Vector((0.0, -1.0, 0.0))
+
+    def add_bone(bone_name, head, tail, parent=None, connect=False):
+        bone = edit_bones.new(bone_name)
+        bone.head = Vector(head)
+        bone.tail = Vector(tail)
+        bone.align_roll(forward)
+        if parent:
+            bone.parent = edit_bones[parent]
+            bone.use_connect = connect
+        return bone
+
+    add_bone("root", root_head, root_tail)
+    add_bone("hips", pelvis, waist, "root")
+    add_bone("spine", waist, mid_spine, "hips", True)
+    add_bone("chest", mid_spine, chest, "spine", True)
+    add_bone("neck", chest, head_base, "chest", True)
+    add_bone("head", head_base, head_top, "neck", True)
+    add_bone(
+        "jaw",
+        point(0.0, 0.875),
+        point(0.0, 0.855),
+        "head",
+    )
+
+    for side, sign in (("R", -1.0), ("L", 1.0)):
+        shoulder = point(sign * 0.22, 0.745)
+        elbow = point(sign * 0.39, 0.675)
+        wrist = point(sign * 0.47, 0.585)
+        hand_end = point(sign * 0.48, 0.535)
+        hip = point(sign * 0.15, 0.485)
+        knee = point(sign * 0.155, 0.275)
+        ankle = point(sign * 0.155, 0.075)
+        toe = point(sign * 0.155, 0.035)
+
+        add_bone(f"upper_arm_{side}", shoulder, elbow, "chest")
+        add_bone(f"forearm_{side}", elbow, wrist, f"upper_arm_{side}", True)
+        add_bone(f"hand_{side}", wrist, hand_end, f"forearm_{side}", True)
+        add_bone(f"thigh_{side}", hip, knee, "hips")
+        add_bone(f"shin_{side}", knee, ankle, f"thigh_{side}", True)
+        add_bone(f"foot_{side}", ankle, toe, f"shin_{side}", True)
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Parent the complete surface to the rig. Root-only weighting is explicit:
+    # this pass fixes skeleton placement, not yet production deformation.
+    _weight_single(body, armature, "root")
+
+    armature["character_rig_source"] = "measured_complete_body_bounds"
+    armature["character_rig_stage"] = "neutral_in_mesh_guide_skeleton"
+    armature["character_rig_body_width"] = float(body_width)
+    armature["character_rig_body_depth"] = float(body_depth)
+    armature["character_rig_body_height"] = float(body_height)
+    armature["character_rig_landmarks"] = "normalized_body_bounds_v1"
+    armature["character_base_mesh"] = body.name
+    armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
+    armature["character_geometry_stage"] = "whole_body_silhouette_and_reduced_facets"
+    armature["character_rigging_stage"] = "root_weighted_foundation_only"
+
+    if spec.height is not None:
+        armature["character_requested_height_scale"] = float(
+            profile["requested_height_scale"]
+        )
+    armature["character_base_mesh"] = body.name
+    armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
+    armature["character_geometry_stage"] = "whole_body_silhouette_and_facets"
+    armature["character_rigging_stage"] = "root_weighted_foundation_only"
+
+    return finalize_character_assembly(armature, [body], spec)
 
 
 # ---------------------------------------------------------------------------
@@ -589,9 +777,9 @@ def _clear_scene():
 def generate_library_files():
     LIB_DIR.mkdir(parents=True, exist_ok=True)
     specs = [
-        ("stylized_child_rigged.blend", "ChildBase", dict(archetype="child", hair_style="short_bangs", shirt_rgb=(0.10, 0.40, 0.88), shorts_rgb=(0.18, 0.28, 0.44), shoe_rgb=(0.86, 0.16, 0.18))),
-        ("stylized_adult_male_rigged.blend", "AdultMaleBase", dict(archetype="adult_male", hair_style="quiff", shirt_rgb=(0.95, 0.44, 0.10), shorts_rgb=(0.44, 0.14, 0.16), shoe_rgb=(0.88, 0.18, 0.18))),
-        ("stylized_adult_female_rigged.blend", "AdultFemaleBase", dict(archetype="adult_female", hair_style="ponytail", shirt_rgb=(0.84, 0.26, 0.36), shorts_rgb=(0.16, 0.20, 0.28), shoe_rgb=(0.90, 0.90, 0.92))),
+        ("stylized_child_rigged.blend", "ChildBase", dict(archetype="child", hair_style="short_bangs", shirt_rgb=(0.10, 0.40, 0.88), trousers_rgb=(0.18, 0.28, 0.44), shoe_rgb=(0.86, 0.16, 0.18))),
+        ("stylized_adult_male_rigged.blend", "AdultMaleBase", dict(archetype="adult_male", hair_style="quiff", shirt_rgb=(0.95, 0.44, 0.10), trousers_rgb=(0.44, 0.14, 0.16), shoe_rgb=(0.88, 0.18, 0.18))),
+        ("stylized_adult_female_rigged.blend", "AdultFemaleBase", dict(archetype="adult_female", hair_style="ponytail", shirt_rgb=(0.84, 0.26, 0.36), trousers_rgb=(0.16, 0.20, 0.28), shoe_rgb=(0.90, 0.90, 0.92))),
     ]
     for fname, cname, kwargs in specs:
         _clear_scene()

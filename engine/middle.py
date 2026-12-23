@@ -370,6 +370,23 @@ class MiddleLayerEngine:
                 if obj.get("collection"):
                     params["collection"] = obj["collection"]
                 add_op("character.create_humanoid_rigged", params, target_id=oid)
+            elif obj_type == "stylized_character":
+                character_spec = props.get("character_spec", {})
+                if not isinstance(character_spec, dict):
+                    raise ValueError(f"Object '{oid}' properties.character_spec must be an object.")
+                params = {
+                    "name": obj.get("name", oid),
+                    "archetype": character_spec.get("archetype", props.get("archetype", "adult_male")),
+                    "hair_style": character_spec.get("hair_style", props.get("hair_style", "short_bangs")),
+                    "character_spec": character_spec,
+                    "position": tr["position"],
+                    "rotation_deg": tr["rotation_deg"],
+                    "euler_order": tr["euler_order"],
+                    "scale": tr["scale"],
+                }
+                if obj.get("collection"):
+                    params["collection"] = obj["collection"]
+                add_op("library.spawn_stylized_character", params, target_id=oid)
             elif obj_type == "dragon_head_sculpt":
                 params = {
                     "name": obj.get("name", oid),
@@ -645,7 +662,7 @@ class MiddleLayerEngine:
                     )
                 )
 
-            if obj["type"] not in ("camera", "light", "humanoid", "dragon_head_sculpt", "records_short") and "dimensions" in obj:
+            if obj["type"] not in ("camera", "light", "humanoid", "stylized_character", "dragon_head_sculpt", "records_short") and "dimensions" in obj:
                 ew, ed, eh = get_box_dimensions(obj)
                 ad = tel.get("dimensions", [0, 0, 0])
                 max_dim_err = max(abs(ew - ad[0]), abs(ed - ad[1]), abs(eh - ad[2]))
@@ -660,13 +677,13 @@ class MiddleLayerEngine:
                     unit="meters",
                 )
 
-            if obj["type"] == "humanoid":
+            if obj["type"] in ("humanoid", "stylized_character"):
                 bcount = tel.get("properties", {}).get("bone_count", 0)
                 add_check(
-                    f"Humanoid '{oid}' has skeletal armature with bones",
-                    "passed" if bcount >= 16 else "failed",
+                    f"Character '{oid}' has the shared skeletal armature",
+                    "passed" if bcount == 19 else "failed",
                     target_id=oid,
-                    expected=">= 16 bones",
+                    expected="19 bones",
                     actual=bcount,
                 )
 
