@@ -672,6 +672,81 @@ def build_stylized_character(
             f"({x_ratio:.3f}, {z_ratio:.3f}): no interior cross-section nearby."
         )
 
+    # A hand guide bone must follow the palm's interior, not extend to the
+    # outermost fingertip bounds. On a decimated, curved hand surface, a
+    # straight wrist-to-fingertip chord can leave the body even when both
+    # landmarks were sampled from valid cross-sections. Search a small,
+    # bounded medial offset while preserving the hand-bone length.
+    hand_ray_directions = tuple(
+        Vector(direction).normalized()
+        for direction in (
+            (1.0, 0.371, 0.529),
+            (0.217, 1.0, 0.413),
+            (0.311, 0.239, 1.0),
+            (1.0, -0.613, 0.227),
+            (-0.431, 1.0, 0.719),
+            (0.593, 0.337, -1.0),
+            (-0.353, -0.811, 1.0),
+        )
+    )
+    hand_ray_length = max(
+        Vector((body_width, body_depth, body_height)).length * 2.0,
+        body_height * 0.1,
+    )
+    hand_ray_epsilon = max(body_height * 1e-5, 1e-6)
+    hand_clearance_min = max(0.003, body_height * 0.0025)
+
+    def hand_segment_quality(head, tail):
+        minimum_clearance = float("inf")
+        for fraction in (0.0, 0.125, 0.25, 0.375, 0.50, 0.625, 0.75, 0.875, 1.0):
+            sample = head.lerp(tail, fraction)
+            inside_votes = 0
+            for direction in hand_ray_directions:
+                origin = sample - direction * hand_ray_length
+                travelled = 0.0
+                intersections = 0
+                while travelled < hand_ray_length:
+                    hit, _normal, _face_index, hit_distance = body_bvh.ray_cast(
+                        origin, direction, hand_ray_length - travelled
+                    )
+                    if hit is None:
+                        break
+                    intersections += 1
+                    step = max(float(hit_distance), 0.0) + hand_ray_epsilon
+                    origin += direction * step
+                    travelled += step
+                if intersections % 2 == 1:
+                    inside_votes += 1
+            if inside_votes < 5:
+                return False, 0.0
+
+            nearest = body_bvh.find_nearest(sample)
+            if nearest[0] is None:
+                return False, 0.0
+            minimum_clearance = min(minimum_clearance, float(nearest[3]))
+
+        return minimum_clearance >= hand_clearance_min, minimum_clearance
+
+    hand_insets = {}
+    def fit_hand_segment(side, sign):
+        best_clearance = 0.0
+        # Preserve the nominal 0.025-width hand-bone span. Move the entire
+        # segment inward in 0.005-width increments until all nine centerline
+        # samples are inside and clear of the evaluated surface.
+        for inset in (0.0, 0.005, 0.010, 0.015, 0.020, 0.025, 0.030, 0.035):
+            wrist = point(sign * (0.470 - inset), 0.585)
+            hand_end = point(sign * (0.495 - inset), 0.585)
+            valid, clearance = hand_segment_quality(wrist, hand_end)
+            best_clearance = max(best_clearance, clearance)
+            if valid:
+                hand_insets[side] = inset
+                return wrist, hand_end
+        raise RuntimeError(
+            f"Cannot fit {side} hand guide bone inside the evaluated palm: "
+            f"searched 0.035 body-width inward; best minimum surface clearance "
+            f"was {best_clearance:.5f}m (required {hand_clearance_min:.5f}m)."
+        )
+
     root_head = point(0.0, 0.43)
     root_tail = point(0.0, 0.51)
     pelvis = point(0.0, 0.48)
@@ -722,9 +797,9 @@ def build_stylized_character(
     for side, sign in (("R", -1.0), ("L", 1.0)):
         shoulder = point(sign * 0.22, 0.745)
         elbow = point(sign * 0.39, 0.675)
-        wrist = point(sign * 0.47, 0.585)
-        # The hand extends laterally from the wrist, not down the forearm.
-        hand_end = point(sign * 0.495, 0.585)
+        # Fit the straight hand guide inside the palm volume rather than
+        # targeting the fingertip edge of the complete-body bounds.
+        wrist, hand_end = fit_hand_segment(side, sign)
         hip = point(sign * 0.15, 0.485)
         knee = point(sign * 0.155, 0.275)
         ankle = point(sign * 0.155, 0.075)
@@ -751,6 +826,7 @@ def build_stylized_character(
     armature["character_rig_body_depth"] = float(body_depth)
     armature["character_rig_body_height"] = float(body_height)
     armature["character_rig_landmarks"] = "normalized_body_bounds_v1"
+    armature["character_rig_hand_landmark_insets"] = str(hand_insets)
     armature["character_base_mesh"] = body.name
     armature["character_base_source"] = "MakeHuman HM08 CC0 complete body"
     armature["character_geometry_stage"] = "whole_body_silhouette_and_reduced_facets"
