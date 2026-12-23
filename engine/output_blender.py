@@ -495,9 +495,10 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
                 f"foundation range: {evaluated_face_count} faces (expected 500-3500)."
             )
         arm_obj["character_evaluated_body_face_count"] = evaluated_face_count
-        # Verify containment with parity rays along all three axes. A
-        # majority vote makes the test resilient to near-tangent hits and
-        # triangulation seams that can mislead a single fixed ray direction.
+        # Cast from each negative bound only as far as the sample point.
+        # Counting intersections all the way to the opposite bound would
+        # count both the entry and exit surfaces (even parity) for an interior
+        # point, incorrectly classifying the entire rig as outside.
         body_bvh = BVHTree.FromObject(body_base, depsgraph)
         ray_axes = (
             (0, Vector((1.0, 0.0, 0.0))),
@@ -508,12 +509,11 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
         def ray_parity(point, axis, direction):
             origin = point.copy()
             origin[axis] = body_min[axis] - tolerance * 3.0
-            # Tiny deterministic offsets avoid repeatedly hitting shared
-            # triangle edges while preserving the tested point's location.
+            # Small deterministic offsets reduce shared-edge and tangent hits.
             for other_axis in range(3):
                 if other_axis != axis:
                     origin[other_axis] += tolerance * (0.037 + 0.019 * other_axis)
-            max_distance = body_max[axis] - origin[axis] + tolerance * 4.0
+            max_distance = max(0.0, point[axis] - origin[axis])
             intersections = 0
             travelled = 0.0
             epsilon = max(tolerance * 0.01, 1e-6)
