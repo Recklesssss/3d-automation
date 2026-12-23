@@ -70,7 +70,7 @@
         "rotation_deg": [
           0,
           0,
-          90
+          35
         ]
       },
       "properties": {
@@ -284,7 +284,7 @@
     }
   ],
   "review": {
-    "summary": "Two reusable faceted characters generated from structured specifications. This test validates geometry construction, specification-driven proportions/materials, and deterministic assembly only; animation is intentionally excluded.",
+    "summary": "Two reference-oriented faceted characters generated from structured specifications without animation: one adult male shown in three-quarter view and one adult female shown front-on. The test isolates geometry, specification-driven proportions/materials, and deterministic assembly.",
     "assumptions": [],
     "unresolved_items": []
   }
