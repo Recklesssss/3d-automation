@@ -269,13 +269,13 @@ def build_stylized_character(
     ]
     _weight_single(_faceted_obj(f"{name}_Collar", _bm_loft(collar_rings), col, m_shirt), arm_obj, "chest")
 
-    # Pelvis shorts (smooth transition into relaxed shorts legs)
+    # Trouser seat and waistband (continuous overlap with the full-length legs)
     pelvis_rings = [
         _oval_ring(0, 0, hip_z - 0.055 * s, waist_rx * 1.14, waist_ry * 1.12, 12, facet_jitter=0.022),
         _oval_ring(0, 0, hip_z + 0.012 * s, waist_rx * 1.15, waist_ry * 1.12, 12, phase_rad=math.pi / 12, facet_jitter=0.022),
         _oval_ring(0, 0, waist_z + 0.010 * s, waist_rx * 1.04, waist_ry * 1.04, 12),
     ]
-    _weight_single(_faceted_obj(f"{name}_PelvisShorts", _bm_loft(pelvis_rings), col, m_shorts), arm_obj, "hips")
+    _weight_single(_faceted_obj(f"{name}_PelvisShorts", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
 
     # Sturdy short neck
     neck_rings = [
@@ -367,7 +367,7 @@ def build_stylized_character(
     )
     _weight_single(_faceted_obj(f"{name}_Hair", bm_hair, col, m_hair), arm_obj, "head")
 
-    # 4. Natural Angled Sleeves, Arms, Chunky Hands, Relaxed Shorts, Legs & Sneakers
+    # 8. Sculpted sleeves, hands, fitted trousers and sneakers
     for side, sx in (("R", -1.0), ("L", 1.0)):
         ax = sx * sh_x
         ex = sx * el_x
