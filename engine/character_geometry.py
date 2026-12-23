@@ -63,8 +63,10 @@ def add_ellipsoid(target_bmesh, center, scale, subdivisions=2, jitter=0.0,
     bmesh.ops.scale(part, vec=Vector(scale), verts=part.verts)
     bmesh.ops.translate(part, verts=part.verts, vec=Vector(center))
     if merge_bmesh is None:
-        target_bmesh.from_mesh(_mesh_from_bmesh(part))
-        bmesh.free()
+        mesh = _mesh_from_bmesh(part)
+        target_bmesh.from_mesh(mesh)
+        import bpy
+        bpy.data.meshes.remove(mesh)
     else:
         merge_bmesh(target_bmesh, part)
 
