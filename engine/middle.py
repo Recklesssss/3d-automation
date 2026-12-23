@@ -687,6 +687,145 @@ class MiddleLayerEngine:
                     actual=bcount,
                 )
 
+                if obj["type"] == "stylized_character":
+                    body_id = f"{oid}_body"
+                    body_tel = telemetry_by_id.get(body_id)
+                    body_props = (body_tel or {}).get("properties", {})
+                    if body_tel is None:
+                        add_check(
+                            f"Character '{oid}' body mesh skinning telemetry is present",
+                            "failed",
+                            target_id=body_id,
+                            reason="No body mesh telemetry was returned.",
+                        )
+                    else:
+                        add_check(
+                            f"Character '{oid}' body mesh is parented to its armature object",
+                            "passed" if body_tel.get("parent_engine_id") == oid else "failed",
+                            target_id=body_id,
+                            expected=oid,
+                            actual=body_tel.get("parent_engine_id"),
+                        )
+                        modifier_target = body_props.get("armature_modifier_target_engine_id")
+                        modifier_ok = (
+                            body_props.get("armature_modifier_count") == 1
+                            and modifier_target == oid
+                        )
+                        add_check(
+                            f"Character '{oid}' Armature modifier targets the actual rig object",
+                            "passed" if modifier_ok else "failed",
+                            target_id=body_id,
+                            expected={"count": 1, "target_engine_id": oid},
+                            actual={
+                                "count": body_props.get("armature_modifier_count"),
+                                "target_engine_id": modifier_target,
+                                "target_object_name": body_props.get("armature_modifier_target_object_name"),
+                                "target_data_name": body_props.get("armature_modifier_target_data_name"),
+                            },
+                        )
+
+                        expected_groups = set(
+                            tel.get("properties", {}).get("bones", [])
+                        )
+                        actual_groups = set(body_props.get("vertex_group_names", []))
+                        groups_ok = len(expected_groups) == 19 and actual_groups == expected_groups
+                        add_check(
+                            f"Character '{oid}' body has vertex groups matching all 19 bones",
+                            "passed" if groups_ok else "failed",
+                            target_id=body_id,
+                            expected=sorted(expected_groups),
+                            actual=sorted(actual_groups),
+                        )
+
+                        weighted_counts = body_props.get(
+                            "vertex_group_weighted_vertex_counts", {}
+                        )
+                        deform_bones = expected_groups - {"root"}
+                        missing_weighted = sorted(
+                            name for name in deform_bones
+                            if int(weighted_counts.get(name, 0)) <= 0
+                        )
+                        root_control_ok = (
+                            body_props.get("root_group_role")
+                            == "non_deforming_global_control"
+                            and int(weighted_counts.get("root", 0)) == 0
+                        )
+                        add_check(
+                            f"Character '{oid}' all 18 deform bones have meaningful vertex weights",
+                            "passed" if not missing_weighted else "failed",
+                            target_id=body_id,
+                            expected="Every non-root bone has weighted vertices",
+                            actual={
+                                "missing_weighted_bones": missing_weighted,
+                                "weighted_vertex_counts": weighted_counts,
+                            },
+                        )
+                        add_check(
+                            f"Character '{oid}' root remains a non-deforming control bone",
+                            "passed" if root_control_ok else "failed",
+                            target_id=body_id,
+                            expected="root group has no deform weights and is marked control-only",
+                            actual={
+                                "root_weighted_vertex_count": weighted_counts.get("root", 0),
+                                "root_group_role": body_props.get("root_group_role"),
+                            },
+                        )
+
+                        vertex_count = int(body_props.get("vertex_count", 0))
+                        weighted_vertex_count = int(body_props.get("weighted_vertex_count", 0))
+                        unweighted_vertex_count = int(body_props.get("unweighted_vertex_count", -1))
+                        coverage_ok = (
+                            vertex_count > 0
+                            and weighted_vertex_count == vertex_count
+                            and unweighted_vertex_count == 0
+                        )
+                        add_check(
+                            f"Character '{oid}' body skin weights cover every mesh vertex",
+                            "passed" if coverage_ok else "failed",
+                            target_id=body_id,
+                            expected={"weighted_vertex_count": vertex_count, "unweighted_vertex_count": 0},
+                            actual={
+                                "weighted_vertex_count": weighted_vertex_count,
+                                "unweighted_vertex_count": unweighted_vertex_count,
+                            },
+                        )
+
+                        weight_min = float(body_props.get("weight_sum_min", 0.0))
+                        weight_max = float(body_props.get("weight_sum_max", 0.0))
+                        normalized_ok = (
+                            coverage_ok
+                            and abs(weight_min - 1.0) <= 1e-4
+                            and abs(weight_max - 1.0) <= 1e-4
+                        )
+                        add_check(
+                            f"Character '{oid}' skin weights are normalized per vertex",
+                            "passed" if normalized_ok else "failed",
+                            target_id=body_id,
+                            expected={"minimum_sum": 1.0, "maximum_sum": 1.0, "tolerance": 1e-4},
+                            actual={"minimum_sum": weight_min, "maximum_sum": weight_max},
+                        )
+
+                        deformation_tests = body_props.get(
+                            "skinning_deformation_tests", []
+                        )
+                        deformation_by_bone = {
+                            item.get("bone"): item for item in deformation_tests
+                        }
+                        failed_deformation = sorted(
+                            name for name in deform_bones
+                            if not deformation_by_bone.get(name, {}).get("passed", False)
+                        )
+                        add_check(
+                            f"Character '{oid}' each deform bone moves its weighted mesh region",
+                            "passed" if not failed_deformation else "failed",
+                            target_id=body_id,
+                            expected="All 18 deform bones produce measurable mesh deformation",
+                            actual={
+                                "failed_bones": failed_deformation,
+                                "tests": deformation_tests,
+                            },
+                        )
+
             if obj["type"] == "dragon_head_sculpt":
                 # Sum vertices across sculpted child meshes reported in telemetry
                 prefix = f"{oid}_"
