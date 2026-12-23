@@ -1,4 +1,4 @@
-"""Reusable Faceted Low-Poly Stylized Asset Library Builder (YouTube Shorts Style).
+"""Reusable faceted humanoid builder with named anatomical and clothing parts.
 
 Completely redesigned sculpted faceted geometry inspired by crisp storybook
 triangulated 3D art:
@@ -6,8 +6,8 @@ triangulated 3D art:
   expressive eyes/brows, C-shaped ears, and gentle smile.
 - Layered faceted hair sitting outside the skull with distinct bangs, sideburns,
   and crown tufts (or swept quiff / ponytail / bun).
-- Natural sloping shoulders, sculpted neck collar, relaxed A-line shirt & shorts
-  with clean cuff overhangs (zero poke-through, zero boxy hip/shoulder shelves).
+- Fused anatomical head volumes, expressive face, swept geometric hair, shaped
+  upper body, fitted shirt, full-length trousers and sculpted sneakers.
 - Sturdy proportional limbs, chunky stylized hands, sock cuffs, and sculpted
   sneakers/boots with contoured soles.
 - Standardized 19-bone armature (-Y forward, +Z up) shared across all archetypes.
@@ -249,7 +249,7 @@ def build_stylized_character(
 
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # 2. Relaxed A-Line Torso Shirt + Sculpted Neck Collar (continuous sloped shoulders)
+    # 2. Shaped upper torso shell with sloped shoulders and a fitted collar
     torso_rings = [
         _oval_ring(0, 0, waist_z - 0.058 * s, waist_rx * 1.18, waist_ry * 1.18, 14, facet_jitter=0.028),
         _oval_ring(0, 0, waist_z + 0.015 * s, waist_rx * 1.08, waist_ry * 1.08, 14, phase_rad=math.pi / 14, facet_jitter=0.025),
@@ -275,7 +275,7 @@ def build_stylized_character(
         _oval_ring(0, 0, hip_z + 0.012 * s, waist_rx * 1.15, waist_ry * 1.12, 12, phase_rad=math.pi / 12, facet_jitter=0.022),
         _oval_ring(0, 0, waist_z + 0.010 * s, waist_rx * 1.04, waist_ry * 1.04, 12),
     ]
-    _weight_single(_faceted_obj(f"{name}_PelvisShorts", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
+    _weight_single(_faceted_obj(f"{name}_TrouserSeat", _bm_loft(pelvis_rings), col, m_trousers), arm_obj, "hips")
 
     # Sturdy short neck
     neck_rings = [
@@ -473,6 +473,19 @@ def build_stylized_character(
             _oval_ring(lx, -0.004 * s, shoe_h * 1.12, shoe_w * 0.42, shoe_l * 0.24, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_ShoeUpper_{side}", _bm_loft(shoe_upper_rings), col, m_shoe), arm_obj, f"foot_{side}")
+
+        # Raised cross-laces make the sneaker read as footwear rather than a boot.
+        bm_laces = bmesh.new()
+        for lace_index in range(4):
+            lace_z = shoe_h * (0.70 + lace_index * 0.085)
+            lace_y = -0.080 * s + lace_index * 0.014 * s
+            _add_lock(
+                bm_laces,
+                Vector((lx - shoe_w * 0.22, lace_y, lace_z)),
+                Vector((lx + shoe_w * 0.22, lace_y, lace_z + 0.004 * s)),
+                0.0035 * s, 0.0030 * s, segs=5, mid_scale=0.85,
+            )
+        _weight_single(_faceted_obj(f"{name}_ShoeLaces_{side}", bm_laces, col, m_sole), arm_obj, f"foot_{side}")
 
         shoe_sole_rings = [
             _oval_ring(lx, -0.052 * s, 0.0, shoe_w * 0.58, shoe_l * 0.55, 12, front_scale=1.10, back_scale=0.92),
