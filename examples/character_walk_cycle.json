@@ -320,7 +320,6 @@
         "frame_start": 1,
         "frame_end": 25,
         "euler_order": "XYZ",
-        "interpolation": "BEZIER",
         "cycle_frames": 24
       },
       "keyframes": [
