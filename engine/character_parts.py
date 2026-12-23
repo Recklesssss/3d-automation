@@ -230,7 +230,7 @@ def head_profile_rings(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0, seg
     )
     rings = []
     for index, (fraction, width, depth, center_y) in enumerate(profile):
-        phase = math.pi / segments if index % 2 else 0.0
+        phase = 0.0
         rings.append(oval_ring(
             0.0, center_y * s, head_b + height * fraction,
             head_rx * width, head_ry * depth, segments,
@@ -258,9 +258,9 @@ def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
         {"name": "brow_ridge", "center": (0, -head_ry * 0.70, center + height * 0.18),
          "radii": (head_rx * 0.78, head_ry * 0.30, head_rz * 0.15)},
         {"name": "ear_L", "center": (head_rx * 0.91, 0.002 * s, center - height * 0.04),
-         "radii": (head_rx * 0.20, head_ry * 0.16, head_rz * 0.29)},
+         "radii": (head_rx * 0.16, head_ry * 0.15, head_rz * 0.27)},
         {"name": "ear_R", "center": (-head_rx * 0.91, 0.002 * s, center - height * 0.04),
-         "radii": (head_rx * 0.25, head_ry * 0.25, head_rz * 0.34)},
+         "radii": (head_rx * 0.16, head_ry * 0.15, head_rz * 0.27)},
     ]
 
 
