@@ -62,6 +62,90 @@ class TestEngineUnit(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("requires Blender >=", msg)
 
+    def test_pose_animation_verification_checks_bone_rotations(self):
+        construction = {
+            "project": {
+                "project_id": "pose_test",
+                "proposal_id": "pose_test_proposal",
+                "proposal_version": 1,
+                "conventions": {"euler_order": "XYZ"},
+            },
+            "objects": [
+                {
+                    "id": "char_a",
+                    "type": "stylized_character",
+                    "transform": {
+                        "position": [0.0, 0.0, 0.0],
+                        "rotation_deg": [0.0, 0.0, 0.0],
+                    },
+                }
+            ],
+            "animations": [
+                {
+                    "id": "wave_test",
+                    "target_id": "char_a",
+                    "properties": {"mode": "pose"},
+                    "keyframes": [
+                        {
+                            "frame": 10,
+                            "bones": {
+                                "upper_arm_R": {
+                                    "rotation_deg": [-90.0, 0.0, 20.0]
+                                }
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+        resolved = resolve_world_transforms(
+            construction["objects"], default_euler_order="XYZ"
+        )
+        execution_result = {
+            "batch_id": "pose_test_batch",
+            "scene_telemetry": [
+                {
+                    "engine_id": "char_a",
+                    "blender_name": "CharacterA",
+                    "world_position": [0.0, 0.0, 0.0],
+                    "rotation_euler_deg": [0.0, 0.0, 0.0],
+                    "properties": {
+                        "bone_count": 19,
+                        "sampled_frames": {
+                            "10": {
+                                "world_position": [0.0, 0.0, 0.0],
+                                "rotation_euler_deg": [0.0, 0.0, 0.0],
+                                "pose_bones_deg": {
+                                    "upper_arm_R": [-90.0, 0.0, 20.0]
+                                },
+                            }
+                        },
+                    },
+                }
+            ],
+        }
+
+        report = self.engine._verify_result(
+            construction, resolved, execution_result
+        )
+        bone_check = next(
+            check for check in report["checks"]
+            if "bone 'upper_arm_R' rotation at frame 10" in check["requirement"]
+        )
+        self.assertEqual(bone_check["status"], "passed")
+
+        execution_result["scene_telemetry"][0]["properties"][
+            "sampled_frames"
+        ]["10"]["pose_bones_deg"]["upper_arm_R"] = [0.0, 0.0, 0.0]
+        failed_report = self.engine._verify_result(
+            construction, resolved, execution_result
+        )
+        failed_bone_check = next(
+            check for check in failed_report["checks"]
+            if "bone 'upper_arm_R' rotation at frame 10" in check["requirement"]
+        )
+        self.assertEqual(failed_bone_check["status"], "failed")
+
 
 class TestBlenderEndToEnd(unittest.TestCase):
     def test_build_room_with_hinged_door_in_blender(self):
