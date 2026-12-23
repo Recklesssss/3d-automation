@@ -598,28 +598,37 @@ def build_stylized_character(
     body_width = body_max.x - body_min.x
     body_depth = body_max.y - body_min.y
     body_height = body_max.z - body_min.z
-    center_y = (body_min.y + body_max.y) * 0.5
-
-    # Anatomical guide points are expressed as ratios of the measured complete
-    # body bounds. Lateral limb positions use the body's measured half-width.
-    # This is deliberately a centered, in-mesh guide skeleton for the accepted
-    # neutral silhouette; deformation weights are not claimed at this stage.
-    def point(x_ratio, y_ratio, z_ratio):
+    # Joint targets begin as normalized whole-body coordinates, then snap
+    # to the centroid of the nearest local mesh neighborhood in the X/Z
+    # projection. Averaging the neighborhood's full 3D coordinates estimates
+    # the actual limb/body centerline depth instead of assuming Y=0. This is
+    # important because the source character's arms and legs are not all
+    # centered at the body's depth midpoint.
+    def point(x_ratio, z_ratio):
+        target_x = (body_min.x + body_max.x) * 0.5 + body_width * x_ratio
+        target_z = body_min.z + body_height * z_ratio
+        nearest = sorted(
+            body_coords,
+            key=lambda vertex: (vertex.x - target_x) ** 2 + (vertex.z - target_z) ** 2,
+        )[:24]
+        if not nearest:
+            raise RuntimeError("Cannot place guide rig: complete body has no vertices.")
+        inverse_count = 1.0 / len(nearest)
         return Vector((
-            (body_min.x + body_max.x) * 0.5 + body_width * x_ratio,
-            center_y + body_depth * y_ratio,
-            body_min.z + body_height * z_ratio,
+            sum(vertex.x for vertex in nearest) * inverse_count,
+            sum(vertex.y for vertex in nearest) * inverse_count,
+            sum(vertex.z for vertex in nearest) * inverse_count,
         ))
 
-    root_head = point(0.0, 0.0, 0.43)
-    root_tail = point(0.0, 0.0, 0.51)
-    pelvis = point(0.0, 0.0, 0.48)
-    waist = point(0.0, 0.0, 0.56)
-    mid_spine = point(0.0, 0.0, 0.65)
-    chest = point(0.0, 0.0, 0.74)
-    neck = point(0.0, 0.0, 0.81)
-    head_base = point(0.0, 0.0, 0.83)
-    head_top = point(0.0, 0.0, 0.975)
+    root_head = point(0.0, 0.43)
+    root_tail = point(0.0, 0.51)
+    pelvis = point(0.0, 0.48)
+    waist = point(0.0, 0.56)
+    mid_spine = point(0.0, 0.65)
+    chest = point(0.0, 0.74)
+    neck = point(0.0, 0.81)
+    head_base = point(0.0, 0.83)
+    head_top = point(0.0, 0.975)
 
     # Keep the established 19-bone interface, but derive every joint from the
     # actual body bounds instead of PROFILE_DATA's unrelated old landmarks.
@@ -653,20 +662,20 @@ def build_stylized_character(
     add_bone("head", head_base, head_top, "neck", True)
     add_bone(
         "jaw",
-        point(0.0, -0.18, 0.875),
-        point(0.0, -0.30, 0.855),
+        point(0.0, 0.875),
+        point(0.0, 0.855),
         "head",
     )
 
     for side, sign in (("R", -1.0), ("L", 1.0)):
-        shoulder = point(sign * 0.22, 0.0, 0.745)
-        elbow = point(sign * 0.39, 0.0, 0.675)
-        wrist = point(sign * 0.47, -0.015, 0.585)
-        hand_end = point(sign * 0.48, -0.035, 0.535)
-        hip = point(sign * 0.15, 0.0, 0.485)
-        knee = point(sign * 0.155, 0.0, 0.275)
-        ankle = point(sign * 0.155, 0.0, 0.075)
-        toe = point(sign * 0.155, -0.30, 0.035)
+        shoulder = point(sign * 0.22, 0.745)
+        elbow = point(sign * 0.39, 0.675)
+        wrist = point(sign * 0.47, 0.585)
+        hand_end = point(sign * 0.48, 0.535)
+        hip = point(sign * 0.15, 0.485)
+        knee = point(sign * 0.155, 0.275)
+        ankle = point(sign * 0.155, 0.075)
+        toe = point(sign * 0.155, 0.035)
 
         add_bone(f"upper_arm_{side}", shoulder, elbow, "chest")
         add_bone(f"forearm_{side}", elbow, wrist, f"upper_arm_{side}", True)
