@@ -11,7 +11,7 @@ import bpy
 import bmesh
 from mathutils import Euler, Vector
 
-from character_geometry import oval_ring, tube_path_bmesh
+from character_geometry import loft_rings, oval_ring, tube_path_bmesh
 
 
 def _merge_bmesh(destination, source):
