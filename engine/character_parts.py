@@ -164,3 +164,100 @@ def add_chunky_hair_lock(target_bmesh, points, radii, segments=7):
         segments=segments,
     )
     _merge_bmesh(target_bmesh, part)
+
+
+def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_style):
+    """Create one faceted hair object from a scalp mass plus swept geometric locks."""
+    bm = bmesh.new()
+    s = float(scale)
+
+    def add_ellipsoid(center, radii, subdivisions=2):
+        part = bmesh.new()
+        bmesh.ops.create_icosphere(part, subdivisions=subdivisions, radius=1.0)
+        bmesh.ops.scale(part, vec=Vector(radii), verts=part.verts)
+        bmesh.ops.translate(part, verts=part.verts, vec=Vector(center))
+        _merge_bmesh(bm, part)
+
+    def add_lock(points, section_radii, segments=7):
+        add_chunky_hair_lock(bm, points, section_radii, segments=segments)
+
+    # A shaped scalp volume; the separate locks create the broad, deliberate clumps.
+    add_ellipsoid(
+        (0.0, 0.022 * s, center_z + head_rz * 0.64),
+        (head_rx * 1.12, head_ry * 1.06, head_rz * 0.58),
+        subdivisions=2,
+    )
+    add_ellipsoid(
+        (0.0, 0.055 * s, center_z + head_rz * 0.16),
+        (head_rx * 1.03, head_ry * 0.86, head_rz * 0.55),
+        subdivisions=2,
+    )
+
+    # Sideburns frame the face and connect the hair mass to the ear line.
+    for side in (-1.0, 1.0):
+        x = side * head_rx * 0.98
+        add_lock(
+            [(x, -0.015 * s, center_z + head_rz * 0.28),
+             (x * 1.02, -0.030 * s, center_z - head_rz * 0.12),
+             (x * 0.94, -0.022 * s, center_z - head_rz * 0.38)],
+            [(0.024 * s, 0.025 * s), (0.020 * s, 0.018 * s), (0.002 * s, 0.002 * s)],
+        )
+
+    if hair_style == "quiff":
+        # Swept crown locks overlap the scalp as broad, tapered polygonal masses.
+        offsets = (-0.78, -0.40, 0.0, 0.40, 0.78)
+        for index, offset in enumerate(offsets):
+            x = offset * head_rx
+            add_lock(
+                [(x * 0.72, 0.055 * s, center_z + head_rz * 0.55),
+                 (x * 0.88, -0.005 * s, center_z + head_rz * 0.98),
+                 (x * 0.55, -0.095 * s, center_z + head_rz * (1.23 + (0.04 if index == 2 else 0.0)))],
+                [(0.050 * s, 0.044 * s), (0.038 * s, 0.032 * s), (0.002 * s, 0.002 * s)],
+                segments=7,
+            )
+        # Short front clumps break the hairline into readable locks.
+        for index, offset in enumerate((-0.72, -0.36, 0.0, 0.36, 0.72)):
+            x = offset * head_rx
+            add_lock(
+                [(x * 0.92, -head_ry * 0.66, center_z + head_rz * 0.60),
+                 (x, -head_ry * 1.02, center_z + head_rz * 0.42),
+                 (x * 0.86, -head_ry * 1.08, center_z + head_rz * 0.16)],
+                [(0.034 * s, 0.024 * s), (0.024 * s, 0.018 * s), (0.002 * s, 0.002 * s)],
+                segments=6,
+            )
+    elif hair_style == "short_bangs":
+        for index, offset in enumerate((-0.82, -0.46, -0.12, 0.26, 0.66, 0.90)):
+            x = offset * head_rx
+            add_lock(
+                [(x * 0.74, -head_ry * 0.58, center_z + head_rz * 0.64),
+                 (x, -head_ry * 0.94, center_z + head_rz * 0.40),
+                 (x * 1.02, -head_ry * 1.06, center_z + head_rz * (0.10 + 0.025 * (index % 2)))],
+                [(0.030 * s, 0.026 * s), (0.024 * s, 0.018 * s), (0.002 * s, 0.002 * s)],
+                segments=6,
+            )
+        # A few crown facets create an irregular but controlled silhouette.
+        for offset in (-0.55, -0.15, 0.28, 0.62):
+            x = offset * head_rx
+            add_lock(
+                [(x, 0.035 * s, center_z + head_rz * 0.78),
+                 (x * 1.12, 0.005 * s, center_z + head_rz * 1.16),
+                 (x * 0.95, -0.045 * s, center_z + head_rz * 1.25)],
+                [(0.028 * s, 0.026 * s), (0.017 * s, 0.015 * s), (0.002 * s, 0.002 * s)],
+                segments=6,
+            )
+    elif hair_style in ("ponytail", "bun"):
+        add_ellipsoid(
+            (0.0, head_ry * 0.94, center_z + head_rz * 0.54),
+            (head_rx * 0.42, head_ry * 0.42, head_rz * 0.40),
+            subdivisions=2,
+        )
+        if hair_style == "ponytail":
+            add_lock(
+                [(0.0, head_ry * 0.90, center_z + head_rz * 0.50),
+                 (0.01 * s, head_ry * 1.45, center_z + head_rz * 0.12),
+                 (0.025 * s, head_ry * 1.48, center_z - head_rz * 0.78)],
+                [(0.050 * s, 0.042 * s), (0.040 * s, 0.034 * s), (0.004 * s, 0.004 * s)],
+                segments=8,
+            )
+
+    return bm
