@@ -386,7 +386,7 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
     import stylized_library as character_library
 
     collection = _get_or_create_collection(collection_name)
-    before = set(bpy.data.objects)
+    before_names = {obj.name for obj in bpy.data.objects}
     try:
         arm_obj = character_library.build_stylized_character(
             name,
@@ -406,7 +406,7 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
         })
         bpy.context.view_layer.update()
 
-        created = [obj for obj in bpy.data.objects if obj not in before]
+        created = [obj for obj in bpy.data.objects if obj.name not in before_names]
         if arm_obj not in created:
             raise RuntimeError("Stylized character library did not return a newly created armature.")
         if arm_obj.type != "ARMATURE" or len(arm_obj.data.bones) != 19:
@@ -449,7 +449,7 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
         return {"affected_engine_ids": affected}
     except Exception:
         for obj in list(bpy.data.objects):
-            if obj not in before:
+            if obj.name not in before_names:
                 bpy.data.objects.remove(obj, do_unlink=True)
         raise
 
