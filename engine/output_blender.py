@@ -399,6 +399,7 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             skin_rgb=tuple(float(v) for v in colors["skin_rgb"][:3]),
             hair_rgb=tuple(float(v) for v in colors["hair_rgb"][:3]),
             engine_id=target_id,
+            spec=p.get("character_spec") if not legacy else None,
         )
         _apply_transform(arm_obj, {
             **p,
