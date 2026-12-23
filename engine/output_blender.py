@@ -430,6 +430,36 @@ def _exec_spawn_stylized_character(op: dict, *, legacy: bool = False) -> dict:
             raise RuntimeError(
                 "Stylized character is missing its complete MakeHuman body foundation."
             )
+        # The armature object's Blender object name is CharacterA_Male;
+        # CharacterA_Male_Rig is its Armature datablock name. Validate the
+        # actual object references instead of comparing display labels.
+        body_base["engine_id"] = f"{target_id}_body"
+        if body_base.parent is not arm_obj:
+            raise RuntimeError(
+                "Character body mesh is not parented to the generated armature object."
+            )
+        armature_modifiers = [
+            modifier for modifier in body_base.modifiers
+            if modifier.type == "ARMATURE"
+        ]
+        if len(armature_modifiers) != 1 or armature_modifiers[0].object is not arm_obj:
+            actual_target = (
+                armature_modifiers[0].object.name
+                if armature_modifiers and armature_modifiers[0].object
+                else None
+            )
+            raise RuntimeError(
+                "Character body must have exactly one Armature modifier targeting "
+                f"the generated rig object '{arm_obj.name}', got '{actual_target}'."
+            )
+        expected_groups = {bone.name for bone in arm_obj.data.bones}
+        actual_groups = {group.name for group in body_base.vertex_groups}
+        if actual_groups != expected_groups:
+            raise RuntimeError(
+                "Character body vertex groups do not match the 19-bone interface: "
+                f"missing={sorted(expected_groups - actual_groups)}, "
+                f"unexpected={sorted(actual_groups - expected_groups)}."
+            )
         if int(body_base.get("character_source_face_count", 0)) < 1000:
             raise RuntimeError(
                 "Stylized character body foundation is incomplete or unexpectedly sparse."
@@ -795,6 +825,126 @@ def _world_bbox(obj):
     ]
 
 
+def _evaluated_world_vertex_positions(obj) -> list[Vector]:
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    try:
+        world_matrix = evaluated.matrix_world.copy()
+        return [world_matrix @ vertex.co for vertex in mesh.vertices]
+    finally:
+        evaluated.to_mesh_clear()
+
+
+def _probe_armature_deformation(mesh_obj, armature_obj) -> list[dict]:
+    """Temporarily rotate each deform bone and measure its own weighted vertices."""
+    deform_names = sorted(
+        bone.name for bone in armature_obj.data.bones if bone.name != "root"
+    )
+    group_indices = {group.index: group.name for group in mesh_obj.vertex_groups}
+    vertices_by_group = {name: [] for name in deform_names}
+    for vertex in mesh_obj.data.vertices:
+        for assignment in vertex.groups:
+            name = group_indices.get(assignment.group)
+            if name in vertices_by_group and assignment.weight > 1e-6:
+                vertices_by_group[name].append(vertex.index)
+
+    scene = bpy.context.scene
+    saved_frame = scene.frame_current
+    saved_subframe = scene.frame_subframe
+    animation_data = armature_obj.animation_data
+    saved_action = animation_data.action if animation_data else None
+    saved_track_mutes = (
+        [(track, track.mute) for track in animation_data.nla_tracks]
+        if animation_data else []
+    )
+    saved_pose = {
+        pose_bone.name: (
+            pose_bone.rotation_mode,
+            pose_bone.matrix_basis.copy(),
+        )
+        for pose_bone in armature_obj.pose.bones
+    }
+    decimate_states = [
+        (modifier, modifier.show_viewport)
+        for modifier in mesh_obj.modifiers
+        if modifier.type == "DECIMATE"
+    ]
+    tests = []
+    try:
+        if animation_data:
+            animation_data.action = None
+            for track, _mute in saved_track_mutes:
+                track.mute = True
+        for modifier, _state in decimate_states:
+            modifier.show_viewport = False
+
+        def reset_pose():
+            for pose_bone in armature_obj.pose.bones:
+                pose_bone.rotation_mode = "XYZ"
+                pose_bone.location = (0.0, 0.0, 0.0)
+                pose_bone.rotation_euler = (0.0, 0.0, 0.0)
+                pose_bone.scale = (1.0, 1.0, 1.0)
+
+        scene.frame_set(scene.frame_start)
+        reset_pose()
+        bpy.context.view_layer.update()
+        baseline = _evaluated_world_vertex_positions(mesh_obj)
+
+        for bone_name in deform_names:
+            indices = vertices_by_group.get(bone_name, [])
+            max_displacement = 0.0
+            if indices and len(baseline) == len(mesh_obj.data.vertices):
+                pose_bone = armature_obj.pose.bones[bone_name]
+                for axis in range(3):
+                    reset_pose()
+                    rotation = [0.0, 0.0, 0.0]
+                    rotation[axis] = math.radians(8.0)
+                    pose_bone.rotation_euler = rotation
+                    bpy.context.view_layer.update()
+                    deformed = _evaluated_world_vertex_positions(mesh_obj)
+                    if len(deformed) != len(baseline):
+                        raise RuntimeError(
+                            "Evaluated mesh vertex count changed during skinning probe."
+                        )
+                    displacement = max(
+                        (deformed[index] - baseline[index]).length
+                        for index in indices
+                    )
+                    max_displacement = max(max_displacement, displacement)
+                    if max_displacement > 1e-5:
+                        break
+            tests.append({
+                "bone": bone_name,
+                "weighted_vertex_count": len(indices),
+                "max_displacement_m": round(max_displacement, 8),
+                "passed": bool(indices) and max_displacement > 1e-5,
+            })
+    except Exception as exc:
+        tests.append({
+            "bone": "__probe_error__",
+            "weighted_vertex_count": 0,
+            "max_displacement_m": 0.0,
+            "passed": False,
+            "error": str(exc),
+        })
+    finally:
+        for pose_bone in armature_obj.pose.bones:
+            saved = saved_pose.get(pose_bone.name)
+            if saved:
+                pose_bone.rotation_mode = saved[0]
+                pose_bone.matrix_basis = saved[1]
+        if animation_data:
+            animation_data.action = saved_action
+            for track, mute in saved_track_mutes:
+                track.mute = mute
+        for modifier, state in decimate_states:
+            modifier.show_viewport = state
+        scene.frame_set(saved_frame, subframe=saved_subframe)
+        bpy.context.view_layer.update()
+    return tests
+
+
 def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
     scene = bpy.context.scene
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -835,6 +985,60 @@ def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
             }
             if obj.data.materials:
                 props["material_name"] = obj.data.materials[0].name
+            if obj.get("character_skinning_method"):
+                arm_modifiers = [
+                    modifier for modifier in obj.modifiers
+                    if modifier.type == "ARMATURE"
+                ]
+                arm_modifier = arm_modifiers[0] if len(arm_modifiers) == 1 else None
+                group_names = {group.name for group in obj.vertex_groups}
+                group_index_names = {
+                    group.index: group.name for group in obj.vertex_groups
+                }
+                group_counts = {name: 0 for name in group_names}
+                weight_sums = []
+                weighted_vertices = 0
+                for vertex in obj.data.vertices:
+                    total_weight = 0.0
+                    for assignment in vertex.groups:
+                        if assignment.weight > 1e-6:
+                            total_weight += assignment.weight
+                            name = group_index_names.get(assignment.group)
+                            if name:
+                                group_counts[name] = group_counts.get(name, 0) + 1
+                    weight_sums.append(total_weight)
+                    if total_weight > 1e-6:
+                        weighted_vertices += 1
+                props.update({
+                    "character_skinning_method": obj.get("character_skinning_method"),
+                    "vertex_group_names": sorted(group_names),
+                    "vertex_group_weighted_vertex_counts": group_counts,
+                    "weighted_vertex_count": weighted_vertices,
+                    "unweighted_vertex_count": len(obj.data.vertices) - weighted_vertices,
+                    "weight_sum_min": round(min(weight_sums), 8) if weight_sums else 0.0,
+                    "weight_sum_max": round(max(weight_sums), 8) if weight_sums else 0.0,
+                    "root_group_role": obj.get("character_skinning_root_role"),
+                    "armature_modifier_count": len(arm_modifiers),
+                    "armature_modifier_target_engine_id": (
+                        str(arm_modifier.object.get("engine_id"))
+                        if arm_modifier and arm_modifier.object
+                        and arm_modifier.object.get("engine_id") else None
+                    ),
+                    "armature_modifier_target_object_name": (
+                        arm_modifier.object.name
+                        if arm_modifier and arm_modifier.object else None
+                    ),
+                    "armature_modifier_target_data_name": (
+                        arm_modifier.object.data.name
+                        if arm_modifier and arm_modifier.object
+                        and arm_modifier.object.type == "ARMATURE" else None
+                    ),
+                    "skinning_deformation_tests": (
+                        _probe_armature_deformation(obj, arm_modifier.object)
+                        if arm_modifier and arm_modifier.object
+                        and arm_modifier.object.type == "ARMATURE" else []
+                    ),
+                })
         elif obj.type == "ARMATURE":
             props = {
                 "object_type": obj.type,
