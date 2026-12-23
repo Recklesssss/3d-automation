@@ -1163,6 +1163,7 @@
               "archetype": {"type": "string", "enum": ["child", "adult_male", "adult_female"]},
               "hair_style": {"type": "string", "enum": ["short_bangs", "quiff", "ponytail", "bun"]},
               "shirt_rgb": {"$ref": "#/$defs/rgb"},
+              "trousers_rgb": {"$ref": "#/$defs/rgb"},
               "shorts_rgb": {"$ref": "#/$defs/rgb"},
               "shoe_rgb": {"$ref": "#/$defs/rgb"},
               "sole_rgb": {"$ref": "#/$defs/rgb"},
@@ -1188,13 +1189,22 @@
               "type": "number"
             }
           },
-          "shorts_rgb": {
+          "trousers_rgb": {
             "type": "array",
             "minItems": 3,
             "maxItems": 3,
             "items": {
               "type": "number"
             }
+          },
+          "shorts_rgb": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            },
+            "description": "Deprecated compatibility alias for trousers_rgb."
           },
           "shoe_rgb": {
             "type": "array",
