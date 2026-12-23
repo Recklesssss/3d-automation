@@ -290,12 +290,12 @@
     }
   ],
   "review": {
-    "summary": "A 25-frame, 24 FPS full-body in-place walk-cycle pass with nine sampled poses, alternating leg phases, opposing arm swing, subtle pelvis and torso motion, and matching first/last poses. Foot locking and deformation quality still require visual Blender review.",
+    "summary": "Walk-cycle pose pass revised to make the swing-knee lift and opposite-leg toe-off more distinct. Local X flexion direction and evaluated knee deformation still require Blender visual verification.",
     "assumptions": [],
     "unresolved_items": [
       {
         "id": "walk_cycle_visual_contact_review",
-        "question": "Review heel strike, planted-foot stability, toe-off, knee deformation, and ground clearance in Blender. Pose keys alone do not provide IK or foot locking.",
+        "question": "In Blender, verify that the lifted swing knee flexes forward (not inward/concave), the opposite stance leg pushes off through the toe, then the feet exchange roles; also check heel strike, ground clearance, and foot sliding. Pose keys alone do not provide IK or foot locking.",
         "affected_ids": [
           "char_a"
         ]
@@ -313,7 +313,7 @@
     {
       "id": "anim_char_walk",
       "target_id": "char_a",
-      "description": "Full-body in-place walk cycle with alternating contact and swing poses, opposing arm swing, subtle pelvis and torso motion, and a 24-frame loop.",
+      "description": "Alternating full-body walk cycle: each trailing stance leg extends through toe-off while the opposite swing leg flexes at the knee before heel-first landing; opposing arm swing and subtle torso motion.",
       "properties": {
         "mode": "pose",
         "fps": 24,
@@ -597,42 +597,42 @@
             },
             "thigh_L": {
               "rotation_deg": [
-                0,
+                -18,
                 0,
                 0
               ]
             },
             "shin_L": {
               "rotation_deg": [
-                24,
+                40,
                 0,
                 0
               ]
             },
             "foot_L": {
               "rotation_deg": [
-                4,
+                -12,
                 0,
                 0
               ]
             },
             "thigh_R": {
               "rotation_deg": [
-                0,
+                18,
                 0,
                 0
               ]
             },
             "shin_R": {
               "rotation_deg": [
-                8,
+                4,
                 0,
                 0
               ]
             },
             "foot_R": {
               "rotation_deg": [
-                -2,
+                16,
                 0,
                 0
               ]
@@ -712,7 +712,7 @@
             },
             "thigh_L": {
               "rotation_deg": [
-                16,
+                -10,
                 0,
                 0
               ]
@@ -726,28 +726,28 @@
             },
             "foot_L": {
               "rotation_deg": [
-                -7,
+                -8,
                 0,
                 0
               ]
             },
             "thigh_R": {
               "rotation_deg": [
-                -16,
+                22,
                 0,
                 0
               ]
             },
             "shin_R": {
               "rotation_deg": [
-                8,
+                2,
                 0,
                 0
               ]
             },
             "foot_R": {
               "rotation_deg": [
-                -2,
+                12,
                 0,
                 0
               ]
@@ -1057,42 +1057,42 @@
             },
             "thigh_L": {
               "rotation_deg": [
-                0,
+                18,
                 0,
                 0
               ]
             },
             "shin_L": {
               "rotation_deg": [
-                8,
+                4,
                 0,
                 0
               ]
             },
             "foot_L": {
               "rotation_deg": [
-                -2,
+                16,
                 0,
                 0
               ]
             },
             "thigh_R": {
               "rotation_deg": [
-                0,
+                -18,
                 0,
                 0
               ]
             },
             "shin_R": {
               "rotation_deg": [
-                24,
+                40,
                 0,
                 0
               ]
             },
             "foot_R": {
               "rotation_deg": [
-                4,
+                -12,
                 0,
                 0
               ]
@@ -1172,28 +1172,28 @@
             },
             "thigh_L": {
               "rotation_deg": [
-                -16,
+                22,
                 0,
                 0
               ]
             },
             "shin_L": {
               "rotation_deg": [
-                8,
+                2,
                 0,
                 0
               ]
             },
             "foot_L": {
               "rotation_deg": [
-                -2,
+                12,
                 0,
                 0
               ]
             },
             "thigh_R": {
               "rotation_deg": [
-                16,
+                -10,
                 0,
                 0
               ]
@@ -1207,7 +1207,7 @@
             },
             "foot_R": {
               "rotation_deg": [
-                -7,
+                -8,
                 0,
                 0
               ]
