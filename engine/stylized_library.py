@@ -150,7 +150,7 @@ def build_stylized_character(
     hair_style: str = "short_bangs",  # "short_bangs" | "quiff" | "ponytail" | "bun"
     shirt_rgb=(0.10, 0.40, 0.88),
     trousers_rgb=(0.18, 0.28, 0.44),
-    trousers_rgb=None,
+    shorts_rgb=None,
     shoe_rgb=(0.86, 0.16, 0.18),
     sole_rgb=(0.94, 0.94, 0.92),
     skin_rgb=(0.94, 0.76, 0.63),
