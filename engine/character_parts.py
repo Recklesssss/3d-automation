@@ -119,6 +119,101 @@ def make_fused_volume_object(
     return obj
 
 
+def make_fused_bmesh_object(
+    name, collection, source_bmesh, material, *,
+    voxel_size=0.006, decimate_ratio=0.72,
+):
+    """Voxel-union intersecting BMesh shells into one watertight faceted surface."""
+    raw_mesh = bpy.data.meshes.new(f"{name}_Raw")
+    source_bmesh.to_mesh(raw_mesh)
+    source_bmesh.free()
+    raw_mesh.update()
+    raw_obj = bpy.data.objects.new(f"{name}_RemeshSource", raw_mesh)
+    collection.objects.link(raw_obj)
+    try:
+        remesh = raw_obj.modifiers.new("Fuse_Intersecting_Shells", "REMESH")
+        remesh.mode = "VOXEL"
+        remesh.voxel_size = float(voxel_size)
+        if hasattr(remesh, "use_smooth_shade"):
+            remesh.use_smooth_shade = False
+        decimate = raw_obj.modifiers.new("Restore_Faceted_LowPoly_Surface", "DECIMATE")
+        decimate.ratio = float(decimate_ratio)
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        depsgraph.update()
+        evaluated = raw_obj.evaluated_get(depsgraph)
+        final_mesh = bpy.data.meshes.new_from_object(
+            evaluated, preserve_all_data_layers=True, depsgraph=depsgraph
+        )
+        if final_mesh is None or not final_mesh.vertices:
+            raise RuntimeError(f"{name}: voxel union produced an empty mesh.")
+        bm = bmesh.new()
+        bm.from_mesh(final_mesh)
+        if bm.faces:
+            bmesh.ops.triangulate(
+                bm, faces=list(bm.faces), quad_method="BEAUTY", ngon_method="BEAUTY"
+            )
+            bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        bm.to_mesh(final_mesh)
+        bm.free()
+        final_mesh.update()
+    finally:
+        old_mesh = raw_obj.data
+        bpy.data.objects.remove(raw_obj, do_unlink=True)
+        if old_mesh and old_mesh.users == 0:
+            bpy.data.meshes.remove(old_mesh)
+    obj = bpy.data.objects.new(name, final_mesh)
+    collection.objects.link(obj)
+    if material:
+        obj.data.materials.append(material)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = False
+    obj["character_component"] = name
+    obj["character_geometry_style"] = "voxel_fused_facets"
+    obj["character_voxel_size"] = float(voxel_size)
+    obj["character_decimate_ratio"] = float(decimate_ratio)
+    return obj
+
+
+def ellipsoid_front_surface_y(x, z, center_z, rx, ry, rz, center_y=0.0):
+    """Negative-Y surface point on an ellipsoid; character faces -Y."""
+    nx = float(x) / float(rx)
+    nz = (float(z) - float(center_z)) / float(rz)
+    remainder = 1.0 - nx * nx - nz * nz
+    if remainder <= 0.0:
+        raise ValueError("Requested facial anchor lies outside the head ellipsoid.")
+    return float(center_y) - float(ry) * math.sqrt(remainder)
+
+
+def hand_volume_profile(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
+    """Named overlapping palm, thumb and four finger volumes for voxel fusion."""
+    s, sx = float(scale), float(side_sign)
+    palm_mid_z = (float(wrist_z) + float(hand_z)) * 0.5
+    palm_length = max(0.045 * s, float(wrist_z) - float(hand_z))
+    volumes = [
+        {"name": "palm", "center": (wrist_x, -0.035 * s, palm_mid_z),
+         "radii": (0.033 * s, 0.025 * s, palm_length * 0.58)},
+        {"name": "thumb_base", "center": (wrist_x + sx * 0.024 * s, -0.040 * s, hand_z + 0.012 * s),
+         "radii": (0.018 * s, 0.016 * s, 0.030 * s), "rotation_deg": (0, sx * 28, 0)},
+        {"name": "thumb_tip", "center": (wrist_x + sx * 0.043 * s, -0.052 * s, hand_z - 0.014 * s),
+         "radii": (0.012 * s, 0.012 * s, 0.023 * s), "rotation_deg": (0, sx * 22, 0)},
+    ]
+    lengths = (0.061, 0.071, 0.067, 0.056)
+    radii = (0.0090, 0.0095, 0.0091, 0.0085)
+    offsets = (-0.022, -0.007, 0.008, 0.022)
+    for index, (length, radius, offset) in enumerate(zip(lengths, radii, offsets)):
+        fan = (index - 1.5) / 1.5
+        root_z = hand_z + 0.018 * s
+        tip_x = wrist_x + offset * s + sx * fan * 0.006 * s
+        center_z = root_z - length * 0.48 * s
+        volumes.append({
+            "name": ("index", "middle", "ring", "pinky")[index],
+            "center": ((wrist_x + offset * s + tip_x) * 0.5, -0.047 * s, center_z),
+            "radii": (radius * s, radius * 0.92 * s, length * 0.60 * s),
+            "rotation_deg": (0, sx * fan * 5.0, 0),
+        })
+    return volumes
+
+
 def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
     """Named skull, jaw, cheek, brow, chin and ear volumes for a stylized head."""
     height = head_t - head_b
@@ -144,17 +239,27 @@ def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
     ]
 
 
-def nose_volume_profile(center_z, head_ry, scale=1.0):
+def nose_volume_profile(center_z, head_rx, head_ry, head_rz, scale=1.0):
+    """Place nose volumes from the skull surface instead of arbitrary Y offsets."""
     s = float(scale)
+    skull_z = center_z + 0.018 * s
+    skull_rx, skull_ry, skull_rz = head_rx * 1.05, head_ry * 1.02, head_rz * 1.02
+    bridge_z = center_z + 0.018 * s
+    tip_z = center_z - 0.022 * s
+    wing_z = center_z - 0.038 * s
     return [
-        {"name": "bridge", "center": (0, -head_ry * 0.94, center_z + 0.018 * s),
+        {"name": "bridge",
+         "center": (0, ellipsoid_front_surface_y(0, bridge_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.010 * s, bridge_z),
          "radii": (0.022 * s, 0.026 * s, 0.052 * s)},
-        {"name": "tip", "center": (0, -head_ry * 1.12, center_z - 0.022 * s),
-         "radii": (0.029 * s, 0.030 * s, 0.025 * s)},
-        {"name": "ala_L", "center": (0.021 * s, -head_ry * 1.05, center_z - 0.038 * s),
-         "radii": (0.012 * s, 0.015 * s, 0.010 * s)},
-        {"name": "ala_R", "center": (-0.021 * s, -head_ry * 1.05, center_z - 0.038 * s),
-         "radii": (0.012 * s, 0.015 * s, 0.010 * s)},
+        {"name": "tip",
+         "center": (0, ellipsoid_front_surface_y(0, tip_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.012 * s, tip_z),
+         "radii": (0.027 * s, 0.026 * s, 0.023 * s)},
+        {"name": "ala_L",
+         "center": (0.021 * s, ellipsoid_front_surface_y(0.021 * s, wing_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.004 * s, wing_z),
+         "radii": (0.011 * s, 0.013 * s, 0.009 * s)},
+        {"name": "ala_R",
+         "center": (-0.021 * s, ellipsoid_front_surface_y(-0.021 * s, wing_z, skull_z, skull_rx, skull_ry, skull_rz, 0.006 * s) - 0.004 * s, wing_z),
+         "radii": (0.011 * s, 0.013 * s, 0.009 * s)},
     ]
 
 
