@@ -418,25 +418,25 @@ def build_stylized_character(
 
         # Thigh (anatomical base beneath the fitted trousers)
         th_rings = [
-            _oval_ring(lx, 0, hip_z - 0.015 * s, leg_r * 0.88, leg_r * 0.88, 12),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.94, leg_r * 0.94, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
-            _oval_ring(lx, 0, kn_z - 0.01 * s, leg_r * 0.88, leg_r * 0.88, 12),
+            _oval_ring(lx, 0, hip_z - 0.015 * s, leg_r * 0.76, leg_r * 0.76, 12),
+            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
+            _oval_ring(lx, 0, kn_z - 0.01 * s, leg_r * 0.72, leg_r * 0.72, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Thigh_{side}", _bm_loft(th_rings), col, m_skin), arm_obj, f"thigh_{side}")
 
         # Shin (anatomical base beneath the fitted trousers)
         sk_rings = [
-            _oval_ring(lx, 0, kn_z + 0.015 * s, leg_r * 0.88, leg_r * 0.88, 12),
-            _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.88, leg_r * 0.92, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
-            _oval_ring(lx, 0, ak_z + 0.085 * s, leg_r * 0.72, leg_r * 0.72, 12),
+            _oval_ring(lx, 0, kn_z + 0.015 * s, leg_r * 0.66, leg_r * 0.66, 12),
+            _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.64, leg_r * 0.66, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
+            _oval_ring(lx, 0, ak_z + 0.085 * s, leg_r * 0.58, leg_r * 0.58, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Shin_{side}", _bm_loft(sk_rings), col, m_skin), arm_obj, f"shin_{side}")
 
         # Visible Sock Cuff
         so_rings = [
-            _oval_ring(lx, 0, ak_z + 0.095 * s, leg_r * 0.80, leg_r * 0.80, 12),
-            _oval_ring(lx, 0, ak_z + 0.060 * s, leg_r * 0.78, leg_r * 0.78, 12, phase_rad=math.pi / 12),
-            _oval_ring(lx, 0, ak_z, leg_r * 0.74, leg_r * 0.74, 12),
+            _oval_ring(lx, 0, ak_z + 0.095 * s, leg_r * 0.62, leg_r * 0.62, 12),
+            _oval_ring(lx, 0, ak_z + 0.060 * s, leg_r * 0.60, leg_r * 0.60, 12, phase_rad=math.pi / 12),
+            _oval_ring(lx, 0, ak_z, leg_r * 0.58, leg_r * 0.58, 12),
         ]
         _weight_single(_faceted_obj(f"{name}_Sock_{side}", _bm_loft(so_rings), col, m_trousers), arm_obj, f"shin_{side}")
 
