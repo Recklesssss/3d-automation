@@ -1,16 +1,12 @@
-"""Reusable faceted humanoid builder with named anatomical and clothing parts.
+"""Reference-oriented faceted humanoid builder with named clothing parts.
 
-Completely redesigned sculpted faceted geometry inspired by crisp storybook
-triangulated 3D art:
-- Oval/egg-shaped sculpted heads with forward chin, nose bridge, eye sockets,
-  expressive eyes/brows, C-shaped ears, and gentle smile.
-- Layered faceted hair sitting outside the skull with distinct bangs, sideburns,
-  and crown tufts (or swept quiff / ponytail / bun).
-- Fused anatomical head volumes, expressive face, swept geometric hair, shaped
-  upper body, fitted shirt, full-length trousers and sculpted sneakers.
-- Sturdy proportional limbs, chunky stylized hands, sock cuffs, and sculpted
-  sneakers/boots with contoured soles.
-- Standardized 19-bone armature (-Y forward, +Z up) shared across all archetypes.
+The head is extracted from the vendored MakeHuman CC0 base topology and fitted
+to the existing character landmarks. The source mesh supplies natural jaw,
+nose, lip, and ear transitions; small procedural eyes/brows and a tight scalp
+cap with restrained swept locks provide the stylized finish.
+
+The existing deterministic torso, limb, clothing, footwear, and 19-bone rig
+builders remain in place. Character orientation stays -Y forward and +Z up.
 """
 
 from __future__ import annotations
