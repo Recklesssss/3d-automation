@@ -566,12 +566,6 @@ def build_stylized_character(
         spec.validated()
 
     profile = resolve_profile(spec)
-    scale = float(profile["scale"])
-    hip_z, waist_z, mid_z, chest_z, neck_z, head_b, head_t = profile["landmarks"]
-    shoulder_x, hip_x = profile["shoulder_hip_width"]
-    elbow_x, wrist_x = profile["elbow_wrist_x"]
-    elbow_z, wrist_z, hand_z = profile["elbow_wrist_hand_z"]
-    knee_z, ankle_z = profile["knee_ankle_z"]
 
     skin_material = _mat(
         f"{name}_BaseSurface",
