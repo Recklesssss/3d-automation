@@ -147,14 +147,14 @@ def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
 def nose_volume_profile(center_z, head_ry, scale=1.0):
     s = float(scale)
     return [
-        {"name": "bridge", "center": (0, -head_ry * 1.00, center_z + 0.020 * s),
-         "radii": (0.027 * s, 0.042 * s, 0.066 * s)},
-        {"name": "tip", "center": (0, -head_ry * 1.27, center_z - 0.025 * s),
-         "radii": (0.037 * s, 0.043 * s, 0.032 * s)},
-        {"name": "ala_L", "center": (0.026 * s, -head_ry * 1.16, center_z - 0.043 * s),
-         "radii": (0.016 * s, 0.024 * s, 0.014 * s)},
-        {"name": "ala_R", "center": (-0.026 * s, -head_ry * 1.16, center_z - 0.043 * s),
-         "radii": (0.016 * s, 0.024 * s, 0.014 * s)},
+        {"name": "bridge", "center": (0, -head_ry * 0.94, center_z + 0.018 * s),
+         "radii": (0.022 * s, 0.026 * s, 0.052 * s)},
+        {"name": "tip", "center": (0, -head_ry * 1.12, center_z - 0.022 * s),
+         "radii": (0.029 * s, 0.030 * s, 0.025 * s)},
+        {"name": "ala_L", "center": (0.021 * s, -head_ry * 1.05, center_z - 0.038 * s),
+         "radii": (0.012 * s, 0.015 * s, 0.010 * s)},
+        {"name": "ala_R", "center": (-0.021 * s, -head_ry * 1.05, center_z - 0.038 * s),
+         "radii": (0.012 * s, 0.015 * s, 0.010 * s)},
     ]
 
 
@@ -213,8 +213,8 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
             add_lock(
                 [(x * 0.68, 0.060 * s, center_z + head_rz * 0.54),
                  (x * 0.94, -0.030 * s, center_z + head_rz * 1.02),
-                 (x * 0.52, -0.145 * s, center_z + head_rz * (1.34 + (0.07 if index == 2 else 0.0)))],
-                [(0.062 * s, 0.052 * s), (0.048 * s, 0.040 * s), (0.002 * s, 0.002 * s)],
+                 (x * 0.52, -0.145 * s, center_z + head_rz * (1.18 + (0.035 if index == 2 else 0.0)))],
+                [(0.060 * s, 0.052 * s), (0.050 * s, 0.043 * s), (0.018 * s, 0.015 * s)],
                 segments=7,
             )
         # Short front clumps break the hairline into readable locks.
@@ -224,7 +224,7 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
                 [(x * 0.92, -head_ry * 0.62, center_z + head_rz * 0.66),
                  (x, -head_ry * 1.02, center_z + head_rz * 0.48),
                  (x * 0.82, -head_ry * 1.12, center_z + head_rz * 0.12)],
-                [(0.042 * s, 0.030 * s), (0.032 * s, 0.022 * s), (0.002 * s, 0.002 * s)],
+                [(0.040 * s, 0.030 * s), (0.034 * s, 0.025 * s), (0.012 * s, 0.010 * s)],
                 segments=6,
             )
     elif hair_style == "short_bangs":
@@ -314,8 +314,8 @@ def hand_bmesh(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
     ))
     # Individually modeled fingers are enlarged and separated enough to read
     # in a full-body render, with a slight natural bend.
-    finger_lengths = (0.074, 0.088, 0.083, 0.068)
-    finger_radii = (0.0085, 0.0092, 0.0088, 0.0078)
+    finger_lengths = (0.062, 0.073, 0.069, 0.057)
+    finger_radii = (0.0090, 0.0096, 0.0092, 0.0084)
     for index, length in enumerate(finger_lengths):
         offset = (index - 1.5) * 0.016 * s
         root = Vector((wrist_x + offset, -0.047 * s, hand_z + 0.010 * s))
@@ -326,8 +326,8 @@ def hand_bmesh(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
         radius = finger_radii[index] * s
         _merge_bmesh(bm, tube_path_bmesh(
             [root, mid, tip],
-            [radius, radius * 0.90, radius * 0.34],
-            [radius * 0.88, radius * 0.82, radius * 0.30],
+            [radius, radius * 0.94, radius * 0.62],
+            [radius * 0.92, radius * 0.88, radius * 0.56],
             segments=7,
         ))
     return bm
