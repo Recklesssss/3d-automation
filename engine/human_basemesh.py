@@ -1,0 +1,226 @@
+"""MakeHuman CC0 base-mesh extraction for reference-oriented character heads.
+
+The vendored OBJ is the MakeHuman HM08 base mesh, explicitly released as CC0.
+Only the OBJ primary body group is read; helper/joint geometry is ignored.
+The mesh is transformed from MakeHuman Y-up / -Z-forward convention into
+this project's Blender convention (-Y forward, +Z up), then fitted to the
+existing character landmarks. No MPFB add-on or runtime dependency is required.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import bpy
+import bmesh
+from mathutils import Vector
+
+_ASSET_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "assets"
+    / "reference"
+    / "makehuman_base.obj"
+)
+_HEAD_CUT_Y = 6.40
+_HEAD_CAP_FRACTION = 0.55
+_BODY_CACHE = None
+
+
+def _read_body_group():
+    global _BODY_CACHE
+    if _BODY_CACHE is not None:
+        return _BODY_CACHE
+    if not _ASSET_PATH.is_file():
+        raise FileNotFoundError(
+            f"MakeHuman CC0 base mesh is missing: {_ASSET_PATH}"
+        )
+
+    vertices = []
+    faces = []
+    group = ""
+    with _ASSET_PATH.open("r", encoding="ascii", errors="strict") as source:
+        for line in source:
+            fields = line.strip().split()
+            if not fields:
+                continue
+            kind = fields[0]
+            if kind == "v" and len(fields) >= 4:
+                vertices.append((float(fields[1]), float(fields[2]), float(fields[3])))
+            elif kind == "g":
+                group = fields[1] if len(fields) > 1 else ""
+            elif kind == "f" and group == "body":
+                face = []
+                for item in fields[1:]:
+                    raw_index = int(item.split("/", 1)[0])
+                    face.append(raw_index - 1 if raw_index > 0 else len(vertices) + raw_index)
+                if len(face) >= 3:
+                    faces.append(tuple(face))
+
+    if not vertices or not faces:
+        raise RuntimeError("MakeHuman base mesh contains no readable body geometry.")
+    _BODY_CACHE = (vertices, faces)
+    return _BODY_CACHE
+
+
+def _head_transform(vertices, faces, head_b, head_t, head_rx, head_ry):
+    used = {
+        index
+        for face in faces
+        if all(vertices[index][1] >= _HEAD_CUT_Y for index in face)
+        for index in face
+    }
+    if not used:
+        raise RuntimeError("Could not isolate the head from the MakeHuman base mesh.")
+
+    mins = [min(vertices[index][axis] for index in used) for axis in range(3)]
+    maxs = [max(vertices[index][axis] for index in used) for axis in range(3)]
+    spans = [maxs[axis] - mins[axis] for axis in range(3)]
+    if any(span <= 1e-6 for span in spans):
+        raise RuntimeError("MakeHuman head bounds are degenerate.")
+
+    return {
+        "mins": mins,
+        "spans": spans,
+        "head_b": float(head_b),
+        "head_t": float(head_t),
+        "head_rx": float(head_rx),
+        "head_ry": float(head_ry),
+    }
+
+
+def _map_vertex(vertex, transform):
+    mins, spans = transform["mins"], transform["spans"]
+    # MakeHuman: X right, Y up, -Z forward.
+    # Blender character convention: X right, Z up, -Y forward.
+    x = (vertex[0] - mins[0]) / spans[0] * (2.0 * transform["head_rx"]) - transform["head_rx"]
+    y = -(
+        (vertex[2] - mins[2]) / spans[2] * (2.0 * transform["head_ry"])
+        - transform["head_ry"]
+    )
+    z = (
+        transform["head_b"]
+        + (vertex[1] - mins[1]) / spans[1]
+        * (transform["head_t"] - transform["head_b"])
+    )
+    return Vector((x, y, z))
+
+
+def _create_region(
+    name,
+    collection,
+    material,
+    transform,
+    *,
+    min_source_y,
+    radial_offset=0.0,
+    decimate_ratio=None,
+):
+    vertices, faces = _read_body_group()
+    selected_faces = [
+        face for face in faces
+        if all(vertices[index][1] >= min_source_y for index in face)
+    ]
+    if not selected_faces:
+        raise RuntimeError(f"{name}: no MakeHuman faces matched the requested region.")
+
+    used = sorted({index for face in selected_faces for index in face})
+    remap = {old: new for new, old in enumerate(used)}
+    mapped = []
+    center_z = (transform["head_b"] + transform["head_t"]) * 0.5
+    for index in used:
+        point = _map_vertex(vertices[index], transform)
+        if radial_offset:
+            radial = Vector((
+                point.x / max(transform["head_rx"] ** 2, 1e-8),
+                point.y / max(transform["head_ry"] ** 2, 1e-8),
+                (point.z - center_z) / max(
+                    ((transform["head_t"] - transform["head_b"]) * 0.5) ** 2,
+                    1e-8,
+                ),
+            ))
+            if radial.length > 1e-8:
+                point += radial.normalized() * radial_offset
+        mapped.append(tuple(point))
+
+    polygons = [tuple(remap[index] for index in face) for face in selected_faces]
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    mesh.from_pydata(mapped, [], polygons)
+    mesh.validate(clean_customdata=False)
+    mesh.update()
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    if bm.faces:
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    if material:
+        obj.data.materials.append(material)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = False
+
+    if decimate_ratio is not None and 0.0 < decimate_ratio < 1.0:
+        decimate = obj.modifiers.new("Reference_Broad_Facets", "DECIMATE")
+        decimate.ratio = float(decimate_ratio)
+        if hasattr(decimate, "use_collapse_triangulate"):
+            decimate.use_collapse_triangulate = True
+
+    obj["character_component"] = name
+    obj["character_geometry_source"] = "MakeHuman HM08 base.obj"
+    obj["character_geometry_license"] = "CC0"
+    obj["character_geometry_style"] = "reference_base_mesh_facets"
+    return obj
+
+
+def create_reference_head(
+    name,
+    collection,
+    material,
+    *,
+    head_b,
+    head_t,
+    head_rx,
+    head_ry,
+):
+    """Create a proportion-fitted head from the original MakeHuman topology."""
+    vertices, faces = _read_body_group()
+    transform = _head_transform(
+        vertices, faces, head_b, head_t, head_rx, head_ry
+    )
+    obj = _create_region(
+        name,
+        collection,
+        material,
+        transform,
+        min_source_y=_HEAD_CUT_Y,
+        decimate_ratio=0.42,
+    )
+    obj["character_head_source_cut_y"] = _HEAD_CUT_Y
+    return obj, transform
+
+
+def create_reference_hair_cap(
+    name,
+    collection,
+    material,
+    transform,
+    *,
+    scale=1.0,
+):
+    """Extract a tight crown cap from the same source head surface."""
+    source_min_y = (
+        transform["mins"][1]
+        + transform["spans"][1] * _HEAD_CAP_FRACTION
+    )
+    return _create_region(
+        name,
+        collection,
+        material,
+        transform,
+        min_source_y=source_min_y,
+        radial_offset=0.0018 * float(scale),
+        decimate_ratio=0.62,
+    )
