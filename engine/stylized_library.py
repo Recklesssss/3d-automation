@@ -17,6 +17,7 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 from character_spec import CharacterSpec, resolve_profile
 from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
@@ -598,27 +599,75 @@ def build_stylized_character(
     body_width = body_max.x - body_min.x
     body_depth = body_max.y - body_min.y
     body_height = body_max.z - body_min.z
-    # Joint targets begin as normalized whole-body coordinates, then snap
-    # to the centroid of the nearest local mesh neighborhood in the X/Z
-    # projection. Averaging the neighborhood's full 3D coordinates estimates
-    # the actual limb/body centerline depth instead of assuming Y=0. This is
-    # important because the source character's arms and legs are not all
-    # centered at the body's depth midpoint.
+    # Locate each joint on an actual body cross-section. A ray is cast
+    # through the mesh along its depth axis at the requested X/Z location;
+    # the midpoint of the containing front/back interval gives a point inside
+    # the body volume. If a nominal landmark falls between sparse decimated
+    # sections, search a small, bounded X/Z neighborhood for the nearest
+    # valid section. This avoids averaging unrelated surface vertices.
+    bpy.context.view_layer.update()
+    body_bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    ray_margin = max(body_depth * 0.05, 0.01)
+    ray_epsilon = max(body_depth * 1e-5, 1e-6)
+    depth_center = (body_min.y + body_max.y) * 0.5
+
+    def section_midpoint(x, z):
+        origin = Vector((x, body_min.y - ray_margin, z))
+        direction = Vector((0.0, 1.0, 0.0))
+        max_distance = body_depth + ray_margin * 2.0
+        hits = []
+        travelled = 0.0
+        while travelled < max_distance:
+            hit, _normal, _face_index, distance = body_bvh.ray_cast(
+                origin, direction, max_distance - travelled
+            )
+            if hit is None:
+                break
+            hits.append(float(hit.y))
+            step = max(float(distance), 0.0) + ray_epsilon
+            origin += direction * step
+            travelled += step
+        intervals = [
+            (hits[index], hits[index + 1])
+            for index in range(0, len(hits) - 1, 2)
+            if hits[index + 1] - hits[index] > ray_epsilon * 4.0
+        ]
+        if not intervals:
+            return None
+        front, back = min(
+            intervals,
+            key=lambda pair: abs((pair[0] + pair[1]) * 0.5 - depth_center),
+        )
+        return (front + back) * 0.5
+
     def point(x_ratio, z_ratio):
         target_x = (body_min.x + body_max.x) * 0.5 + body_width * x_ratio
         target_z = body_min.z + body_height * z_ratio
-        nearest = sorted(
-            body_coords,
-            key=lambda vertex: (vertex.x - target_x) ** 2 + (vertex.z - target_z) ** 2,
-        )[:24]
-        if not nearest:
-            raise RuntimeError("Cannot place guide rig: complete body has no vertices.")
-        inverse_count = 1.0 / len(nearest)
-        return Vector((
-            sum(vertex.x for vertex in nearest) * inverse_count,
-            sum(vertex.y for vertex in nearest) * inverse_count,
-            sum(vertex.z for vertex in nearest) * inverse_count,
-        ))
+        step_x = max(body_width * 0.004, 0.001)
+        step_z = max(body_height * 0.004, 0.001)
+        # Search nearest rings first; cap displacement to 5% of body width
+        # and height so an absent limb cannot silently snap to the torso.
+        max_ring = 12
+        for ring in range(max_ring + 1):
+            candidates = []
+            for dx in range(-ring, ring + 1):
+                for dz in range(-ring, ring + 1):
+                    if ring and max(abs(dx), abs(dz)) != ring:
+                        continue
+                    x = target_x + dx * step_x
+                    z = target_z + dz * step_z
+                    if not (body_min.x <= x <= body_max.x and body_min.z <= z <= body_max.z):
+                        continue
+                    y = section_midpoint(x, z)
+                    if y is not None:
+                        candidates.append((dx * dx + dz * dz, x, y, z))
+            if candidates:
+                _distance, x, y, z = min(candidates, key=lambda item: item[0])
+                return Vector((x, y, z))
+        raise RuntimeError(
+            f"Cannot place guide-rig joint at normalized body landmark "
+            f"({x_ratio:.3f}, {z_ratio:.3f}): no interior cross-section nearby."
+        )
 
     root_head = point(0.0, 0.43)
     root_tail = point(0.0, 0.51)
