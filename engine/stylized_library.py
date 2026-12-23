@@ -361,43 +361,10 @@ def build_stylized_character(
     ))
     _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
 
-    # Sculpted Layered Hair (sits outside skull, visible triangular bangs + sideburns + crown tufts!)
-    bm_hair = bmesh.new()
-    hair_rings = [
-        _oval_ring(0, 0.028 * s, hz - 0.03 * s, head_rx * 1.06, head_ry * 1.00, 14, front_scale=0.45, back_scale=1.10),
-        _oval_ring(0, 0.020 * s, hz + head_rz * 0.24, head_rx * 1.13, head_ry * 1.10, 14, front_scale=0.82, back_scale=1.12, phase_rad=math.pi / 14, facet_jitter=0.02),
-        _oval_ring(0, 0.012 * s, hz + head_rz * 0.58, head_rx * 1.12, head_ry * 1.10, 14, front_scale=0.98, back_scale=1.10, facet_jitter=0.02),
-        _oval_ring(0, 0.008 * s, hz + head_rz * 0.88, head_rx * 0.92, head_ry * 0.94, 14, phase_rad=math.pi / 14),
-        _oval_ring(0, 0.008 * s, hz + head_rz * 1.10, head_rx * 0.44, head_ry * 0.46, 14),
-    ]
-    _merge_bm(bm_hair, _bm_loft(hair_rings))
-
-    # Sideburns in front of ears
-    for sx in (-1.0, 1.0):
-        _add_lock(bm_hair, Vector((sx * head_rx * 0.98, -0.015 * s, hz + 0.04 * s)), Vector((sx * head_rx * 0.98, -0.018 * s, hz - 0.032 * s)), 0.020 * s, 0.022 * s, segs=6)
-
-    if hair_style == "short_bangs":
-        # Distinct layered bangs sweeping over the forehead (reference style!)
-        bang_specs = [
-            ((-0.072, -0.088, 0.095), (-0.098, -0.132, 0.036), 0.032, 0.026),
-            ((-0.032, -0.112, 0.115), (-0.056, -0.156, 0.044), 0.036, 0.028),
-            ((0.014, -0.118, 0.120), (-0.006, -0.162, 0.038), 0.038, 0.028),
-            ((0.056, -0.104, 0.110), (0.048, -0.148, 0.046), 0.034, 0.026),
-            ((0.084, -0.078, 0.092), (0.100, -0.124, 0.038), 0.030, 0.024),
-            # Crown/back cowlick tufts
-            ((-0.022, 0.082, 0.122), (-0.046, 0.132, 0.168), 0.024, 0.018),
-            ((0.018, 0.088, 0.118), (0.034, 0.138, 0.158), 0.022, 0.016),
-        ]
-        for b_pt, t_pt, rx_l, ry_l in bang_specs:
-            _add_lock(bm_hair, Vector((b_pt[0] * s, b_pt[1] * s, hz + b_pt[2] * s)), Vector((t_pt[0] * s, t_pt[1] * s, hz + t_pt[2] * s)), rx_l * s, ry_l * s, segs=6)
-    elif hair_style == "quiff":
-        _add_lock(bm_hair, Vector((0.0, 0.01 * s, hz + head_rz * 0.88)), Vector((0.0, -0.135 * s, hz + head_rz * 1.24)), 0.070 * s, 0.045 * s, segs=8)
-        _add_lock(bm_hair, Vector((-0.042 * s, -0.02 * s, hz + head_rz * 0.82)), Vector((-0.052 * s, -0.122 * s, hz + head_rz * 1.10)), 0.040 * s, 0.028 * s, segs=6)
-        _add_lock(bm_hair, Vector((0.042 * s, -0.02 * s, hz + head_rz * 0.82)), Vector((0.052 * s, -0.122 * s, hz + head_rz * 1.10)), 0.040 * s, 0.028 * s, segs=6)
-    elif hair_style in ("ponytail", "bun"):
-        _add_ico(bm_hair, (0.0, head_ry * 1.16, hz + 0.02 * s), (0.048 * s, 0.054 * s, 0.048 * s), subdiv=2)
-        if hair_style == "ponytail":
-            _add_lock(bm_hair, Vector((0.0, head_ry * 1.12, hz + 0.02 * s)), Vector((0.0, head_ry * 1.54, hz - 0.18 * s)), 0.044 * s, 0.036 * s, segs=8)
+    # 7. Volumetric scalp with individually swept, angular hair clumps.
+    bm_hair = build_chunky_hair_bmesh(
+        hz, head_rx, head_ry, head_rz, s, hair_style
+    )
     _weight_single(_faceted_obj(f"{name}_Hair", bm_hair, col, m_hair), arm_obj, "head")
 
     # 4. Natural Angled Sleeves, Arms, Chunky Hands, Relaxed Shorts, Legs & Sneakers
