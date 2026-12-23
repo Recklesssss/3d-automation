@@ -78,19 +78,14 @@
           "archetype": "adult_male",
           "hair_style": "quiff",
           "shirt_rgb": [
-            0.16,
-            0.36,
-            0.68
-          ],
-          "shorts_rgb": [
-            0.09,
-            0.09,
-            0.11
+            0.95,
+            0.29,
+            0.05
           ],
           "shoe_rgb": [
-            0.92,
-            0.92,
-            0.95
+            0.42,
+            0.44,
+            0.48
           ],
           "skin_rgb": [
             0.86,
@@ -102,7 +97,17 @@
             0.08,
             0.06
           ],
-          "height": 1.78
+          "height": 1.78,
+          "trousers_rgb": [
+            0.1,
+            0.24,
+            0.46
+          ],
+          "sole_rgb": [
+            0.92,
+            0.91,
+            0.87
+          ]
         }
       },
       "provenance": "user_provided"
@@ -132,19 +137,14 @@
           "archetype": "adult_female",
           "hair_style": "ponytail",
           "shirt_rgb": [
-            0.76,
-            0.18,
-            0.22
-          ],
-          "shorts_rgb": [
-            0.09,
-            0.09,
-            0.11
+            0.82,
+            0.22,
+            0.1
           ],
           "shoe_rgb": [
-            0.92,
-            0.92,
-            0.95
+            0.42,
+            0.44,
+            0.48
           ],
           "skin_rgb": [
             0.88,
@@ -156,7 +156,17 @@
             0.08,
             0.06
           ],
-          "height": 1.68
+          "height": 1.68,
+          "trousers_rgb": [
+            0.1,
+            0.24,
+            0.46
+          ],
+          "sole_rgb": [
+            0.92,
+            0.91,
+            0.87
+          ]
         }
       },
       "provenance": "user_provided"
