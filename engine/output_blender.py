@@ -649,7 +649,15 @@ def _exec_keyframe_pose(op: dict, sampled_frames_by_id: dict) -> dict:
         for bone_name, bvals in kf.get("bones", {}).items():
             pb = arm_obj.pose.bones.get(bone_name)
             if pb is None:
-                continue
+                available = ", ".join(b.name for b in arm_obj.pose.bones)
+                raise RuntimeError(
+                    f"Pose animation references unknown bone '{bone_name}' "
+                    f"on armature '{target_id}'. Available bones: {available}"
+                )
+            if not isinstance(bvals, dict):
+                raise RuntimeError(
+                    f"Pose animation values for bone '{bone_name}' must be an object."
+                )
             pb.rotation_mode = euler_order
             if "rotation_deg" in bvals:
                 r = bvals["rotation_deg"]
@@ -867,6 +875,7 @@ def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
                     entry["bbox_world_max"] = fbmax
                 elif obj.type == "ARMATURE":
                     pb_info = {}
+                    pb_locations = {}
                     for pb in obj.pose.bones:
                         r = pb.rotation_euler
                         if abs(r.x) > 1e-4 or abs(r.y) > 1e-4 or abs(r.z) > 1e-4:
@@ -875,7 +884,13 @@ def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
                                 round(math.degrees(r.y), 3),
                                 round(math.degrees(r.z), 3),
                             ]
+                        loc = pb.location
+                        if abs(loc.x) > 1e-5 or abs(loc.y) > 1e-5 or abs(loc.z) > 1e-5:
+                            pb_locations[pb.name] = [
+                                round(loc.x, 6), round(loc.y, 6), round(loc.z, 6)
+                            ]
                     entry["pose_bones_deg"] = pb_info
+                    entry["pose_bones_location"] = pb_locations
                 samples[str(fr)] = entry
             props["sampled_frames"] = samples
             props["fps"] = scene.render.fps
