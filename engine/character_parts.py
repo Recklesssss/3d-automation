@@ -37,8 +37,10 @@ def make_fused_volume_object(
     material,
     *,
     voxel_size=0.009,
-    decimate_ratio=0.62,
+    decimate_ratio=0.28,
     triangulate=True,
+    smooth_iterations=3,
+    smooth_factor=0.55,
 ):
     """Fuse overlapping ellipsoid volumes into one closed, faceted mesh.
 
@@ -77,6 +79,11 @@ def make_fused_volume_object(
         remesh.voxel_size = float(voxel_size)
         if hasattr(remesh, "use_smooth_shade"):
             remesh.use_smooth_shade = False
+
+        if int(smooth_iterations) > 0:
+            smooth = raw_obj.modifiers.new("Relax_Voxel_Surface", "SMOOTH")
+            smooth.factor = float(smooth_factor)
+            smooth.iterations = int(smooth_iterations)
 
         decimate = raw_obj.modifiers.new("Restore_Broad_Facets", "DECIMATE")
         decimate.ratio = float(decimate_ratio)
@@ -301,28 +308,30 @@ def head_profile_rings(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0, seg
 
 
 def head_volume_profile(head_b, head_t, head_rx, head_ry, head_rz, scale=1.0):
-    """Named skull, jaw, cheek, brow, chin and ear volumes for a stylized head."""
-    height = head_t - head_b
-    center = (head_b + head_t) * 0.5
+    """Build overlapping anatomical masses for a fused, stylized head surface."""
+    height = float(head_t) - float(head_b)
+    center = (float(head_b) + float(head_t)) * 0.5
     s = float(scale)
+    rx, ry, rz = float(head_rx), float(head_ry), float(head_rz)
     return [
-        {"name": "skull", "center": (0, 0.006 * s, center + 0.018 * s),
-         "radii": (head_rx * 1.05, head_ry * 1.02, head_rz * 1.02)},
-        {"name": "jaw", "center": (0, -0.006 * s, head_b + height * 0.30),
-         "radii": (head_rx * 0.88, head_ry * 0.93, head_rz * 0.48)},
-        {"name": "chin", "center": (0, -head_ry * 0.30, head_b + height * 0.13),
-         "radii": (head_rx * 0.56, head_ry * 0.62, head_rz * 0.22)},
-        {"name": "cheek_L", "center": (head_rx * 0.50, -head_ry * 0.28, center - height * 0.07),
-         "radii": (head_rx * 0.48, head_ry * 0.48, head_rz * 0.32)},
-        {"name": "cheek_R", "center": (-head_rx * 0.50, -head_ry * 0.28, center - height * 0.07),
-         "radii": (head_rx * 0.48, head_ry * 0.48, head_rz * 0.32)},
-        {"name": "brow_ridge", "center": (0, -head_ry * 0.70, center + height * 0.18),
-         "radii": (head_rx * 0.78, head_ry * 0.30, head_rz * 0.15)},
-        {"name": "ear_L", "center": (head_rx * 0.91, 0.002 * s, center - height * 0.04),
-         "radii": (head_rx * 0.16, head_ry * 0.15, head_rz * 0.27)},
-        {"name": "ear_R", "center": (-head_rx * 0.91, 0.002 * s, center - height * 0.04),
-         "radii": (head_rx * 0.16, head_ry * 0.15, head_rz * 0.27)},
+        {"name": "skull", "center": (0.0, 0.0, center + 0.008 * s),
+         "radii": (rx * 1.00, ry * 1.00, rz * 1.00)},
+        {"name": "jaw", "center": (0.0, -ry * 0.10, head_b + height * 0.30),
+         "radii": (rx * 0.84, ry * 0.88, rz * 0.48)},
+        {"name": "chin", "center": (0.0, -ry * 0.46, head_b + height * 0.13),
+         "radii": (rx * 0.52, ry * 0.54, rz * 0.22)},
+        {"name": "cheek_L", "center": (rx * 0.48, -ry * 0.66, center - height * 0.07),
+         "radii": (rx * 0.40, ry * 0.42, rz * 0.30)},
+        {"name": "cheek_R", "center": (-rx * 0.48, -ry * 0.66, center - height * 0.07),
+         "radii": (rx * 0.40, ry * 0.42, rz * 0.30)},
+        {"name": "brow_ridge", "center": (0.0, -ry * 0.74, center + height * 0.18),
+         "radii": (rx * 0.70, ry * 0.30, rz * 0.13)},
+        {"name": "ear_L", "center": (rx * 0.94, 0.0, center - height * 0.04),
+         "radii": (rx * 0.16, ry * 0.16, rz * 0.25)},
+        {"name": "ear_R", "center": (-rx * 0.94, 0.0, center - height * 0.04),
+         "radii": (rx * 0.16, ry * 0.16, rz * 0.25)},
     ]
+
 
 
 def nose_volume_profile(center_z, head_rx, head_ry, head_rz, scale=1.0):
