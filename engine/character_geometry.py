@@ -109,17 +109,54 @@ def add_tapered_form(target_bmesh, base, tip, rx, ry, segments=6,
         bpy.data.meshes.remove(mesh)
 
 
-def path_rings(points, radius_x, radius_y=None, segments=8):
-    """Build stable elliptical profile rings along a 3D path.
+def _catmull_rom_point(p0, p1, p2, p3, t):
+    """Interpolate a 3D control point with a Catmull-Rom spline."""
+    t2 = t * t
+    t3 = t2 * t
+    return 0.5 * (
+        2.0 * p1
+        + (-p0 + p2) * t
+        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+    )
 
-    Radii may be scalars or one value per path point. A parallel reference frame
-    is chosen from the tangent so sweeps do not collapse on vertical sections.
+
+def _sample_path(points, rx_values, ry_values, steps_per_span):
+    """Densify control paths while preserving exact endpoints and positive radii."""
+    if steps_per_span < 1:
+        raise ValueError("steps_per_span must be at least one.")
+    samples = []
+    sample_rx = []
+    sample_ry = []
+    for index in range(len(points) - 1):
+        p0 = points[max(0, index - 1)]
+        p1 = points[index]
+        p2 = points[index + 1]
+        p3 = points[min(len(points) - 1, index + 2)]
+        for step in range(steps_per_span):
+            t = step / steps_per_span
+            samples.append(_catmull_rom_point(p0, p1, p2, p3, t))
+            # Linear radius interpolation avoids spline overshoot at narrow tips.
+            sample_rx.append(rx_values[index] * (1.0 - t) + rx_values[index + 1] * t)
+            sample_ry.append(ry_values[index] * (1.0 - t) + ry_values[index + 1] * t)
+    samples.append(points[-1].copy())
+    sample_rx.append(rx_values[-1])
+    sample_ry.append(ry_values[-1])
+    return samples, sample_rx, sample_ry
+
+
+def path_rings(points, radius_x, radius_y=None, segments=8, steps_per_span=4):
+    """Build smooth, stable elliptical profile rings along a 3D control path.
+
+    Control points are Catmull-Rom interpolated; section radii are linearly
+    interpolated so tapered tips cannot overshoot or become negative. A
+    parallel-transport frame keeps the cross-section orientation stable.
     """
-    from mathutils import Vector
-
     points = [Vector(point) for point in points]
     if len(points) < 2 or segments < 3:
         raise ValueError("A path sweep needs at least two points and three segments.")
+    if any((points[i + 1] - points[i]).length < 1e-8 for i in range(len(points) - 1)):
+        raise ValueError("A path sweep cannot contain consecutive duplicate control points.")
 
     if isinstance(radius_x, (int, float)):
         rx_values = [float(radius_x)] * len(points)
@@ -132,49 +169,62 @@ def path_rings(points, radius_x, radius_y=None, segments=8):
     else:
         ry_values = [float(value) for value in radius_y]
     if len(rx_values) != len(points) or len(ry_values) != len(points):
-        raise ValueError("Path radii must be scalars or match the number of points.")
+        raise ValueError("Path radii must be scalars or match the number of control points.")
     if any(value <= 0 or not math.isfinite(value) for value in rx_values + ry_values):
         raise ValueError("Path radii must be positive finite values.")
 
-    rings = []
-    previous_side = None
-    for index, point in enumerate(points):
-        if index == 0:
-            tangent = (points[1] - points[0]).normalized()
-        elif index == len(points) - 1:
-            tangent = (points[-1] - points[-2]).normalized()
-        else:
-            tangent = (points[index + 1] - points[index - 1]).normalized()
+    points, rx_values, ry_values = _sample_path(
+        points, rx_values, ry_values, int(steps_per_span)
+    )
+    tangents = []
+    for index in range(len(points)):
+        previous = points[max(0, index - 1)]
+        following = points[min(len(points) - 1, index + 1)]
+        direction = following - previous
+        if direction.length < 1e-8:
+            raise ValueError(f"Path sweep has a zero-length tangent at sample {index}.")
+        tangents.append(direction.normalized())
 
-        if previous_side is None:
+    rings = []
+    previous_tangent = None
+    previous_side = None
+    for point, tangent, rx, ry in zip(points, tangents, rx_values, ry_values):
+        if previous_tangent is None:
             reference = Vector((0.0, 0.0, 1.0))
             if abs(tangent.dot(reference)) > 0.92:
                 reference = Vector((1.0, 0.0, 0.0))
             side = tangent.cross(reference).normalized()
         else:
-            side = previous_side - tangent * previous_side.dot(tangent)
-            if side.length < 1e-6:
+            # Rotate the prior frame with the tangent, then remove accumulated
+            # numerical drift so the section remains exactly perpendicular.
+            if tangent.dot(previous_tangent) < -0.999:
                 reference = Vector((0.0, 0.0, 1.0))
                 if abs(tangent.dot(reference)) > 0.92:
                     reference = Vector((1.0, 0.0, 0.0))
                 side = tangent.cross(reference).normalized()
             else:
-                side.normalize()
-        up = side.cross(tangent).normalized()
+                transported = previous_tangent.rotation_difference(tangent) @ previous_side
+                side = transported - tangent * transported.dot(tangent)
+                if side.length < 1e-8:
+                    reference = Vector((0.0, 0.0, 1.0))
+                    if abs(tangent.dot(reference)) > 0.92:
+                        reference = Vector((1.0, 0.0, 0.0))
+                    side = tangent.cross(reference).normalized()
+                else:
+                    side.normalize()
+        up = tangent.cross(side).normalized()
+        rings.append([
+            point
+            + side * (math.cos(math.tau * segment / segments) * rx)
+            + up * (math.sin(math.tau * segment / segments) * ry)
+            for segment in range(segments)
+        ])
+        previous_tangent = tangent
         previous_side = side
-
-        ring = []
-        for segment in range(segments):
-            angle = math.tau * segment / segments
-            ring.append(
-                point
-                + side * (math.cos(angle) * rx_values[index])
-                + up * (math.sin(angle) * ry_values[index])
-            )
-        rings.append(ring)
     return rings
 
-
-def tube_path_bmesh(points, radius_x, radius_y=None, segments=8):
+def tube_path_bmesh(points, radius_x, radius_y=None, segments=8, steps_per_span=4):
     """Create a capped, faceted tube BMesh along a named 3D path."""
-    return loft_rings(path_rings(points, radius_x, radius_y, segments), True, True)
+    return loft_rings(
+        path_rings(points, radius_x, radius_y, segments, steps_per_span), True, True
+    )
