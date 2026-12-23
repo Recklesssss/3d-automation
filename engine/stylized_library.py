@@ -420,17 +420,28 @@ def build_stylized_character(
             _add_lock(bm_hd, root, tip, radius, radius * 0.88, segs=6, mid_scale=0.92)
         _weight_single(_faceted_obj(f"{name}_Hand_{side}", bm_hd, col, m_skin), arm_obj, f"hand_{side}")
 
-        # Relaxed A-Line Shorts Leg (flares gently over thigh, clean open hem)
+        # Full-length tailored trouser leg, shaped continuously from hip to ankle.
         lx = sx * hip_x
-        sh_rings = [
-            _oval_ring(lx * 0.92, 0, hip_z + 0.018 * s, leg_r * 1.15, leg_r * 1.18, 12),
-            _oval_ring(lx * 0.98, 0, (hip_z + kn_z) * 0.5 + 0.045 * s, leg_r * 1.22, leg_r * 1.24, 12, phase_rad=math.pi / 12, facet_jitter=0.025),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5 - 0.005 * s, leg_r * 1.26, leg_r * 1.28, 12, facet_jitter=0.025),
-            _oval_ring(lx, 0, (hip_z + kn_z) * 0.5 - 0.022 * s, leg_r * 1.18, leg_r * 1.20, 12),
+        trouser_rings = [
+            _oval_ring(lx * 0.92, 0, hip_z + 0.040 * s, leg_r * 1.22, leg_r * 1.24, 14),
+            _oval_ring(lx * 0.96, 0, hip_z - 0.070 * s, leg_r * 1.14, leg_r * 1.15, 14, phase_rad=math.pi / 14),
+            _oval_ring(lx, 0, (hip_z + kn_z) * 0.52, leg_r * 1.02, leg_r * 1.04, 14, facet_jitter=0.010),
+            _oval_ring(lx, 0, kn_z + 0.055 * s, leg_r * 0.90, leg_r * 0.94, 14),
+            _oval_ring(lx, 0, kn_z, leg_r * 0.88, leg_r * 0.90, 14, phase_rad=math.pi / 14),
+            _oval_ring(lx, 0.006 * s, (kn_z + ak_z) * 0.52, leg_r * 0.84, leg_r * 0.88, 14, facet_jitter=0.012),
+            _oval_ring(lx, 0.004 * s, ak_z + 0.075 * s, leg_r * 0.78, leg_r * 0.82, 14),
+            _oval_ring(lx, 0.002 * s, ak_z + 0.015 * s, leg_r * 0.78, leg_r * 0.82, 14),
         ]
-        _weight_single(_faceted_obj(f"{name}_ShortsLeg_{side}", _bm_loft(sh_rings), col, m_shorts), arm_obj, f"thigh_{side}")
+        trouser_obj = _faceted_obj(
+            f"{name}_TrousersLeg_{side}", _bm_loft(trouser_rings), col, m_trousers
+        )
+        _weight_z_blend(
+            trouser_obj, arm_obj,
+            kn_z - 0.055 * s, f"thigh_{side}",
+            kn_z + 0.055 * s, f"shin_{side}",
+        )
 
-        # Thigh (tucked inside shorts)
+        # Thigh (anatomical base beneath the fitted trousers)
         th_rings = [
             _oval_ring(lx, 0, hip_z - 0.015 * s, leg_r * 0.88, leg_r * 0.88, 12),
             _oval_ring(lx, 0, (hip_z + kn_z) * 0.5, leg_r * 0.94, leg_r * 0.94, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
@@ -438,7 +449,7 @@ def build_stylized_character(
         ]
         _weight_single(_faceted_obj(f"{name}_Thigh_{side}", _bm_loft(th_rings), col, m_skin), arm_obj, f"thigh_{side}")
 
-        # Shin (proportional knee -> calf -> ankle)
+        # Shin (anatomical base beneath the fitted trousers)
         sk_rings = [
             _oval_ring(lx, 0, kn_z + 0.015 * s, leg_r * 0.88, leg_r * 0.88, 12),
             _oval_ring(lx, 0.008 * s, (kn_z + ak_z) * 0.5 + 0.03 * s, leg_r * 0.88, leg_r * 0.92, 12, phase_rad=math.pi / 12, facet_jitter=0.02),
