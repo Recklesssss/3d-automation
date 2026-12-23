@@ -156,7 +156,14 @@ def build_stylized_character(
             shoe_rgb=tuple(shoe_rgb), skin_rgb=tuple(skin_rgb), hair_rgb=tuple(hair_rgb),
         ).validated()
     elif isinstance(spec, dict):
-        spec = CharacterSpec.from_mapping(spec)
+        merged_spec = {
+            "archetype": archetype, "hair_style": hair_style,
+            "shirt_rgb": tuple(shirt_rgb), "shorts_rgb": tuple(shorts_rgb),
+            "shoe_rgb": tuple(shoe_rgb), "sole_rgb": tuple(sole_rgb),
+            "skin_rgb": tuple(skin_rgb), "hair_rgb": tuple(hair_rgb),
+        }
+        merged_spec.update(spec)
+        spec = CharacterSpec.from_mapping(merged_spec)
     elif not isinstance(spec, CharacterSpec):
         raise TypeError("spec must be a CharacterSpec or mapping.")
     else:
