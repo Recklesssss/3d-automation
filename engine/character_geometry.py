@@ -107,3 +107,74 @@ def add_tapered_form(target_bmesh, base, tip, rx, ry, segments=6,
         target_bmesh.from_mesh(mesh)
         import bpy
         bpy.data.meshes.remove(mesh)
+
+
+def path_rings(points, radius_x, radius_y=None, segments=8):
+    """Build stable elliptical profile rings along a 3D path.
+
+    Radii may be scalars or one value per path point. A parallel reference frame
+    is chosen from the tangent so sweeps do not collapse on vertical sections.
+    """
+    from mathutils import Vector
+
+    points = [Vector(point) for point in points]
+    if len(points) < 2 or segments < 3:
+        raise ValueError("A path sweep needs at least two points and three segments.")
+
+    if isinstance(radius_x, (int, float)):
+        rx_values = [float(radius_x)] * len(points)
+    else:
+        rx_values = [float(value) for value in radius_x]
+    if radius_y is None:
+        ry_values = list(rx_values)
+    elif isinstance(radius_y, (int, float)):
+        ry_values = [float(radius_y)] * len(points)
+    else:
+        ry_values = [float(value) for value in radius_y]
+    if len(rx_values) != len(points) or len(ry_values) != len(points):
+        raise ValueError("Path radii must be scalars or match the number of points.")
+    if any(value <= 0 or not math.isfinite(value) for value in rx_values + ry_values):
+        raise ValueError("Path radii must be positive finite values.")
+
+    rings = []
+    previous_side = None
+    for index, point in enumerate(points):
+        if index == 0:
+            tangent = (points[1] - points[0]).normalized()
+        elif index == len(points) - 1:
+            tangent = (points[-1] - points[-2]).normalized()
+        else:
+            tangent = (points[index + 1] - points[index - 1]).normalized()
+
+        if previous_side is None:
+            reference = Vector((0.0, 0.0, 1.0))
+            if abs(tangent.dot(reference)) > 0.92:
+                reference = Vector((1.0, 0.0, 0.0))
+            side = tangent.cross(reference).normalized()
+        else:
+            side = previous_side - tangent * previous_side.dot(tangent)
+            if side.length < 1e-6:
+                reference = Vector((0.0, 0.0, 1.0))
+                if abs(tangent.dot(reference)) > 0.92:
+                    reference = Vector((1.0, 0.0, 0.0))
+                side = tangent.cross(reference).normalized()
+            else:
+                side.normalize()
+        up = side.cross(tangent).normalized()
+        previous_side = side
+
+        ring = []
+        for segment in range(segments):
+            angle = math.tau * segment / segments
+            ring.append(
+                point
+                + side * (math.cos(angle) * rx_values[index])
+                + up * (math.sin(angle) * ry_values[index])
+            )
+        rings.append(ring)
+    return rings
+
+
+def tube_path_bmesh(points, radius_x, radius_y=None, segments=8):
+    """Create a capped, faceted tube BMesh along a named 3D path."""
+    return loft_rings(path_rings(points, radius_x, radius_y, segments), True, True)
