@@ -60,10 +60,15 @@ project's target style.
 
 - Complete-body source mesh: already vendored under CC0.
 - Full-body silhouette: accepted by visual review.
-- Guide armature: being realigned from measured body bounds and checked against
-  the evaluated body surface.
-- Polygon density: reduced from the previous 0.40 decimation ratio to 0.18.
+- Manual rest-rig reference: `manual_humanoid_rig.json`, extracted from the
+  user's Blender 5.1 scene. It records all 19 bones, parent/connection data,
+  rest positions, and orientation matrices. The supplied report classified
+  all 57 segment samples inside the evaluated body.
+- Procedural rig generation: now maps the manual reference coordinates to the
+  generated body's bounds. Blender runtime build and visual validation are
+  still required before acceptance.
+- Polygon density: whole-body decimation ratio is 0.12; the user's manual
+  reference report measured 3,210 evaluated polygons.
 - Clothing, hair, and footwear packs: source candidates audited; individual
-  asset intake and fit are the next stage after the corrected body/rig build is
-  visually checked.
+  asset intake and fit follow the corrected body/rig build and visual review.
 - Production skinning and animation: not yet claimed or accepted.
