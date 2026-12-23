@@ -320,8 +320,8 @@ def build_chunky_hair_bmesh(center_z, head_rx, head_ry, head_rz, scale, hair_sty
     # Keep the scalp mass compact; the swept locks must define the silhouette
     # rather than disappearing into one oversized cap.
     add_ellipsoid(
-        (0.0, 0.028 * s, center_z + head_rz * 0.43),
-        (head_rx * 1.06, head_ry * 1.01, head_rz * 0.67),
+        (0.0, 0.028 * s, center_z + head_rz * 0.40),
+        (head_rx * 1.06, head_ry * 1.01, head_rz * 0.72),
         subdivisions=2,
     )
 
@@ -444,16 +444,16 @@ def hand_bmesh(wrist_x, wrist_z, hand_z, side_sign, scale=1.0):
         segments=8,
     ))
     # Fingers have rounded tips and a gentle fan rather than parallel spikes.
-    finger_lengths = (0.066, 0.076, 0.071, 0.061)
-    finger_radii = (0.0078, 0.0082, 0.0078, 0.0072)
+    finger_lengths = (0.052, 0.058, 0.054, 0.047)
+    finger_radii = (0.0085, 0.0090, 0.0085, 0.0078)
     for index, length in enumerate(finger_lengths):
         fan = (index - 1.5) / 1.5
-        offset = fan * 0.021 * s
+        offset = fan * 0.023 * s
         root = Vector((wrist_x + offset, -0.047 * s, hand_z + 0.010 * s))
-        mid = Vector((wrist_x + offset + sx * fan * 0.004 * s,
-                      -0.060 * s, hand_z - length * 0.54 * s))
-        tip = Vector((wrist_x + offset + sx * fan * 0.008 * s,
-                      -0.055 * s, hand_z - length * s))
+        mid = Vector((wrist_x + offset + sx * fan * 0.006 * s,
+                      -0.063 * s, hand_z - length * 0.52 * s))
+        tip = Vector((wrist_x + offset + sx * fan * 0.012 * s,
+                      -0.057 * s, hand_z - length * s))
         radius = finger_radii[index] * s
         _merge_bmesh(bm, tube_path_bmesh(
             [root, mid, tip],
