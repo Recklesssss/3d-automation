@@ -424,7 +424,7 @@ def build_stylized_character(
             _oval_ring((ax + ex) * 0.5, 0.005 * s, (sh_z + el_z) * 0.5, arm_r * 0.96, arm_r * 0.96, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
             _oval_ring(ex, 0.010 * s, el_z, arm_r * 0.90, arm_r * 0.90, 10),
             _oval_ring((ex + wx) * 0.5, -0.008 * s, (el_z + wr_z) * 0.5, arm_r * 0.88, arm_r * 0.88, 10, phase_rad=math.pi / 10, facet_jitter=0.0),
-            _oval_ring(wx, -0.030 * s, wr_z - 0.006 * s, arm_r * 0.80, arm_r * 0.80, 10),
+            _oval_ring(wx, -0.032 * s, wr_z + 0.012 * s, arm_r * 0.58, arm_r * 0.58, 10),
         ]
         arm_shell = _faceted_obj(
             f"{name}_ArmShell_{side}", _bm_loft(arm_rings), col, m_skin
@@ -436,9 +436,15 @@ def build_stylized_character(
         )
 
         # Named hand-part builder: palm, thumb and four tapered fingers.
-        hand_obj = _faceted_obj(
+        hand_obj = make_fused_bmesh_object(
             f"{name}_Hand_{side}",
-            hand_bmesh(wx, wr_z, hd_z, sx, scale=s), col, m_skin,
+            col,
+            hand_bmesh(wx, wr_z, hd_z, sx, scale=s),
+            m_skin,
+            voxel_size=max(0.0018, 0.0025 * s),
+            decimate_ratio=0.30,
+            smooth_iterations=2,
+            smooth_factor=0.35,
         )
         _weight_single(hand_obj, arm_obj, f"hand_{side}")
 
