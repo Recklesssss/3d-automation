@@ -211,7 +211,7 @@ def build_stylized_character(
     m_eye = _mat(f"{name}_EyeDark", (0.11, 0.09, 0.08), roughness=0.22)
     m_sclera = _mat(f"{name}_Sclera", (0.91, 0.88, 0.82), roughness=0.32)
     m_iris = _mat(f"{name}_Iris", (0.24, 0.15, 0.09), roughness=0.28)
-    m_mouth = _mat(f"{name}_Mouth", (0.62, 0.34, 0.30), roughness=0.58)
+    m_mouth = _mat(f"{name}_Mouth", (0.30, 0.095, 0.075), roughness=0.58)
 
     # 1. Reusable 19-bone Armature (-Y forward, +Z up)
     arm_data = bpy.data.armatures.new(f"{name}_Rig")
@@ -304,15 +304,16 @@ def build_stylized_character(
     bm_brows = bmesh.new()
     for sx in (-1.0, 1.0):
         ex = sx * head_rx * 0.43
-        ey = -(head_ry * 0.88)
-        ez = hz + head_rz * 0.045
-        er = head_rx * 0.125
-        _add_ico(bm_sclera, (ex, ey - 0.002 * s, ez),
-                 (er, er * 0.58, er * 1.15), subdiv=2)
-        _add_ico(bm_irises, (ex, ey - er * 0.48, ez - er * 0.02),
-                 (er * 0.44, er * 0.24, er * 0.52), subdiv=2)
-        _add_ico(bm_pupils, (ex, ey - er * 0.70, ez - er * 0.02),
-                 (er * 0.23, er * 0.13, er * 0.31), subdiv=1)
+        # Almond-shaped eyes are shallow and partially seated in the sockets.
+        ey = -(head_ry * 0.965)
+        ez = hz + head_rz * 0.035
+        er = head_rx * 0.135
+        _add_ico(bm_sclera, (ex, ey, ez),
+                 (er * 1.34, er * 0.34, er * 0.78), subdiv=2)
+        _add_ico(bm_irises, (ex, ey - er * 0.27, ez - er * 0.015),
+                 (er * 0.48, er * 0.19, er * 0.56), subdiv=2)
+        _add_ico(bm_pupils, (ex, ey - er * 0.43, ez - er * 0.015),
+                 (er * 0.24, er * 0.12, er * 0.32), subdiv=1)
 
         upper_lid = [
             Vector((ex - er * 1.12, ey - er * 0.20, ez + er * 0.15)),
@@ -324,15 +325,15 @@ def build_stylized_character(
             Vector((ex, ey - er * 0.28, ez - er * 0.78)),
             Vector((ex + er * 1.08, ey - er * 0.18, ez - er * 0.12)),
         ]
-        _merge_bm(bm_lids, tube_path_bmesh(upper_lid, 0.0055 * s, 0.0042 * s, segments=6))
-        _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0038 * s, 0.0032 * s, segments=6))
+        _merge_bm(bm_lids, tube_path_bmesh(upper_lid, 0.0070 * s, 0.0050 * s, segments=7))
+        _merge_bm(bm_lids, tube_path_bmesh(lower_lid, 0.0050 * s, 0.0038 * s, segments=7))
 
         brow = [
             Vector((ex - er * 1.55, ey - 0.012 * s, ez + er * 1.38)),
             Vector((ex, ey - 0.020 * s, ez + er * 1.88)),
             Vector((ex + er * 1.55, ey - 0.012 * s, ez + er * 1.42)),
         ]
-        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.007 * s, 0.006 * s, segments=7))
+        _merge_bm(bm_brows, tube_path_bmesh(brow, 0.009 * s, 0.007 * s, segments=7))
 
     _weight_single(_faceted_obj(f"{name}_Sclera", bm_sclera, col, m_sclera), arm_obj, "head")
     _weight_single(_faceted_obj(f"{name}_Iris", bm_irises, col, m_iris), arm_obj, "head")
@@ -350,14 +351,14 @@ def build_stylized_character(
     # 6. A curved smile follows the muzzle plane instead of a straight bar.
     bm_mouth = bmesh.new()
     mouth_points = [
-        Vector((-0.050 * s, -(head_ry * 0.985), hz - head_rz * 0.42)),
-        Vector((-0.026 * s, -(head_ry * 1.005), hz - head_rz * 0.47)),
-        Vector((0.0, -(head_ry * 1.015), hz - head_rz * 0.49)),
-        Vector((0.026 * s, -(head_ry * 1.055), hz - head_rz * 0.47)),
-        Vector((0.050 * s, -(head_ry * 1.025), hz - head_rz * 0.42)),
+        Vector((-0.052 * s, -(head_ry * 1.055), hz - head_rz * 0.40)),
+        Vector((-0.028 * s, -(head_ry * 1.095), hz - head_rz * 0.445)),
+        Vector((0.0, -(head_ry * 1.11), hz - head_rz * 0.455)),
+        Vector((0.028 * s, -(head_ry * 1.095), hz - head_rz * 0.445)),
+        Vector((0.052 * s, -(head_ry * 1.055), hz - head_rz * 0.40)),
     ]
     _merge_bm(bm_mouth, tube_path_bmesh(
-        mouth_points, 0.0055 * s, 0.0045 * s, segments=6
+        mouth_points, 0.0080 * s, 0.0060 * s, segments=7
     ))
     _weight_single(_faceted_obj(f"{name}_Mouth", bm_mouth, col, m_mouth), arm_obj, "jaw")
 
