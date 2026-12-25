@@ -1,4 +1,4 @@
-"""Create a non-destructive, faceted 50% LOD from selected humanoid mesh objects.
+"""Create a non-destructive, faceted low-poly LOD from selected humanoid mesh objects.
 
 Run inside Blender 5.1 with all mesh components of the source character selected.
 The original objects and mesh datablocks are preserved; a separate editable LOD
@@ -8,7 +8,9 @@ copy is created in CHARACTER_FACETED_LOD.
 import json
 import bpy
 
-POLYGON_RATIO = 0.50
+# Approximate starting budget: about half the visual detail of the supplied reference.
+# The reference is an image, not a mesh, so this is a tunable first-pass target.
+TARGET_TOTAL_FACES = 1200
 LOD_COLLECTION_NAME = "CHARACTER_FACETED_LOD"
 
 
@@ -68,22 +70,24 @@ def main():
             "Select the humanoid source mesh object(s) before running this script."
         )
 
-    if not 0.05 <= POLYGON_RATIO < 1.0:
-        raise ValueError("POLYGON_RATIO must be between 0.05 and 1.0.")
+    if not isinstance(TARGET_TOTAL_FACES, int) or TARGET_TOTAL_FACES < 100:
+        raise ValueError("TARGET_TOTAL_FACES must be an integer of at least 100.")
 
     collection = get_or_create_collection(LOD_COLLECTION_NAME)
     original_selection = list(bpy.context.selected_objects)
     original_active = bpy.context.view_layer.objects.active
 
     source_face_counts = {obj: evaluated_face_count(obj) for obj in sources}
+    total_source_faces = sum(source_face_counts.values())
+    reduction_ratio = min(1.0, TARGET_TOTAL_FACES / max(total_source_faces, 1))
     duplicates = {}
 
     # Duplicate all selected meshes first so parent links can be remapped safely.
     for source in sources:
         duplicate = source.copy()
         duplicate.data = source.data.copy()
-        duplicate.name = f"{source.name}_FACETED_50"
-        duplicate.data.name = f"{source.data.name}_FACETED_50"
+        duplicate.name = f"{source.name}_FACETED_LOD"
+        duplicate.data.name = f"{source.data.name}_FACETED_LOD"
         collection.objects.link(duplicate)
         duplicates[source] = duplicate
 
@@ -95,11 +99,11 @@ def main():
         duplicate.matrix_world = world_matrix
 
         decimate = duplicate.modifiers.new(
-            name="Faceted LOD | 50% polygons",
+            name="Faceted LOD | target ~1200 faces",
             type="DECIMATE",
         )
         decimate.decimate_type = "COLLAPSE"
-        decimate.ratio = POLYGON_RATIO
+        decimate.ratio = reduction_ratio
         decimate.use_collapse_triangulate = True
         move_decimate_before_armature(duplicate, decimate)
 
@@ -112,7 +116,8 @@ def main():
 
         duplicate["asset_role"] = "faceted_low_poly_character_lod"
         duplicate["source_object"] = source.name
-        duplicate["target_polygon_ratio"] = POLYGON_RATIO
+        duplicate["target_total_faces"] = TARGET_TOTAL_FACES
+        duplicate["applied_decimate_ratio"] = reduction_ratio
         duplicate["reduction_method"] = "live_decimate_collapse_triangulated"
         source["preserved_original_for"] = duplicate.name
 
@@ -145,20 +150,25 @@ def main():
             "lod_object": duplicate.name,
             "source_evaluated_faces": before,
             "lod_evaluated_faces": after,
-            "target_face_ratio": POLYGON_RATIO,
+            "target_total_faces": TARGET_TOTAL_FACES,
+            "applied_decimate_ratio": reduction_ratio,
             "achieved_face_ratio": achieved,
         })
 
+    achieved_total_faces = sum(item["lod_evaluated_faces"] for item in report)
     bpy.context.scene["character_visual_style"] = (
         "faceted low-poly; flat shaded; visible polygon edges"
     )
+    bpy.context.scene["character_lod_target_faces"] = TARGET_TOTAL_FACES
+    bpy.context.scene["character_lod_actual_faces"] = achieved_total_faces
     bpy.context.scene["character_lod_report"] = json.dumps(report, indent=2)
 
     print("FACETED_CHARACTER_LOD_RESULT")
     print(json.dumps(report, indent=2))
     print(
-        "Original meshes preserved. Inspect the visible duplicates in "
-        f"{LOD_COLLECTION_NAME}. Adjust POLYGON_RATIO in this script to tune density."
+        f"Original meshes preserved. Target: {TARGET_TOTAL_FACES} faces; "
+        f"actual: {achieved_total_faces}. Inspect {LOD_COLLECTION_NAME}. "
+        "Adjust TARGET_TOTAL_FACES to tune density."
     )
 
     # Restore active source selection context only if no duplicates were created.
