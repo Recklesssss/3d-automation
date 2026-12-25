@@ -465,6 +465,7 @@ def _exec_spawn_stylized_character(op: dict) -> dict:
         col,
         archetype=p.get("archetype", "adult_male"),
         hair_style=p.get("hair_style", "short_bangs"),
+        hat_style=p.get("hat_style", "none"),
         shirt_rgb=tuple(p.get("shirt_rgb", [0.10, 0.40, 0.88])),
         shorts_rgb=tuple(p.get("shorts_rgb", [0.18, 0.28, 0.44])),
         shoe_rgb=tuple(p.get("shoe_rgb", [0.86, 0.16, 0.18])),
