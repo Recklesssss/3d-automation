@@ -4,7 +4,7 @@ import bpy
 import bmesh
 
 GROUPS = {
-    "shirt": {"hips", "spine", "chest", "upper_arm_L", "upper_arm_R"},
+    "shirt": {"hips", "spine", "chest", "upper_arm_L", "upper_arm_R", "forearm_L", "forearm_R"},
     "trousers": {"hips", "thigh_L", "thigh_R", "shin_L", "shin_R"},
     "shoes": {"foot_L", "foot_R"},
     "hat": {"head"},
@@ -31,7 +31,7 @@ def _face_score(poly, body, groups_by_index, wanted):
     return max(scores.values(), default=0.0) / max(1, len(poly.vertices))
 
 def _make_shell(name, body, armature, collection, wanted_groups, height_range,
-                rgb, thickness, threshold=0.28):
+                rgb, thickness, threshold=0.28, surface_offset_factor=0.008, radial_expansion=1.0, depth_expansion=1.0):
     height = max((v.co.z for v in body.data.vertices), default=0.0)
     if height <= 0:
         raise RuntimeError("Character base has invalid vertical bounds.")
@@ -40,7 +40,7 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
     # The body is already reduced to the approved low-poly density. Do not
     # decimate garment shells a second time: that would collapse them into
     # sparse patches and expose the body through large holes.
-    surface_offset = max(0.006, height * 0.008)
+    surface_offset = max(0.006, height * surface_offset_factor)
     selected = []
     for poly in body.data.polygons:
         z = sum(body.data.vertices[i].co.z for i in poly.vertices) / len(poly.vertices) / height
@@ -184,26 +184,47 @@ def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
 
 def build_character_wardrobe(*, name, body, armature, collection,
                              shirt_rgb, trousers_rgb, shoe_rgb, hat_rgb=None,
-                             hat_style="none"):
-    """Build editable, independently rigged surface-shell wardrobe components.
-
-    The first hat pattern is a fitted skull cap. Brims, collars, garment cuts,
-    and decorative details are intentionally separate pattern additions.
+                             hat_style="none", archetype="adult_male",
+                             sole_rgb=(0.94, 0.94, 0.92)):
+    """Build archetype-specific garments. Women retain the fitted shell pattern;
+    men receive a looser shirt, wrist-length sleeves, a raised collar and modeled shoes.
     """
     if hat_style not in {"none", "skull_cap"}:
         raise ValueError(f"Unsupported hat style: {hat_style!r}")
     hat_rgb = hat_rgb if hat_rgb is not None else (0.16, 0.16, 0.18)
+    male = archetype == "adult_male"
+    shirt_groups = GROUPS["shirt"] if male else GROUPS["shirt"] - {"forearm_L", "forearm_R"}
     patterns = [
-        ("shirt", GROUPS["shirt"], (0.43, 0.86), shirt_rgb, 0.0025),
-        ("trousers", GROUPS["trousers"], (0.035, 0.60), trousers_rgb, 0.0025),
-        ("shoes", GROUPS["shoes"], (0.0, 0.16), shoe_rgb, 0.0035),
+        ("shirt", shirt_groups, (0.43, 0.86), shirt_rgb, 0.004,
+         0.020 if male else 0.008, 1.12 if male else 1.0, 1.10 if male else 1.0),
+        ("trousers", GROUPS["trousers"], (0.035, 0.60), trousers_rgb, 0.003,
+         0.010 if male else 0.008, 1.06 if male else 1.0, 1.05 if male else 1.0),
     ]
-    if hat_style == "skull_cap":
-        patterns.append(("hat", GROUPS["hat"], (0.86, 1.0), hat_rgb, 0.0030))
-    return [
+    garments = [
         _make_shell(
             f"{name}_{slot.title()}", body, armature, collection,
             groups, z_range, color, thickness,
+            surface_offset_factor=offset,
+            radial_expansion=radial,
+            depth_expansion=depth,
         )
-        for slot, groups, z_range, color, thickness in patterns
+        for slot, groups, z_range, color, thickness, offset, radial, depth in patterns
     ]
+    if male:
+        garments.append(_make_male_collar(
+            f"{name}_ShirtCollar", body, armature, collection, shirt_rgb
+        ))
+        garments.extend(_make_male_shoes(
+            name, body, armature, collection, shoe_rgb, sole_rgb
+        ))
+    else:
+        garments.append(_make_shell(
+            f"{name}_Shoes", body, armature, collection,
+            GROUPS["shoes"], (0.0, 0.16), shoe_rgb, 0.0035,
+        ))
+    if hat_style == "skull_cap":
+        garments.append(_make_shell(
+            f"{name}_Hat", body, armature, collection,
+            GROUPS["hat"], (0.86, 1.0), hat_rgb, 0.0030,
+        ))
+    return garments
