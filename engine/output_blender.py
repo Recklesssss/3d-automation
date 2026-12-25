@@ -565,14 +565,15 @@ def _exec_spawn_stylized_character(op: dict) -> dict:
             raise RuntimeError(
                 f"Character '{target_id}' wardrobe component '{component.name}' is not bound to its own rig."
             )
-        decimate_mod = next(
-            (modifier for modifier in component.modifiers if modifier.type == "DECIMATE"),
-            None,
-        )
-        if decimate_mod is None or abs(float(decimate_mod.ratio) - 0.06) > 1e-6:
+        if float(component.get("character_surface_offset_m", 0.0)) < 0.005:
             raise RuntimeError(
                 f"Character '{target_id}' wardrobe component '{component.name}' "
-                "does not use the 0.06 faceting target."
+                "has no verified outward garment offset."
+            )
+        if not component.data.materials or component.data.materials[0] is None:
+            raise RuntimeError(
+                f"Character '{target_id}' wardrobe component '{component.name}' "
+                "has no assigned garment material."
             )
 
     arm_obj["character_wardrobe_verified_slots"] = sorted(wardrobe_slots)
