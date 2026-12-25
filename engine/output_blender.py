@@ -574,6 +574,32 @@ def _exec_keyframe_transform(op: dict, sampled_frames_by_id: dict) -> dict:
     return {"affected_engine_ids": [target_id]}
 
 
+def _exec_create_text(op: dict) -> dict:
+    """Create editable text geometry through the registered text capability."""
+    p = op["parameters"]
+    target_id = op["target_id"]
+    curve = bpy.data.curves.new(name=p.get("name", target_id), type="FONT")
+    curve.body = str(p["body"])
+    curve.size = float(p.get("size", 1.0))
+    curve.align_x = p.get("align", "LEFT")
+    curve.extrude = float(p.get("extrude", 0.0))
+    obj = bpy.data.objects.new(p.get("name", target_id), curve)
+    obj["engine_id"] = target_id
+    _link_object(obj, p.get("collection"))
+    _apply_transform(obj, p)
+    color = list(p.get("color", [0.02, 0.02, 0.02, 1.0]))
+    if len(color) == 3:
+        color.append(1.0)
+    mat = bpy.data.materials.new(name=f"Mat_{target_id}")
+    mat.diffuse_color = tuple(float(c) for c in color)
+    mat.use_nodes = True
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = tuple(float(c) for c in color)
+    curve.materials.append(mat)
+    return {"affected_engine_ids": [target_id]}
+
+
 def _exec_create_camera(op: dict) -> dict:
     p = op["parameters"]
     target_id = op["target_id"]
@@ -817,6 +843,8 @@ def run_execute(batch: dict) -> dict:
                     sys.path.insert(0, script_dir)
                 import records_short
                 info = records_short.build_records_short(op)
+            elif cap_id == "text.create":
+                info = _exec_create_text(op)
             elif cap_id == "scene.create_camera":
                 info = _exec_create_camera(op)
             elif cap_id == "scene.create_light":
