@@ -18,39 +18,29 @@ The build calls `engine/stylized_library.py` directly. Scene construction is spl
 
 The character look stays within the established faceted style. Arthur's performance is intentionally quiet: the unsettling quality comes from his calm, almost fatherly manner in a room the viewer cannot leave, not from exaggerated villain acting.
 
-## Build on Windows
+## Build through the existing engine CLI
 
-Run from the repository root in PowerShell:
+Run these commands from the repository root in PowerShell. The approval record must be created before the build command because the CLI verifies it before execution.
 
-```powershell
-.\production\trinity_short\run.ps1
-```
-
-To use a non-default Blender 5.1 installation:
+Approve the construction:
 
 ```powershell
-.\production\trinity_short\run.ps1 -Blender 'D:\Apps\Blender 5.1\blender.exe'
+python -m engine.cli approve `
+  --construction examples/trinity_killer_short.json `
+  --approved-by "Brook" `
+  --output build_output/trinity_killer_short.approval.json
 ```
 
-To render one still per camera for review:
+Build and verify the scene:
 
 ```powershell
-.\production\trinity_short\run.ps1 -Preview
+python -m engine.cli build `
+  --construction examples/trinity_killer_short.json `
+  --approval build_output/trinity_killer_short.approval.json `
+  --output-dir build_output/trinity_killer_short
 ```
 
-To render a silent H.264 review video after building and validating the scene:
-
-```powershell
-.\production\trinity_short\run.ps1 -Render
-```
-
-The build output is written to `build_output/trinity_short/`:
-
-- `trinity_short.blend`
-- `shot_manifest.json`
-- `scene_validation.json`
-- `previews/shot_00.png` … `shot_17.png` when `-Preview` is used
-- `trinity_short.mp4` when `-Render` is used
+The CLI writes the editable `.blend`, a verification report, and the requested review still under `build_output/trinity_killer_short/`. The scene uses the registered `library.spawn_stylized_character` capability, now wired through the Middle Layer and Blender Output Layer, and checks the shared character's exact 19-bone rig.
 
 ## Audio and editorial handoff
 
