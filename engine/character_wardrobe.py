@@ -2,6 +2,7 @@
 from __future__ import annotations
 import bpy
 import bmesh
+import math
 
 GROUPS = {
     "shirt": {"hips", "spine", "chest", "upper_arm_L", "upper_arm_R", "forearm_L", "forearm_R"},
