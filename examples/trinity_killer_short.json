@@ -347,7 +347,7 @@
         "rotation_deg": [
           0,
           0,
-          0
+          180
         ]
       },
       "properties": {
@@ -763,7 +763,7 @@
         "rotation_deg": [
           0,
           0,
-          0
+          180
         ]
       },
       "properties": {
@@ -966,262 +966,6 @@
       "provenance": "ai_inferred"
     },
     {
-      "id": "memory_bath",
-      "name": "Porcelain bathtub",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 2,
-        "depth": 0.9,
-        "height": 0.75
-      },
-      "transform": {
-        "position": [
-          58,
-          1,
-          0.48
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_porcelain",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "bath_water",
-      "name": "Still bath water",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 1.65,
-        "depth": 0.65,
-        "height": 0.035
-      },
-      "transform": {
-        "position": [
-          58,
-          0.96,
-          0.83
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_water",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "memory_stair_1",
-      "name": "Stair 1",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 2.2,
-        "depth": 0.8,
-        "height": 0.36
-      },
-      "transform": {
-        "position": [
-          62,
-          2,
-          0.18
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_wood",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "memory_stair_2",
-      "name": "Stair 2",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 2.2,
-        "depth": 0.8,
-        "height": 0.36
-      },
-      "transform": {
-        "position": [
-          62,
-          2.4,
-          0.54
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_wood",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "memory_stair_3",
-      "name": "Stair 3",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 2.2,
-        "depth": 0.8,
-        "height": 0.36
-      },
-      "transform": {
-        "position": [
-          62,
-          2.8,
-          0.9
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_wood",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "mother_silhouette_body",
-      "name": "Mother memory silhouette body",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 0.35,
-        "depth": 0.22,
-        "height": 1
-      },
-      "transform": {
-        "position": [
-          64,
-          2.3,
-          1
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_dark",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "mother_silhouette_head",
-      "name": "Mother memory silhouette head",
-      "type": "cylinder",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "radius": 0.16,
-        "height": 0.3
-      },
-      "properties": {
-        "segments": 12
-      },
-      "transform": {
-        "position": [
-          64,
-          2.3,
-          1.65
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_dark",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "father_silhouette_body",
-      "name": "Father memory silhouette body",
-      "type": "box",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "width": 0.48,
-        "depth": 0.24,
-        "height": 1.2
-      },
-      "transform": {
-        "position": [
-          66,
-          2.3,
-          1.05
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_dark",
-      "provenance": "ai_inferred"
-    },
-    {
-      "id": "father_silhouette_head",
-      "name": "Father memory silhouette head",
-      "type": "cylinder",
-      "collection": "04_Memories",
-      "origin": {
-        "convention": "center"
-      },
-      "dimensions": {
-        "radius": 0.17,
-        "height": 0.32
-      },
-      "properties": {
-        "segments": 12
-      },
-      "transform": {
-        "position": [
-          66,
-          2.3,
-          1.82
-        ],
-        "rotation_deg": [
-          0,
-          0,
-          0
-        ]
-      },
-      "material_ref": "mat_dark",
-      "provenance": "ai_inferred"
-    },
-    {
       "id": "main_camera",
       "name": "Main camera",
       "type": "camera",
@@ -1298,6 +1042,989 @@
           1
         ]
       },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "child_arcade",
+      "name": "The child | Arcade",
+      "type": "stylized_character",
+      "collection": "01_Arcade_Characters",
+      "transform": {
+        "position": [
+          0,
+          0.75,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "archetype": "child",
+        "hair_style": "short_bangs",
+        "shirt_rgb": [
+          0.24,
+          0.38,
+          0.55
+        ],
+        "shorts_rgb": [
+          0.13,
+          0.14,
+          0.16
+        ],
+        "shoe_rgb": [
+          0.09,
+          0.09,
+          0.1
+        ],
+        "skin_rgb": [
+          0.78,
+          0.6,
+          0.48
+        ],
+        "hair_rgb": [
+          0.22,
+          0.14,
+          0.09
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "child_marker_shaft",
+      "name": "Red arrow shaft above child's head",
+      "type": "box",
+      "collection": "01_Arcade_Overlays",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.075,
+        "depth": 0.055,
+        "height": 0.36
+      },
+      "transform": {
+        "position": [
+          0,
+          0.15,
+          1.62
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_marker_red",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "child_marker_left",
+      "name": "Red arrow head left stroke",
+      "type": "box",
+      "collection": "01_Arcade_Overlays",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.065,
+        "depth": 0.055,
+        "height": 0.22
+      },
+      "transform": {
+        "position": [
+          -0.065,
+          0.15,
+          1.43
+        ],
+        "rotation_deg": [
+          0,
+          -35,
+          0
+        ]
+      },
+      "material_ref": "mat_marker_red",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "child_marker_right",
+      "name": "Red arrow head right stroke",
+      "type": "box",
+      "collection": "01_Arcade_Overlays",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.065,
+        "depth": 0.055,
+        "height": 0.22
+      },
+      "transform": {
+        "position": [
+          0.065,
+          0.15,
+          1.43
+        ],
+        "rotation_deg": [
+          0,
+          35,
+          0
+        ]
+      },
+      "material_ref": "mat_marker_red",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arcade_side_cabinet_left",
+      "name": "Foreground arcade cabinet left",
+      "type": "box",
+      "collection": "01_Arcade_Detail",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.82,
+        "depth": 0.72,
+        "height": 1.9
+      },
+      "transform": {
+        "position": [
+          -4.1,
+          0.6,
+          0.95
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          8
+        ]
+      },
+      "material_ref": "mat_blue",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arcade_side_cabinet_right",
+      "name": "Foreground arcade cabinet right",
+      "type": "box",
+      "collection": "01_Arcade_Detail",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.82,
+        "depth": 0.72,
+        "height": 1.9
+      },
+      "transform": {
+        "position": [
+          4.1,
+          0.6,
+          0.95
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          -8
+        ]
+      },
+      "material_ref": "mat_red",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arcade_ceiling_light_1",
+      "name": "Arcade ceiling light strip 1",
+      "type": "box",
+      "collection": "01_Arcade_Detail",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 3.4,
+        "depth": 0.12,
+        "height": 0.08
+      },
+      "transform": {
+        "position": [
+          -2.4,
+          2,
+          3.8
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_glow",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arcade_ceiling_light_2",
+      "name": "Arcade ceiling light strip 2",
+      "type": "box",
+      "collection": "01_Arcade_Detail",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 3.4,
+        "depth": 0.12,
+        "height": 0.08
+      },
+      "transform": {
+        "position": [
+          2.4,
+          2,
+          3.8
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_glow",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "child_room",
+      "name": "The child | Locked room",
+      "type": "stylized_character",
+      "collection": "02_Locked_Room_Characters",
+      "transform": {
+        "position": [
+          20,
+          1.55,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "archetype": "child",
+        "hair_style": "short_bangs",
+        "shirt_rgb": [
+          0.24,
+          0.38,
+          0.55
+        ],
+        "shorts_rgb": [
+          0.13,
+          0.14,
+          0.16
+        ],
+        "shoe_rgb": [
+          0.09,
+          0.09,
+          0.1
+        ],
+        "skin_rgb": [
+          0.78,
+          0.6,
+          0.48
+        ],
+        "hair_rgb": [
+          0.22,
+          0.14,
+          0.09
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arthur_speech_bubble",
+      "name": "Speech bubble background",
+      "type": "box",
+      "collection": "02_Locked_Room_Overlays",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 1.35,
+        "depth": 0.06,
+        "height": 0.48
+      },
+      "transform": {
+        "position": [
+          20.65,
+          2.62,
+          2.28
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_bubble",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arthur_speech_tail_a",
+      "name": "Speech bubble tail stroke A",
+      "type": "box",
+      "collection": "02_Locked_Room_Overlays",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.06,
+        "depth": 0.06,
+        "height": 0.22
+      },
+      "transform": {
+        "position": [
+          20.25,
+          2.62,
+          2.1
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          -38
+        ]
+      },
+      "material_ref": "mat_bubble",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arthur_speech_tail_b",
+      "name": "Speech bubble tail stroke B",
+      "type": "box",
+      "collection": "02_Locked_Room_Overlays",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.06,
+        "depth": 0.06,
+        "height": 0.22
+      },
+      "transform": {
+        "position": [
+          20.34,
+          2.62,
+          2.1
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          38
+        ]
+      },
+      "material_ref": "mat_bubble",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "arthur_name_text",
+      "name": "Speech bubble text ARTHUR.",
+      "type": "text",
+      "collection": "02_Locked_Room_Overlays",
+      "transform": {
+        "position": [
+          20.18,
+          2.575,
+          2.18
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "body": "ARTHUR.",
+        "size": 0.31,
+        "align": "CENTER",
+        "extrude": 0.001,
+        "color": [
+          0.025,
+          0.025,
+          0.03,
+          1
+        ]
+      },
+      "provenance": "user_provided"
+    },
+    {
+      "id": "evidence_board",
+      "name": "Large physical cork evidence board",
+      "type": "box",
+      "collection": "04_Memories",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 5.8,
+        "depth": 0.22,
+        "height": 3.7
+      },
+      "transform": {
+        "position": [
+          60,
+          2.75,
+          2.25
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_board",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_woman",
+      "name": "Pinned photograph card | Woman",
+      "type": "box",
+      "collection": "04_Memories_Photos",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.94,
+        "depth": 0.055,
+        "height": 1.25
+      },
+      "transform": {
+        "position": [
+          58.55,
+          2.6,
+          2.38
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_photo_card",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_frame_woman",
+      "name": "Photograph dark border | Woman",
+      "type": "box",
+      "collection": "04_Memories_Photos",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 1.02,
+        "depth": 0.045,
+        "height": 1.33
+      },
+      "transform": {
+        "position": [
+          58.55,
+          2.635,
+          2.38
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_photo_frame",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "portrait_woman",
+      "name": "Portrait subject | Woman",
+      "type": "stylized_character",
+      "collection": "04_Memories_Portraits",
+      "transform": {
+        "position": [
+          58.55,
+          2.49,
+          2.1
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.36,
+          0.36,
+          0.36
+        ]
+      },
+      "properties": {
+        "archetype": "adult_female",
+        "hair_style": "short_bangs",
+        "shirt_rgb": [
+          0.48,
+          0.2,
+          0.16
+        ],
+        "shorts_rgb": [
+          0.13,
+          0.14,
+          0.16
+        ],
+        "shoe_rgb": [
+          0.09,
+          0.09,
+          0.1
+        ],
+        "skin_rgb": [
+          0.78,
+          0.6,
+          0.48
+        ],
+        "hair_rgb": [
+          0.22,
+          0.14,
+          0.09
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_pin_woman",
+      "name": "Red pinhead | Woman",
+      "type": "cylinder",
+      "collection": "04_Memories_Pins",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "radius": 0.075,
+        "height": 0.12
+      },
+      "properties": {
+        "segments": 12
+      },
+      "transform": {
+        "position": [
+          58.55,
+          2.48,
+          3.02
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_pin",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_mother",
+      "name": "Pinned photograph card | Mother",
+      "type": "box",
+      "collection": "04_Memories_Photos",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.94,
+        "depth": 0.055,
+        "height": 1.25
+      },
+      "transform": {
+        "position": [
+          60,
+          2.6,
+          2.38
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_photo_card",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_frame_mother",
+      "name": "Photograph dark border | Mother",
+      "type": "box",
+      "collection": "04_Memories_Photos",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 1.02,
+        "depth": 0.045,
+        "height": 1.33
+      },
+      "transform": {
+        "position": [
+          60,
+          2.635,
+          2.38
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_photo_frame",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "portrait_mother",
+      "name": "Portrait subject | Mother",
+      "type": "stylized_character",
+      "collection": "04_Memories_Portraits",
+      "transform": {
+        "position": [
+          60,
+          2.49,
+          2.1
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.36,
+          0.36,
+          0.36
+        ]
+      },
+      "properties": {
+        "archetype": "adult_female",
+        "hair_style": "short_bangs",
+        "shirt_rgb": [
+          0.26,
+          0.32,
+          0.46
+        ],
+        "shorts_rgb": [
+          0.13,
+          0.14,
+          0.16
+        ],
+        "shoe_rgb": [
+          0.09,
+          0.09,
+          0.1
+        ],
+        "skin_rgb": [
+          0.78,
+          0.6,
+          0.48
+        ],
+        "hair_rgb": [
+          0.22,
+          0.14,
+          0.09
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_pin_mother",
+      "name": "Red pinhead | Mother",
+      "type": "cylinder",
+      "collection": "04_Memories_Pins",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "radius": 0.075,
+        "height": 0.12
+      },
+      "properties": {
+        "segments": 12
+      },
+      "transform": {
+        "position": [
+          60,
+          2.48,
+          3.02
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_pin",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_father",
+      "name": "Pinned photograph card | Father",
+      "type": "box",
+      "collection": "04_Memories_Photos",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 0.94,
+        "depth": 0.055,
+        "height": 1.25
+      },
+      "transform": {
+        "position": [
+          61.45,
+          2.6,
+          2.38
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_photo_card",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_frame_father",
+      "name": "Photograph dark border | Father",
+      "type": "box",
+      "collection": "04_Memories_Photos",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 1.02,
+        "depth": 0.045,
+        "height": 1.33
+      },
+      "transform": {
+        "position": [
+          61.45,
+          2.635,
+          2.38
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_photo_frame",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "portrait_father",
+      "name": "Portrait subject | Father",
+      "type": "stylized_character",
+      "collection": "04_Memories_Portraits",
+      "transform": {
+        "position": [
+          61.45,
+          2.49,
+          2.1
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.36,
+          0.36,
+          0.36
+        ]
+      },
+      "properties": {
+        "archetype": "adult_male",
+        "hair_style": "short_bangs",
+        "shirt_rgb": [
+          0.22,
+          0.24,
+          0.26
+        ],
+        "shorts_rgb": [
+          0.13,
+          0.14,
+          0.16
+        ],
+        "shoe_rgb": [
+          0.09,
+          0.09,
+          0.1
+        ],
+        "skin_rgb": [
+          0.78,
+          0.6,
+          0.48
+        ],
+        "hair_rgb": [
+          0.22,
+          0.14,
+          0.09
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "photo_pin_father",
+      "name": "Red pinhead | Father",
+      "type": "cylinder",
+      "collection": "04_Memories_Pins",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "radius": 0.075,
+        "height": 0.12
+      },
+      "properties": {
+        "segments": 12
+      },
+      "transform": {
+        "position": [
+          61.45,
+          2.48,
+          3.02
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_pin",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "string_woman_mother",
+      "name": "Red string: woman to mother",
+      "type": "box",
+      "collection": "04_Memories_Strings",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 1.45,
+        "depth": 0.025,
+        "height": 0.025
+      },
+      "transform": {
+        "position": [
+          59.28,
+          2.46,
+          2.88
+        ],
+        "rotation_deg": [
+          0,
+          -8,
+          0
+        ]
+      },
+      "material_ref": "mat_marker_red",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "string_mother_father",
+      "name": "Red string: mother to father",
+      "type": "box",
+      "collection": "04_Memories_Strings",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 1.45,
+        "depth": 0.025,
+        "height": 0.025
+      },
+      "transform": {
+        "position": [
+          60.73,
+          2.46,
+          2.55
+        ],
+        "rotation_deg": [
+          0,
+          13,
+          0
+        ]
+      },
+      "material_ref": "mat_marker_red",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "string_pin_joint_1",
+      "name": "String knot pin 1",
+      "type": "cylinder",
+      "collection": "04_Memories_Pins",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "radius": 0.045,
+        "height": 0.09
+      },
+      "properties": {
+        "segments": 10
+      },
+      "transform": {
+        "position": [
+          59.28,
+          2.44,
+          2.88
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_pin",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "string_pin_joint_2",
+      "name": "String knot pin 2",
+      "type": "cylinder",
+      "collection": "04_Memories_Pins",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "radius": 0.045,
+        "height": 0.09
+      },
+      "properties": {
+        "segments": 10
+      },
+      "transform": {
+        "position": [
+          60.73,
+          2.44,
+          2.55
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_pin",
       "provenance": "ai_inferred"
     }
   ],
@@ -1478,6 +2205,97 @@
         ],
         "roughness": 0.18,
         "metallic": 0.1
+      }
+    },
+    {
+      "id": "mat_marker_red",
+      "name": "Marker Red",
+      "properties": {
+        "base_color": [
+          0.82,
+          0.025,
+          0.035,
+          1
+        ],
+        "roughness": 0.62
+      }
+    },
+    {
+      "id": "mat_photo_card",
+      "name": "Aged Photograph Card",
+      "properties": {
+        "base_color": [
+          0.78,
+          0.73,
+          0.62,
+          1
+        ],
+        "roughness": 0.9
+      }
+    },
+    {
+      "id": "mat_photo_frame",
+      "name": "Dark Photo Frame",
+      "properties": {
+        "base_color": [
+          0.055,
+          0.045,
+          0.04,
+          1
+        ],
+        "roughness": 0.8
+      }
+    },
+    {
+      "id": "mat_bubble",
+      "name": "Speech Bubble",
+      "properties": {
+        "base_color": [
+          0.96,
+          0.95,
+          0.9,
+          1
+        ],
+        "roughness": 0.45
+      }
+    },
+    {
+      "id": "mat_pin",
+      "name": "Evidence Pin Red",
+      "properties": {
+        "base_color": [
+          0.72,
+          0.025,
+          0.025,
+          1
+        ],
+        "roughness": 0.4
+      }
+    },
+    {
+      "id": "mat_board",
+      "name": "Evidence Board Cork",
+      "properties": {
+        "base_color": [
+          0.28,
+          0.17,
+          0.09,
+          1
+        ],
+        "roughness": 0.95
+      }
+    },
+    {
+      "id": "mat_text_dark",
+      "name": "Speech Text",
+      "properties": {
+        "base_color": [
+          0.025,
+          0.025,
+          0.03,
+          1
+        ],
+        "roughness": 0.8
       }
     }
   ],
@@ -1806,7 +2624,7 @@
     {
       "id": "anim_camera_path",
       "target_id": "main_camera",
-      "description": "Camera travels through the arcade, locked room, foundation, and memory fragments as a continuous scene path.",
+      "description": "Continuous animated camera path with deliberate push-ins, lateral reframing and perspective changes across the arcade, locked room, foundation and evidence board. Camera cuts remain unsupported by the current engine.",
       "properties": {
         "fps": 24,
         "frame_start": 1,
@@ -1817,8 +2635,8 @@
           "frame": 1,
           "location": [
             0,
-            -6,
-            1.75
+            -6.5,
+            2
           ],
           "rotation_deg": [
             90,
@@ -1827,10 +2645,36 @@
           ]
         },
         {
+          "frame": 55,
+          "location": [
+            -0.5,
+            -4.2,
+            1.8
+          ],
+          "rotation_deg": [
+            88,
+            0,
+            4
+          ]
+        },
+        {
+          "frame": 120,
+          "location": [
+            0.4,
+            -3.2,
+            1.65
+          ],
+          "rotation_deg": [
+            90,
+            0,
+            -3
+          ]
+        },
+        {
           "frame": 220,
           "location": [
             0,
-            -5.5,
+            -5.2,
             1.65
           ],
           "rotation_deg": [
@@ -1844,7 +2688,7 @@
           "location": [
             20,
             -5.8,
-            1.65
+            1.7
           ],
           "rotation_deg": [
             90,
@@ -1853,11 +2697,37 @@
           ]
         },
         {
+          "frame": 500,
+          "location": [
+            19.2,
+            -4,
+            1.55
+          ],
+          "rotation_deg": [
+            88,
+            0,
+            8
+          ]
+        },
+        {
+          "frame": 620,
+          "location": [
+            20.8,
+            -3.6,
+            1.45
+          ],
+          "rotation_deg": [
+            90,
+            0,
+            -7
+          ]
+        },
+        {
           "frame": 850,
           "location": [
             20,
-            -4.6,
-            1.65
+            -5,
+            1.7
           ],
           "rotation_deg": [
             90,
@@ -1870,7 +2740,7 @@
           "location": [
             40,
             -5.5,
-            1.75
+            1.8
           ],
           "rotation_deg": [
             90,
@@ -1879,11 +2749,37 @@
           ]
         },
         {
+          "frame": 1100,
+          "location": [
+            40,
+            -3.8,
+            1.55
+          ],
+          "rotation_deg": [
+            88,
+            0,
+            0
+          ]
+        },
+        {
           "frame": 1190,
           "location": [
-            58,
-            -5,
-            1.75
+            60,
+            -5.5,
+            2
+          ],
+          "rotation_deg": [
+            90,
+            0,
+            0
+          ]
+        },
+        {
+          "frame": 1240,
+          "location": [
+            60,
+            -3.9,
+            2.2
           ],
           "rotation_deg": [
             90,
@@ -1894,9 +2790,9 @@
         {
           "frame": 1320,
           "location": [
-            64,
-            -4.8,
-            1.7
+            60,
+            -3.2,
+            2.25
           ],
           "rotation_deg": [
             90,
@@ -1907,9 +2803,9 @@
         {
           "frame": 1440,
           "location": [
-            66,
-            -4.5,
-            1.7
+            60,
+            -5,
+            2
           ],
           "rotation_deg": [
             90,
@@ -1947,7 +2843,7 @@
     }
   ],
   "review": {
-    "summary": "A 60-second continuous-camera Trinity Killer scene built through the existing Construction JSON pipeline. Uses the shared faceted 19-bone character library for Arthur, parametric environment geometry, a locked-room toy-train tableau, foundation, and brief memory fragments. The narration remains a separate editorial track.",
+    "summary": "Expanded Trinity Killer short construction: arcade approach with a child and red head marker, locked-room train scene with the ARTHUR. speech bubble, foundation environment, and a physical evidence board with three pinned portraits and red-string connections. Uses the existing construction JSON workflow and registered capabilities.",
     "assumptions": [
       {
         "field": "project.duration",
@@ -1972,22 +2868,44 @@
         "value": "A clearly visible red arrow graphic positioned above and aimed directly at the child's head during the opening arcade shot. Keep it visually separate from the character silhouette and readable in the vertical frame.",
         "classification": "user_provided",
         "reason": "Explicit visual direction from the user for the opening shot."
+      },
+      {
+        "field": "camera_coverage",
+        "value": "Single animated camera with multiple reframings; true camera cuts are not currently supported by the registered engine.",
+        "classification": "ai_inferred",
+        "reason": "Current animation pipeline keys one active camera transform."
+      },
+      {
+        "field": "evidence_portrait_representation",
+        "value": "Individual stylized character miniatures mounted over separate photograph cards.",
+        "classification": "ai_inferred",
+        "reason": "No image-texture or photograph-image capability is registered on this branch."
       }
     ],
     "unresolved_items": [
       {
-        "id": "review_camera_path",
-        "question": "Review the continuous camera path and confirm whether the scene progression matches the approved narration timing.",
+        "id": "review_child_fidelity",
+        "question": "Review child proportions and facial expression against the approved character reference.",
         "affected_ids": [
-          "main_camera"
+          "child_arcade",
+          "child_room"
         ]
       },
       {
-        "id": "review_character_performance",
-        "question": "Review Arthur's approach and room gestures for believable deformation and character fidelity.",
+        "id": "review_evidence_portraits",
+        "question": "Review the three portrait miniatures and string paths for clear individual identification.",
         "affected_ids": [
-          "arthur_arcade",
-          "arthur_room"
+          "evidence_board",
+          "portrait_woman",
+          "portrait_mother",
+          "portrait_father"
+        ]
+      },
+      {
+        "id": "review_camera_coverage",
+        "question": "Review camera movement and framing across all story beats; this is a continuous path, not hard cuts.",
+        "affected_ids": [
+          "main_camera"
         ]
       }
     ]
