@@ -977,6 +977,7 @@ def build_stylized_character(
         trousers_rgb=spec.trousers_rgb,
         shoe_rgb=spec.shoe_rgb,
         hat_rgb=spec.hair_rgb,
+        hat_style=spec.hat_style,
     )
     armature["character_wardrobe_stage"] = "rig_bound_surface_shells_v1"
     armature["character_wardrobe_slots"] = ["shirt", "trousers", "shoes", "hat"]
