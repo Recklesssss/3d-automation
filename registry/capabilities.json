@@ -450,7 +450,7 @@
       "version": "1.0.0",
       "name": "Create Camera",
       "category": "scene",
-      "description": "Creates a perspective camera object with lens focal length and explicit transform.",
+      "description": "Creates a fixed perspective camera with explicit transform and optional Blender timeline camera-cut markers. Camera changes are hard cuts; the camera object itself is not animated.",
       "status": "validated",
       "parameters_schema": {
         "type": "object",
@@ -506,6 +506,15 @@
             "items": {
               "type": "number"
             }
+          },
+          "cut_frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "uniqueItems": true,
+            "description": "Timeline frames at which this fixed camera becomes active via a Blender camera marker."
           }
         }
       },
