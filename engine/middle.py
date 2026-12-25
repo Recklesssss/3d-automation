@@ -705,13 +705,48 @@ class MiddleLayerEngine:
                     actual=bcount,
                 )
             if obj["type"] == "stylized_character":
-                bcount = tel.get("properties", {}).get("bone_count", 0)
+                character_props = tel.get("properties", {})
+                bcount = character_props.get("bone_count", 0)
                 add_check(
-                    f"Stylized character '{oid}' preserves the universal 19-bone rig",
+                    f"Character '{oid}' preserves the manual 19-bone animation rig",
                     "passed" if bcount == 19 else "failed",
                     target_id=oid,
                     expected=19,
                     actual=bcount,
+                )
+
+                base_source = character_props.get("character_base_source")
+                base_geometry = character_props.get("character_base_geometry_source")
+                base_ratio = character_props.get("character_base_decimate_ratio")
+                base_faces = character_props.get("character_base_evaluated_face_count", 0)
+                base_bound = character_props.get("character_base_rig_bound", False)
+                source_ok = (
+                    base_source == "MakeHuman HM08 CC0 complete body"
+                    and base_geometry == "MakeHuman HM08 base.obj"
+                )
+                density_ok = (
+                    isinstance(base_ratio, (int, float))
+                    and abs(float(base_ratio) - 0.06) <= 1e-6
+                    and isinstance(base_faces, int)
+                    and base_faces > 0
+                )
+                add_check(
+                    f"Character '{oid}' uses the vendored MakeHuman base mesh",
+                    "passed" if source_ok else "failed",
+                    target_id=oid,
+                    expected="MakeHuman HM08 CC0 complete body | MakeHuman HM08 base.obj",
+                    actual=f"{base_source} | {base_geometry}",
+                )
+                add_check(
+                    f"Character '{oid}' uses the half-density 0.06 faceted base and is rig-bound",
+                    "passed" if density_ok and base_bound else "failed",
+                    target_id=oid,
+                    expected={"decimate_ratio": 0.06, "evaluated_faces": "> 0", "rig_bound": True},
+                    actual={
+                        "decimate_ratio": base_ratio,
+                        "evaluated_faces": base_faces,
+                        "rig_bound": base_bound,
+                    },
                 )
 
             if obj["type"] == "dragon_head_sculpt":
