@@ -4722,7 +4722,19 @@
           "cam_board_arthur_reveal"
         ]
       },
-      "Character fidelity still requires visual comparison against the user's approved MakeHuman-derived reference. Do not approve a generic low-poly substitute."
+      {
+        "id": "review_makehuman_character_fidelity",
+        "question": "Compare every character instance against the user's approved MakeHuman-derived reference. Reject generic low-poly substitutes that do not match.",
+        "affected_ids": [
+          "arthur_arcade",
+          "arthur_room",
+          "child_arcade",
+          "child_room",
+          "portrait_woman",
+          "portrait_mother",
+          "portrait_father"
+        ]
+      }
     ]
   }
 }
