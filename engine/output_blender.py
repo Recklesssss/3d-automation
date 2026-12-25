@@ -473,11 +473,65 @@ def _exec_spawn_stylized_character(op: dict) -> dict:
         engine_id=target_id,
     )
     _apply_transform(arm_obj, p)
+
     if len(arm_obj.data.bones) != 19:
         raise RuntimeError(
-            f"Stylized character '{target_id}' expected 19 bones, "
+            f"Character '{target_id}' expected the manual 19-bone rig, "
             f"found {len(arm_obj.data.bones)}."
         )
+
+    # Reject generic substitutions: this capability must instantiate the
+    # vendored MakeHuman source body and the user's manually corrected rig.
+    base_mesh_name = arm_obj.get("character_base_mesh")
+    body = bpy.data.objects.get(str(base_mesh_name)) if base_mesh_name else None
+    if arm_obj.get("character_base_source") != "MakeHuman HM08 CC0 complete body":
+        raise RuntimeError(
+            f"Character '{target_id}' was not built from the approved MakeHuman base."
+        )
+    if body is None or body.type != "MESH":
+        raise RuntimeError(
+            f"Character '{target_id}' is missing its MakeHuman base mesh '{base_mesh_name}'."
+        )
+    if body.parent != arm_obj or body.get("character_geometry_source") != "MakeHuman HM08 base.obj":
+        raise RuntimeError(
+            f"Character '{target_id}' has an invalid MakeHuman base mesh attachment/source."
+        )
+
+    decimate = next(
+        (modifier for modifier in body.modifiers if modifier.type == "DECIMATE"),
+        None,
+    )
+    if decimate is None or abs(float(decimate.ratio) - 0.06) > 1e-6:
+        actual_ratio = float(decimate.ratio) if decimate else None
+        raise RuntimeError(
+            f"Character '{target_id}' must use the 0.06 MakeHuman base decimation; "
+            f"found {actual_ratio}."
+        )
+    armature_modifier = next(
+        (modifier for modifier in body.modifiers if modifier.type == "ARMATURE"),
+        None,
+    )
+    if armature_modifier is None or armature_modifier.object != arm_obj:
+        raise RuntimeError(
+            f"Character '{target_id}' base mesh is not skinned to its own manual rig."
+        )
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated_body = body.evaluated_get(depsgraph)
+    evaluated_mesh = evaluated_body.to_mesh()
+    try:
+        evaluated_face_count = len(evaluated_mesh.polygons)
+    finally:
+        evaluated_body.to_mesh_clear()
+
+    arm_obj["character_base_geometry_source"] = body.get("character_geometry_source")
+    arm_obj["character_base_decimate_ratio"] = float(decimate.ratio)
+    arm_obj["character_base_evaluated_face_count"] = int(evaluated_face_count)
+    arm_obj["character_base_mesh_name"] = body.name
+    arm_obj["character_base_rig_bound"] = True
+    if evaluated_face_count <= 0:
+        raise RuntimeError(f"Character '{target_id}' MakeHuman base has no evaluated faces.")
+
     return {"affected_engine_ids": [target_id]}
 
 
@@ -517,7 +571,9 @@ def _exec_keyframe_pose(op: dict, sampled_frames_by_id: dict) -> dict:
         for bone_name, bvals in kf.get("bones", {}).items():
             pb = arm_obj.pose.bones.get(bone_name)
             if pb is None:
-                continue
+                raise RuntimeError(
+                    f"Animation target '{target_id}' is missing required bone '{bone_name}'."
+                )
             pb.rotation_mode = euler_order
             if "rotation_deg" in bvals:
                 r = bvals["rotation_deg"]
@@ -731,6 +787,17 @@ def _collect_telemetry(sampled_frames_by_id: dict) -> list[dict]:
                 "bone_count": len(obj.data.bones),
                 "bones": [b.name for b in obj.data.bones],
             }
+            for key in (
+                "character_base_source",
+                "character_base_geometry_source",
+                "character_base_decimate_ratio",
+                "character_base_evaluated_face_count",
+                "character_base_mesh_name",
+                "character_base_rig_bound",
+                "character_rig_source",
+            ):
+                if key in obj:
+                    props[key] = obj[key]
         else:
             props = {"object_type": obj.type}
 
