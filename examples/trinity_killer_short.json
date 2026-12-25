@@ -347,7 +347,7 @@
         "rotation_deg": [
           0,
           0,
-          180
+          0
         ]
       },
       "properties": {
@@ -763,7 +763,7 @@
         "rotation_deg": [
           0,
           0,
-          180
+          0
         ]
       },
       "properties": {
@@ -1437,7 +1437,7 @@
       "collection": "02_Locked_Room_Overlays",
       "transform": {
         "position": [
-          20.18,
+          20.65,
           2.575,
           2.18
         ],
@@ -2025,6 +2025,127 @@
         ]
       },
       "material_ref": "mat_pin",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "memory_back_wall",
+      "name": "Evidence room back wall",
+      "type": "box",
+      "collection": "04_Memories",
+      "origin": {
+        "convention": "center"
+      },
+      "dimensions": {
+        "width": 10,
+        "depth": 0.25,
+        "height": 4.2
+      },
+      "transform": {
+        "position": [
+          60,
+          4.5,
+          2.1
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "material_ref": "mat_wall",
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "portrait_label_woman",
+      "name": "Portrait label | WOMAN",
+      "type": "text",
+      "collection": "04_Memories_Photos",
+      "transform": {
+        "position": [
+          58.55,
+          2.445,
+          1.82
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "body": "WOMAN",
+        "size": 0.105,
+        "align": "CENTER",
+        "extrude": 0,
+        "color": [
+          0.035,
+          0.025,
+          0.02,
+          1
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "portrait_label_mother",
+      "name": "Portrait label | MOTHER",
+      "type": "text",
+      "collection": "04_Memories_Photos",
+      "transform": {
+        "position": [
+          60,
+          2.445,
+          1.82
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "body": "MOTHER",
+        "size": 0.105,
+        "align": "CENTER",
+        "extrude": 0,
+        "color": [
+          0.035,
+          0.025,
+          0.02,
+          1
+        ]
+      },
+      "provenance": "ai_inferred"
+    },
+    {
+      "id": "portrait_label_father",
+      "name": "Portrait label | FATHER",
+      "type": "text",
+      "collection": "04_Memories_Photos",
+      "transform": {
+        "position": [
+          61.45,
+          2.445,
+          1.82
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "body": "FATHER",
+        "size": 0.105,
+        "align": "CENTER",
+        "extrude": 0,
+        "color": [
+          0.035,
+          0.025,
+          0.02,
+          1
+        ]
+      },
       "provenance": "ai_inferred"
     }
   ],
@@ -2814,6 +2935,240 @@
           ]
         }
       ]
+    },
+    {
+      "id": "anim_child_arcade_reaction",
+      "target_id": "child_arcade",
+      "description": "Small natural head and arm reaction as Arthur approaches, keeping the child grounded and readable.",
+      "properties": {
+        "mode": "pose",
+        "fps": 24,
+        "frame_start": 1,
+        "frame_end": 1440
+      },
+      "keyframes": [
+        {
+          "frame": 1,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -4,
+                0,
+                -3
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -4,
+                0,
+                3
+              ]
+            }
+          }
+        },
+        {
+          "frame": 95,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                -3,
+                0,
+                5
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                -5
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -8,
+                0,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "frame": 180,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                -3
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -5,
+                0,
+                -3
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -5,
+                0,
+                3
+              ]
+            }
+          }
+        },
+        {
+          "frame": 220,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -4,
+                0,
+                -3
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -4,
+                0,
+                3
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "anim_child_room_reaction",
+      "target_id": "child_room",
+      "description": "Restrained child reaction across the toy train, with small head turns and guarded arm movement.",
+      "properties": {
+        "mode": "pose",
+        "fps": 24,
+        "frame_start": 1,
+        "frame_end": 1440
+      },
+      "keyframes": [
+        {
+          "frame": 420,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                -4
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -8,
+                0,
+                4
+              ]
+            }
+          }
+        },
+        {
+          "frame": 560,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                5
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -12,
+                0,
+                -6
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -9,
+                0,
+                4
+              ]
+            }
+          }
+        },
+        {
+          "frame": 700,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                -4
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                -4
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -12,
+                0,
+                6
+              ]
+            }
+          }
+        },
+        {
+          "frame": 840,
+          "bones": {
+            "head": {
+              "rotation_deg": [
+                0,
+                0,
+                0
+              ]
+            },
+            "upper_arm_L": {
+              "rotation_deg": [
+                -8,
+                0,
+                -4
+              ]
+            },
+            "upper_arm_R": {
+              "rotation_deg": [
+                -8,
+                0,
+                4
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "outputs": [
@@ -2839,6 +3194,57 @@
       "type": "blend_file",
       "parameters": {
         "filepath": "trinity_killer.blend"
+      }
+    },
+    {
+      "id": "out_locked_room_frame",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "trinity_locked_room_review.png",
+        "frame": 520,
+        "resolution_x": 720,
+        "resolution_y": 1280,
+        "render_engine": "BLENDER_WORKBENCH",
+        "world_color": [
+          0.025,
+          0.03,
+          0.04
+        ],
+        "world_strength": 0.8
+      }
+    },
+    {
+      "id": "out_foundation_frame",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "trinity_foundation_review.png",
+        "frame": 1100,
+        "resolution_x": 720,
+        "resolution_y": 1280,
+        "render_engine": "BLENDER_WORKBENCH",
+        "world_color": [
+          0.025,
+          0.03,
+          0.04
+        ],
+        "world_strength": 0.8
+      }
+    },
+    {
+      "id": "out_evidence_board_frame",
+      "type": "render_frame",
+      "parameters": {
+        "filepath": "trinity_evidence_board_review.png",
+        "frame": 1240,
+        "resolution_x": 720,
+        "resolution_y": 1280,
+        "render_engine": "BLENDER_WORKBENCH",
+        "world_color": [
+          0.025,
+          0.03,
+          0.04
+        ],
+        "world_strength": 0.8
       }
     }
   ],
