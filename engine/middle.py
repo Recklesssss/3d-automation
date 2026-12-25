@@ -370,6 +370,24 @@ class MiddleLayerEngine:
                 if obj.get("collection"):
                     params["collection"] = obj["collection"]
                 add_op("character.create_humanoid_rigged", params, target_id=oid)
+            elif obj_type == "stylized_character":
+                params = {
+                    "name": obj.get("name", oid),
+                    "archetype": props.get("archetype", "adult_male"),
+                    "hair_style": props.get("hair_style", "short_bangs"),
+                    "shirt_rgb": props.get("shirt_rgb", [0.10, 0.40, 0.88]),
+                    "shorts_rgb": props.get("shorts_rgb", [0.18, 0.28, 0.44]),
+                    "shoe_rgb": props.get("shoe_rgb", [0.86, 0.16, 0.18]),
+                    "skin_rgb": props.get("skin_rgb", [0.94, 0.76, 0.63]),
+                    "hair_rgb": props.get("hair_rgb", [0.30, 0.18, 0.11]),
+                    "position": tr["position"],
+                    "rotation_deg": tr["rotation_deg"],
+                    "euler_order": tr["euler_order"],
+                    "scale": tr["scale"],
+                }
+                if obj.get("collection"):
+                    params["collection"] = obj["collection"]
+                add_op("library.spawn_stylized_character", params, target_id=oid)
             elif obj_type == "dragon_head_sculpt":
                 params = {
                     "name": obj.get("name", oid),
@@ -667,6 +685,15 @@ class MiddleLayerEngine:
                     "passed" if bcount >= 16 else "failed",
                     target_id=oid,
                     expected=">= 16 bones",
+                    actual=bcount,
+                )
+            if obj["type"] == "stylized_character":
+                bcount = tel.get("properties", {}).get("bone_count", 0)
+                add_check(
+                    f"Stylized character '{oid}' preserves the universal 19-bone rig",
+                    "passed" if bcount == 19 else "failed",
+                    target_id=oid,
+                    expected=19,
                     actual=bcount,
                 )
 
