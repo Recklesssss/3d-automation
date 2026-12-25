@@ -533,6 +533,52 @@ def _exec_spawn_stylized_character(op: dict) -> dict:
     if evaluated_face_count <= 0:
         raise RuntimeError(f"Character '{target_id}' MakeHuman base has no evaluated faces.")
 
+    component_names = json.loads(arm_obj.get("character_component_names", "[]"))
+    component_objects = [bpy.data.objects.get(component_name) for component_name in component_names]
+    if any(component is None for component in component_objects):
+        missing = [
+            component_name for component_name, component in zip(component_names, component_objects)
+            if component is None
+        ]
+        raise RuntimeError(
+            f"Character '{target_id}' assembly manifest references missing components: {missing}."
+        )
+    wardrobe_slots = {
+        component.get("wardrobe_slot")
+        for component in component_objects
+        if component is not None and component.get("wardrobe_slot")
+    }
+    required_wardrobe = {"shirt", "trousers", "shoes"}
+    if not required_wardrobe.issubset(wardrobe_slots):
+        raise RuntimeError(
+            f"Character '{target_id}' wardrobe is incomplete: "
+            f"expected {sorted(required_wardrobe)}, found {sorted(wardrobe_slots)}."
+        )
+    for component in component_objects:
+        if component is None or component.get("wardrobe_slot") is None:
+            continue
+        arm_mod = next(
+            (modifier for modifier in component.modifiers if modifier.type == "ARMATURE"),
+            None,
+        )
+        if component.parent != arm_obj or arm_mod is None or arm_mod.object != arm_obj:
+            raise RuntimeError(
+                f"Character '{target_id}' wardrobe component '{component.name}' is not bound to its own rig."
+            )
+        decimate_mod = next(
+            (modifier for modifier in component.modifiers if modifier.type == "DECIMATE"),
+            None,
+        )
+        if decimate_mod is None or abs(float(decimate_mod.ratio) - 0.06) > 1e-6:
+            raise RuntimeError(
+                f"Character '{target_id}' wardrobe component '{component.name}' "
+                "does not use the 0.06 faceting target."
+            )
+
+    arm_obj["character_wardrobe_verified_slots"] = sorted(wardrobe_slots)
+    arm_obj["character_wardrobe_verified_component_count"] = len(
+        [component for component in component_objects if component and component.get("wardrobe_slot")]
+    )
     return {"affected_engine_ids": [target_id]}
 
 
