@@ -67,8 +67,11 @@ project's target style.
 - Procedural rig generation: now maps the manual reference coordinates to the
   generated body's bounds. Blender runtime build and visual validation are
   still required before acceptance.
-- Polygon density: whole-body decimation ratio is 0.12; the user's manual
-  reference report measured 3,210 evaluated polygons.
+- Previous base build: ratio 0.12, with 3,210 evaluated polygons in the
+  user's manual reference report. The Trinity character integration now uses
+  ratio 0.06, half the previous target density. Its evaluated polygon count
+  must be recorded from the first Blender build; the ratio is not an exact
+  face-count guarantee.
 - Clothing, hair, and footwear packs: source candidates audited; individual
   asset intake and fit follow the corrected body/rig build and visual review.
 - Production skinning and animation: not yet claimed or accepted.
