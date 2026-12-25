@@ -4669,8 +4669,18 @@
         "classification": "user_provided",
         "reason": "Explicit user direction for the opening arcade shot."
       },
-      "Fixed camera coverage uses Blender timeline camera markers. Scene changes are hard cuts, not camera travel.",
-      "Arthur approaches through the open aisle at X=1.65, clears the central arcade cabinet, then turns toward the boy."
+      {
+        "field": "camera_coverage",
+        "value": "Fixed cameras use Blender timeline markers; scene changes are hard cuts, not camera travel.",
+        "classification": "ai_inferred",
+        "reason": "The camera-cut implementation was added to the construction."
+      },
+      {
+        "field": "arthur_approach_path",
+        "value": "Arthur approaches through the open aisle at X=1.65, clears the central arcade cabinet, then turns toward the boy.",
+        "classification": "ai_inferred",
+        "reason": "The approach path is defined in the character animation."
+      }
     ],
     "unresolved_items": [
       {
