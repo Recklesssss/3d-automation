@@ -19,7 +19,7 @@ import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
 
-from character_spec import CharacterSpec, resolve_profile
+from character_spec import CharacterSpec, PROFILE_DATA, resolve_profile
 from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
 from character_assembly import finalize_character_assembly
 from character_wardrobe import build_character_wardrobe
@@ -37,6 +37,61 @@ from character_geometry import tube_path_bmesh
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB_DIR = ROOT / "assets" / "library"
+
+def _profile_shape_factors(profile, archetype):
+    """Derive nonuniform body-shape factors from the named archetype profile."""
+    base = PROFILE_DATA["adult_male"]
+    scale = float(profile["reference_height"]) / float(base["reference_height"])
+
+    def ratio(field, index):
+        return float(profile[field][index]) / (float(base[field][index]) * scale)
+
+    return {
+        "x": [
+            (0.00, ratio("shoe_dimensions", 0)),
+            (0.13, ratio("limb_radii", 0)),
+            (0.36, ratio("limb_radii", 0)),
+            (0.48, ratio("shoulder_hip_width", 1)),
+            (0.57, ratio("waist_radii", 0)),
+            (0.68, ratio("chest_radii", 0)),
+            (0.79, ratio("shoulder_hip_width", 0)),
+            (0.84, ratio("head_radii", 0)),
+            (1.00, ratio("head_radii", 0)),
+        ],
+        "y": [
+            (0.00, ratio("shoe_dimensions", 1)),
+            (0.13, ratio("limb_radii", 1)),
+            (0.36, ratio("limb_radii", 1)),
+            (0.48, ratio("waist_radii", 1)),
+            (0.57, ratio("waist_radii", 1)),
+            (0.68, ratio("chest_radii", 1)),
+            (0.79, ratio("chest_radii", 1)),
+            (0.84, ratio("head_radii", 1)),
+            (1.00, ratio("head_radii", 1)),
+        ],
+        "head_z": ratio("head_radii", 2),
+    }
+
+
+def _sample_profile_factor(samples, z_fraction):
+    z = max(0.0, min(1.0, float(z_fraction)))
+    for (za, va), (zb, vb) in zip(samples, samples[1:]):
+        if za <= z <= zb:
+            t = (z - za) / max(1e-8, zb - za)
+            return va * (1.0 - t) + vb * t
+    return samples[0][1] if z < samples[0][0] else samples[-1][1]
+
+
+def _apply_profile_shape(point, z_fraction, factors, base_z, base_height):
+    """Apply the same smooth archetype morph to mesh vertices and rig landmarks."""
+    point = Vector(point)
+    point.x *= _sample_profile_factor(factors["x"], z_fraction)
+    point.y *= _sample_profile_factor(factors["y"], z_fraction)
+    if z_fraction >= 0.78:
+        head_center = base_z + base_height * 0.89
+        point.z = head_center + (point.z - head_center) * factors["head_z"]
+    return point
+
 
 
 def _col(name: str, parent=None):
@@ -732,6 +787,29 @@ def build_stylized_character(
         decimate_ratio=0.06,
     )
     body_coords = [vertex.co for vertex in body.data.vertices]
+    source_body_min = Vector((
+        min(point.x for point in body_coords),
+        min(point.y for point in body_coords),
+        min(point.z for point in body_coords),
+    ))
+    source_body_max = Vector((
+        max(point.x for point in body_coords),
+        max(point.y for point in body_coords),
+        max(point.z for point in body_coords),
+    ))
+    source_body_size = source_body_max - source_body_min
+    if any(float(value) <= 1e-8 for value in source_body_size):
+        raise RuntimeError("MakeHuman base has degenerate bounds before archetype shaping.")
+
+    profile_factors = _profile_shape_factors(profile, spec.archetype)
+    for vertex in body.data.vertices:
+        z_fraction = (vertex.co.z - source_body_min.z) / source_body_size.z
+        vertex.co = _apply_profile_shape(
+            vertex.co, z_fraction, profile_factors,
+            source_body_min.z, source_body_size.z,
+        )
+    body.data.update()
+    body_coords = [vertex.co for vertex in body.data.vertices]
     body_min = Vector((
         min(point.x for point in body_coords),
         min(point.y for point in body_coords),
@@ -776,11 +854,15 @@ def build_stylized_character(
             (source_point.y - reference_min.y) / reference_size.y,
             (source_point.z - reference_min.z) / reference_size.z,
         ))
-        return Vector((
-            body_min.x + normalized.x * current_size.x,
-            body_min.y + normalized.y * current_size.y,
-            body_min.z + normalized.z * current_size.z,
+        base_point = Vector((
+            source_body_min.x + normalized.x * source_body_size.x,
+            source_body_min.y + normalized.y * source_body_size.y,
+            source_body_min.z + normalized.z * source_body_size.z,
         ))
+        return _apply_profile_shape(
+            base_point, normalized.z, profile_factors,
+            source_body_min.z, source_body_size.z,
+        )
 
     rig_records = rig_template.get("bones", [])
     expected_bone_names = {
