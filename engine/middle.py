@@ -299,7 +299,23 @@ class MiddleLayerEngine:
             obj_type = obj["type"]
             props = obj.get("properties", {})
 
-            if obj_type == "camera":
+            if obj_type == "text":
+                params = {
+                    "name": obj.get("name", oid),
+                    "body": str(props.get("body", "")),
+                    "size": float(props.get("size", 1.0)),
+                    "align": props.get("align", "LEFT"),
+                    "extrude": float(props.get("extrude", 0.0)),
+                    "color": props.get("color", [0.02, 0.02, 0.02, 1.0]),
+                    "position": tr["position"],
+                    "rotation_deg": tr["rotation_deg"],
+                    "euler_order": tr["euler_order"],
+                    "scale": tr["scale"],
+                }
+                if obj.get("collection"):
+                    params["collection"] = obj["collection"]
+                add_op("text.create", params, target_id=oid)
+            elif obj_type == "camera":
                 params = {
                     "name": obj.get("name", oid),
                     "lens_mm": float(props.get("lens_mm", 35.0)),
