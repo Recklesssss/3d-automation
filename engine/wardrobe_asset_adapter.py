@@ -163,6 +163,7 @@ def fit_wardrobe_mesh(
     # normalizes the imported object's transform to the character's transform.
     for vertex, coordinate in zip(garment.data.vertices, fitted_coordinates):
         vertex.co = coordinate
+    garment.parent = armature
     garment.matrix_world = body_to_world
     garment.data.update()
 
@@ -171,7 +172,6 @@ def fit_wardrobe_mesh(
         garment.vertex_groups.remove(group)
     _transfer_weights(body, garment, mapped_faces, mapped_factors)
 
-    garment.parent = armature
     if add_armature_modifier:
         modifier = next(
             (m for m in garment.modifiers if m.type == "ARMATURE" and m.object == armature),
