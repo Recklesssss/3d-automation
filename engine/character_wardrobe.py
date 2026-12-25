@@ -133,8 +133,71 @@ def _make_male_collar(name, body, armature, collection, rgb):
     return obj
 
 
+def _make_male_sleeves(name, body, armature, collection, rgb):
+    """Build separate, loose, wrist-length sleeves following the two arm bones."""
+    from mathutils import Vector
+    result = []
+    height = max(v.co.z for v in body.data.vertices) - min(v.co.z for v in body.data.vertices)
+    scale = height / 1.75
+    mat = _material(f"{name}_Shirt_Material", rgb)
+
+    def make_segment(label, bone_name, radius_a, radius_b, extend_a=0.0, extend_b=0.0):
+        bone = armature.data.bones.get(bone_name)
+        if bone is None:
+            raise RuntimeError(f"Missing arm bone '{bone_name}' for sleeve.")
+        axis = (bone.tail_local - bone.head_local).normalized()
+        start = bone.head_local - axis * extend_a
+        finish = bone.tail_local + axis * extend_b
+        direction = (finish - start).normalized()
+        reference = Vector((0.0, 0.0, 1.0))
+        if abs(direction.dot(reference)) > 0.92:
+            reference = Vector((0.0, 1.0, 0.0))
+        u = direction.cross(reference).normalized()
+        v = direction.cross(u).normalized()
+        bm = bmesh.new()
+        rings = []
+        for center, radius in ((start, radius_a * scale), (finish, radius_b * scale)):
+            ring = []
+            for i in range(10):
+                angle = 2.0 * math.pi * i / 10
+                point = center + u * (math.cos(angle) * radius) + v * (math.sin(angle) * radius)
+                ring.append(bm.verts.new(point))
+            rings.append(ring)
+        for i in range(10):
+            j = (i + 1) % 10
+            bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i]))
+        bm.faces.new(tuple(reversed(rings[0])))
+        bm.faces.new(tuple(rings[1]))
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        mesh = bpy.data.meshes.new(f"{name}_{label}_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+        obj = bpy.data.objects.new(f"{name}_{label}", mesh)
+        collection.objects.link(obj)
+        obj.parent = armature
+        obj.matrix_world = body.matrix_world.copy()
+        obj.data.materials.append(mat)
+        group = obj.vertex_groups.new(name=bone_name)
+        group.add(list(range(len(mesh.vertices))), 1.0, "REPLACE")
+        arm = obj.modifiers.new("Character_Armature", "ARMATURE")
+        arm.object = armature
+        solid = obj.modifiers.new("Sleeve_Fabric_Thickness", "SOLIDIFY")
+        solid.thickness = 0.004 * scale
+        solid.offset = 1.0
+        obj["wardrobe_slot"] = "shirt"
+        obj["character_garment_shell"] = "loose_wrist_length_bone_following_sleeve"
+        obj["character_surface_offset_m"] = 0.012 * scale
+        result.append(obj)
+
+    for side in ("L", "R"):
+        make_segment(f"Sleeve_Upper_{side}", f"upper_arm_{side}", 0.060, 0.054, 0.010, 0.012)
+        make_segment(f"Sleeve_Forearm_{side}", f"forearm_{side}", 0.054, 0.043, 0.012, 0.018)
+    return result
+
+
 def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
-    """Separate low-poly shoe volume and sole for each foot."""
+    """Create visibly volumetric low-poly shoes with a distinct raised sole."""
     from mathutils import Vector
     result = []
     for side in ("L", "R"):
@@ -144,21 +207,40 @@ def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
         if not points:
             raise RuntimeError(f"Cannot locate foot_{side} vertices for shoe construction.")
         center = sum(points, Vector()) / len(points)
-        width = max(0.085, max(p.x for p in points) - min(p.x for p in points)) * 0.82
-        length = max(0.19, max(p.y for p in points) - min(p.y for p in points)) * 0.82
+        body_width = max(p.x for p in points) - min(p.x for p in points)
+        body_length = max(p.y for p in points) - min(p.y for p in points)
+        width = max(0.105, body_width * 1.35)
+        length = max(0.245, body_length * 1.65)
         zmin = min(p.z for p in points)
-        shoe_h = max(0.075, (max(p.z for p in points) - zmin) * 1.35)
+        height = max(0.095, (max(p.z for p in points) - zmin) * 1.65)
+        # Character faces -Y, so the toe is deliberately extended forward.
+        shoe_center = Vector((center.x, center.y - length * 0.10, zmin + height * 0.56))
+
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0)
-        upper_verts = list(bm.verts)
-        for v in upper_verts:
-            v.co.x = center.x + v.co.x * width * 0.5
-            v.co.y = center.y + v.co.y * length * 0.5
-            v.co.z = zmin + shoe_h * 0.50 + v.co.z * shoe_h * 0.50
         bmesh.ops.create_cube(bm, size=1.0)
-        sole_verts = list(bm.verts)[len(upper_verts):]
-        bmesh.ops.scale(bm, verts=sole_verts, vec=Vector((width * 0.56, length * 0.56, shoe_h * 0.13)))
-        bmesh.ops.translate(bm, verts=sole_verts, vec=Vector((center.x, center.y, zmin + shoe_h * 0.10)))
+        upper = list(bm.verts)
+        bmesh.ops.scale(bm, verts=upper, vec=Vector((width * 0.50, length * 0.50, height * 0.43)))
+        bmesh.ops.translate(bm, verts=upper, vec=shoe_center)
+        upper_edges = list(bm.edges)
+        bmesh.ops.bevel(bm, geom=upper_edges, offset=min(width, height) * 0.16,
+                        segments=1, profile=0.5, affect="EDGES")
+        for face in bm.faces:
+            face.material_index = 0
+
+        bmesh.ops.create_cube(bm, size=1.0)
+        sole_verts = list(bm.verts)[len(upper):]
+        bmesh.ops.scale(bm, verts=sole_verts,
+                        vec=Vector((width * 0.55, length * 0.54, height * 0.12)))
+        bmesh.ops.translate(bm, verts=sole_verts,
+                            vec=Vector((center.x, center.y - length * 0.10, zmin + height * 0.12)))
+        sole_edges = [edge for edge in bm.edges if all(v in sole_verts for v in edge.verts)]
+        bmesh.ops.bevel(bm, geom=sole_edges, offset=min(width, height) * 0.08,
+                        segments=1, profile=0.5, affect="EDGES")
+        for face in bm.faces:
+            if face.calc_center_median().z <= zmin + height * 0.24:
+                face.material_index = 1
+            face.smooth = False
+
         mesh = bpy.data.meshes.new(f"{name}_Shoe_{side}_Mesh")
         bm.to_mesh(mesh)
         bm.free()
@@ -170,15 +252,15 @@ def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
         obj.data.materials.append(_material(f"{name}_Shoe_{side}_Upper", shoe_rgb))
         obj.data.materials.append(_material(f"{name}_Shoe_{side}_Sole", sole_rgb))
         for poly in mesh.polygons:
-            poly.material_index = 1 if poly.center.z <= zmin + shoe_h * 0.22 else 0
             poly.use_smooth = False
         vg = obj.vertex_groups.new(name=f"foot_{side}")
         vg.add(list(range(len(mesh.vertices))), 1.0, "REPLACE")
         mod = obj.modifiers.new("Character_Armature", "ARMATURE")
         mod.object = armature
         obj["wardrobe_slot"] = "shoes"
-        obj["character_garment_shell"] = "modeled_low_poly_shoe_with_separate_sole"
-        obj["character_surface_offset_m"] = 0.02
+        obj["character_garment_shell"] = "volumetric_beveled_upper_with_raised_separate_sole"
+        obj["character_surface_offset_m"] = 0.025
+        obj["character_shoe_dimensions"] = [float(width), float(length), float(height)]
         result.append(obj)
     return result
 
@@ -193,10 +275,11 @@ def build_character_wardrobe(*, name, body, armature, collection,
         raise ValueError(f"Unsupported hat style: {hat_style!r}")
     hat_rgb = hat_rgb if hat_rgb is not None else (0.16, 0.16, 0.18)
     male = archetype == "adult_male"
-    shirt_groups = GROUPS["shirt"] if male else GROUPS["shirt"] - {"forearm_L", "forearm_R"}
+    # Male torso fabric is independent of the arm tubes. Female keeps the original fitted pattern.
+    shirt_groups = {"hips", "spine", "chest"} if male else GROUPS["shirt"] - {"forearm_L", "forearm_R"}
     patterns = [
         ("shirt", shirt_groups, (0.43, 0.86), shirt_rgb, 0.004,
-         0.020 if male else 0.008, 1.12 if male else 1.0, 1.10 if male else 1.0),
+         0.030 if male else 0.008, 1.28 if male else 1.0, 1.22 if male else 1.0),
         ("trousers", GROUPS["trousers"], (0.035, 0.60), trousers_rgb, 0.003,
          0.010 if male else 0.008, 1.06 if male else 1.0, 1.05 if male else 1.0),
     ]
@@ -211,6 +294,7 @@ def build_character_wardrobe(*, name, body, armature, collection,
         for slot, groups, z_range, color, thickness, offset, radial, depth in patterns
     ]
     if male:
+        garments.extend(_make_male_sleeves(name, body, armature, collection, shirt_rgb))
         garments.append(_make_male_collar(
             f"{name}_ShirtCollar", body, armature, collection, shirt_rgb
         ))
