@@ -90,19 +90,23 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
     return obj
 
 def build_character_wardrobe(*, name, body, armature, collection,
-                             shirt_rgb, trousers_rgb, shoe_rgb, hat_rgb=None):
+                             shirt_rgb, trousers_rgb, shoe_rgb, hat_rgb=None,
+                             hat_style="none"):
     """Build editable, independently rigged surface-shell wardrobe components.
 
     The first hat pattern is a fitted skull cap. Brims, collars, garment cuts,
     and decorative details are intentionally separate pattern additions.
     """
+    if hat_style not in {"none", "skull_cap"}:
+        raise ValueError(f"Unsupported hat style: {hat_style!r}")
     hat_rgb = hat_rgb if hat_rgb is not None else (0.16, 0.16, 0.18)
-    patterns = (
+    patterns = [
         ("shirt", GROUPS["shirt"], (0.43, 0.86), shirt_rgb, 0.0025),
         ("trousers", GROUPS["trousers"], (0.035, 0.60), trousers_rgb, 0.0025),
         ("shoes", GROUPS["shoes"], (0.0, 0.16), shoe_rgb, 0.0035),
-        ("hat", GROUPS["hat"], (0.86, 1.0), hat_rgb, 0.0030),
-    )
+    ]
+    if hat_style == "skull_cap":
+        patterns.append(("hat", GROUPS["hat"], (0.86, 1.0), hat_rgb, 0.0030))
     return [
         _make_shell(
             f"{name}_{slot.title()}", body, armature, collection,
