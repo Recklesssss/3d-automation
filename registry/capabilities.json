@@ -1124,10 +1124,10 @@
     {
       "id": "library.spawn_stylized_character",
       "version": "1.0.0",
-      "name": "Spawn Stylized Faceted Character from Library",
+      "name": "Spawn MakeHuman-Derived Faceted Character Base",
       "category": "character",
-      "description": "Instantiates a parameterized faceted low-poly rigged character (child, adult_male, or adult_female) with customizable hair style, outfit/skin/shoe palette, and universal 19-bone armature compatible with all reusable animation actions.",
-      "status": "validated",
+      "description": "Instantiates the vendored MakeHuman HM08 complete-body reference mesh, converts it to the project coordinate system, applies 0.06 whole-body collapse decimation with flat-shaded triangulated facets, and rebuilds the user's manually corrected 19-bone rig with normalized joint-local skin weights. The current stage is the base body only; clothing, hair, and facial-detail layers are not included.",
+      "status": "registered",
       "parameters_schema": {
         "type": "object",
         "required": [
@@ -1221,7 +1221,8 @@
         "active_scene"
       ],
       "limitations": [
-        "Flat-shaded faceted low-poly YouTube Shorts house style."
+        "Base-body stage only; clothing, hair, and facial-detail layers are not included.",
+        "Requires assets/reference/makehuman_base.obj and assets/reference/manual_humanoid_rig.json."
       ],
       "compatibility": {
         "blender_min": "4.0.0"
