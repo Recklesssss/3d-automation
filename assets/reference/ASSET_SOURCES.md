@@ -58,6 +58,13 @@ project's target style.
 
 ## Current status
 
+- Independent fitting adapter: `engine/wardrobe_asset_adapter.py`. It imports a single MakeHuman-coordinate or Blender-coordinate OBJ, fits it to the current reduced body with a BVH nearest-triangle query while preserving its normal ease, and transfers the existing 19-bone weights barycentrically. It does not require MPFB2 at runtime.
+- MPFB2 reference: its ClothesService uses MHCLO vertex mappings for fitting and barycentric weight interpolation. That workflow is designed around a corresponding basemesh topology. Our production body is deliberately reduced to a 0.06 faceting target and morphed by archetype, so we are not binding the production generator to MPFB2's topology-dependent runtime. We are adapting the useful fitting/weight-transfer concepts independently.
+- First male long-sleeve candidate: `elvs_male_shirt_untucked_bd1` from Shirts 02 (CC-BY, author Elvaerwyn). This is a candidate only; it has not yet been downloaded or visually accepted.
+- First male trousers candidate: `toigo_wool_pants` from Pants 01 (CC0). Candidate only; not yet downloaded or visually accepted.
+- First male footwear candidate: `toigo_ankle_boots_male` from Shoes 01 (CC0). Candidate only; not yet downloaded or visually accepted.
+- Female fitted-shell implementation remains the current production fallback and has not been replaced by external assets.
+
 - Complete-body source mesh: already vendored under CC0.
 - Full-body silhouette: accepted by visual review.
 - Manual rest-rig reference: `manual_humanoid_rig.json`, extracted from the
