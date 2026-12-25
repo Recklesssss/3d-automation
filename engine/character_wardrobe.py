@@ -223,7 +223,7 @@ def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
         bmesh.ops.translate(bm, verts=upper, vec=shoe_center)
         upper_edges = list(bm.edges)
         bmesh.ops.bevel(bm, geom=upper_edges, offset=min(width, height) * 0.16,
-                        segments=1, profile=0.5, affect="EDGES")
+                        segments=1, profile=0.5)
         upper_vertex_count = len(bm.verts)
         for face in bm.faces:
             face.material_index = 0
@@ -236,7 +236,7 @@ def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
                             vec=Vector((center.x, center.y - length * 0.10, zmin + height * 0.12)))
         sole_edges = [edge for edge in bm.edges if all(v in sole_verts for v in edge.verts)]
         bmesh.ops.bevel(bm, geom=sole_edges, offset=min(width, height) * 0.08,
-                        segments=1, profile=0.5, affect="EDGES")
+                        segments=1, profile=0.5)
         for face in bm.faces:
             if face.calc_center_median().z <= zmin + height * 0.24:
                 face.material_index = 1
