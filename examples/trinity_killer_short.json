@@ -4640,9 +4640,9 @@
       },
       {
         "field": "camera.style",
-        "value": "continuous camera path",
+        "value": "Fixed multi-camera coverage with hard cuts using Blender timeline markers.",
         "classification": "ai_inferred",
-        "reason": "The current engine does not expose animated camera cuts or camera switching as a registered capability."
+        "reason": "The construction defines separate fixed cameras and timeline markers for motivated shot changes."
       },
       {
         "field": "room_performance",
@@ -4652,9 +4652,9 @@
       },
       {
         "field": "camera_coverage",
-        "value": "Single animated camera with multiple reframings; true camera cuts are not currently supported by the registered engine.",
+        "value": "Fifteen fixed cameras with timeline markers; scene changes are hard cuts, not camera travel.",
         "classification": "ai_inferred",
-        "reason": "Current animation pipeline keys one active camera transform."
+        "reason": "The construction defines dedicated camera coverage for the arcade, locked room, foundation, and evidence board."
       },
       {
         "field": "evidence_portrait_representation",
@@ -4703,9 +4703,23 @@
       },
       {
         "id": "review_camera_coverage",
-        "question": "Review camera movement and framing across all story beats; this is a continuous path, not hard cuts.",
+        "question": "Review fixed-camera framing, eyelines, screen direction, and cut continuity across the story beats.",
         "affected_ids": [
-          "main_camera"
+          "cam_arcade_wide",
+          "cam_arcade_side_walk",
+          "cam_arcade_child_reverse",
+          "cam_arcade_two_shot",
+          "cam_room_wide",
+          "cam_room_train_low",
+          "cam_room_arthur_close",
+          "cam_room_child_ots",
+          "cam_foundation_wide",
+          "cam_foundation_low",
+          "cam_board_master",
+          "cam_board_woman",
+          "cam_board_mother",
+          "cam_board_father",
+          "cam_board_arthur_reveal"
         ]
       },
       "Character fidelity still requires visual comparison against the user's approved MakeHuman-derived reference. Do not approve a generic low-poly substitute."
