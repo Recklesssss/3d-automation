@@ -886,7 +886,20 @@ def build_stylized_character(
     armature["character_geometry_stage"] = "whole_body_silhouette_and_facets"
     armature["character_rigging_stage"] = "anatomical_vertex_weights_v1"
 
-    return finalize_character_assembly(armature, [body], spec)
+    wardrobe = build_character_wardrobe(
+        name=name,
+        body=body,
+        armature=armature,
+        collection=col,
+        shirt_rgb=spec.shirt_rgb,
+        trousers_rgb=spec.trousers_rgb,
+        shoe_rgb=spec.shoe_rgb,
+        hat_rgb=spec.hair_rgb,
+    )
+    armature["character_wardrobe_stage"] = "rig_bound_surface_shells_v1"
+    armature["character_wardrobe_slots"] = ["shirt", "trousers", "shoes", "hat"]
+
+    return finalize_character_assembly(armature, [body, *wardrobe], spec)
 
 
 # ---------------------------------------------------------------------------
