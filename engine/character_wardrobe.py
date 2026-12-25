@@ -93,6 +93,95 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
     obj["wardrobe_slot"] = name.rsplit("_", 1)[-1].lower()
     return obj
 
+
+def _make_male_collar(name, body, armature, collection, rgb):
+    """Low-poly raised collar ring at the shirt neckline."""
+    import math
+    zmin = min(v.co.z for v in body.data.vertices)
+    height = max(v.co.z for v in body.data.vertices) - zmin
+    z = zmin + height * 0.835
+    center_y = sum(v.co.y for v in body.data.vertices) / len(body.data.vertices)
+    bm = bmesh.new()
+    rings = [(z, 0.067 * height / 1.75, 0.060 * height / 1.75),
+             (z + 0.035 * height / 1.75, 0.072 * height / 1.75, 0.064 * height / 1.75)]
+    ring_verts = []
+    for rz, rx, ry in rings:
+        ring = []
+        for i in range(12):
+            a = 2.0 * math.pi * i / 12
+            ring.append(bm.verts.new((rx * math.cos(a), center_y + ry * math.sin(a), rz)))
+        ring_verts.append(ring)
+    for i in range(12):
+        j = (i + 1) % 12
+        bm.faces.new((ring_verts[0][i], ring_verts[0][j], ring_verts[1][j], ring_verts[1][i]))
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    obj.parent = armature
+    obj.matrix_world = body.matrix_world.copy()
+    obj.data.materials.append(_material(name + "_Material", rgb))
+    vg = obj.vertex_groups.new(name="chest")
+    vg.add(list(range(len(mesh.vertices))), 1.0, "REPLACE")
+    mod = obj.modifiers.new("Character_Armature", "ARMATURE")
+    mod.object = armature
+    obj["wardrobe_slot"] = "shirt"
+    obj["character_garment_shell"] = "modeled_raised_collar"
+    obj["character_surface_offset_m"] = 0.02
+    return obj
+
+
+def _make_male_shoes(name, body, armature, collection, shoe_rgb, sole_rgb):
+    """Separate low-poly shoe volume and sole for each foot."""
+    from mathutils import Vector
+    result = []
+    for side in ("L", "R"):
+        group = next((g.index for g in body.vertex_groups if g.name == f"foot_{side}"), None)
+        points = [v.co.copy() for v in body.data.vertices
+                  if group is not None and any(a.group == group and a.weight > 0.15 for a in v.groups)]
+        if not points:
+            raise RuntimeError(f"Cannot locate foot_{side} vertices for shoe construction.")
+        center = sum(points, Vector()) / len(points)
+        width = max(0.085, max(p.x for p in points) - min(p.x for p in points)) * 0.82
+        length = max(0.19, max(p.y for p in points) - min(p.y for p in points)) * 0.82
+        zmin = min(p.z for p in points)
+        shoe_h = max(0.075, (max(p.z for p in points) - zmin) * 1.35)
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0)
+        upper_verts = list(bm.verts)
+        for v in upper_verts:
+            v.co.x = center.x + v.co.x * width * 0.5
+            v.co.y = center.y + v.co.y * length * 0.5
+            v.co.z = zmin + shoe_h * 0.50 + v.co.z * shoe_h * 0.50
+        bmesh.ops.create_cube(bm, size=1.0)
+        sole_verts = list(bm.verts)[len(upper_verts):]
+        bmesh.ops.scale(bm, verts=sole_verts, vec=Vector((width * 0.56, length * 0.56, shoe_h * 0.13)))
+        bmesh.ops.translate(bm, verts=sole_verts, vec=Vector((center.x, center.y, zmin + shoe_h * 0.10)))
+        mesh = bpy.data.meshes.new(f"{name}_Shoe_{side}_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+        obj = bpy.data.objects.new(f"{name}_Shoe_{side}", mesh)
+        collection.objects.link(obj)
+        obj.parent = armature
+        obj.matrix_world = body.matrix_world.copy()
+        obj.data.materials.append(_material(f"{name}_Shoe_{side}_Upper", shoe_rgb))
+        obj.data.materials.append(_material(f"{name}_Shoe_{side}_Sole", sole_rgb))
+        for poly in mesh.polygons:
+            poly.material_index = 1 if poly.center.z <= zmin + shoe_h * 0.22 else 0
+            poly.use_smooth = False
+        vg = obj.vertex_groups.new(name=f"foot_{side}")
+        vg.add(list(range(len(mesh.vertices))), 1.0, "REPLACE")
+        mod = obj.modifiers.new("Character_Armature", "ARMATURE")
+        mod.object = armature
+        obj["wardrobe_slot"] = "shoes"
+        obj["character_garment_shell"] = "modeled_low_poly_shoe_with_separate_sole"
+        obj["character_surface_offset_m"] = 0.02
+        result.append(obj)
+    return result
+
 def build_character_wardrobe(*, name, body, armature, collection,
                              shirt_rgb, trousers_rgb, shoe_rgb, hat_rgb=None,
                              hat_style="none"):
