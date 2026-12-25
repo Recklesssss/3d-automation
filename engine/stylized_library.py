@@ -984,8 +984,10 @@ def build_stylized_character(
         shoe_rgb=spec.shoe_rgb,
         hat_rgb=spec.hair_rgb,
         hat_style=spec.hat_style,
+        archetype=spec.archetype,
+        sole_rgb=spec.sole_rgb,
     )
-    armature["character_wardrobe_stage"] = "rig_bound_surface_shells_v1"
+    armature["character_wardrobe_stage"] = "archetype_specific_wardrobe_v2"
     armature["character_wardrobe_slots"] = ["shirt", "trousers", "shoes", "hat"]
 
     return finalize_character_assembly(armature, [body, *wardrobe], spec)
