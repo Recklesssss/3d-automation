@@ -10,24 +10,91 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["width", "depth", "height", "position", "rotation_deg"],
+        "required": [
+          "width",
+          "depth",
+          "height",
+          "position",
+          "rotation_deg"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "width": { "type": "number", "exclusiveMinimum": 0 },
-          "depth": { "type": "number", "exclusiveMinimum": 0 },
-          "height": { "type": "number", "exclusiveMinimum": 0 },
-          "origin_offset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "depth": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "origin_offset": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
-      "limitations": ["Produces rectangular box geometry prior to further modifiers."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "world_position", "dimensions"]
+      "prerequisites": [
+        "active_scene"
+      ],
+      "limitations": [
+        "Produces rectangular box geometry prior to further modifiers."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "world_position",
+        "dimensions"
+      ]
     },
     {
       "id": "mesh.create_cylinder",
@@ -38,24 +105,90 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["radius", "height", "position", "rotation_deg"],
+        "required": [
+          "radius",
+          "height",
+          "position",
+          "rotation_deg"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "radius": { "type": "number", "exclusiveMinimum": 0 },
-          "height": { "type": "number", "exclusiveMinimum": 0 },
-          "segments": { "type": "integer", "minimum": 3 },
-          "origin_offset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "radius": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 3
+          },
+          "origin_offset": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
-      "limitations": ["Circular cross-section prior to scaling or modification."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "world_position", "dimensions"]
+      "prerequisites": [
+        "active_scene"
+      ],
+      "limitations": [
+        "Circular cross-section prior to scaling or modification."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "world_position",
+        "dimensions"
+      ]
     },
     {
       "id": "mesh.boolean_difference",
@@ -66,18 +199,42 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["target_object_id", "cutter_object_id"],
+        "required": [
+          "target_object_id",
+          "cutter_object_id"
+        ],
         "properties": {
-          "target_object_id": { "type": "string" },
-          "cutter_object_id": { "type": "string" },
-          "solver": { "type": "string", "enum": ["EXACT", "FAST"] },
-          "delete_cutter": { "type": "boolean" }
+          "target_object_id": {
+            "type": "string"
+          },
+          "cutter_object_id": {
+            "type": "string"
+          },
+          "solver": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "FAST"
+            ]
+          },
+          "delete_cutter": {
+            "type": "boolean"
+          }
         }
       },
-      "prerequisites": ["target_mesh_exists", "cutter_mesh_exists"],
-      "limitations": ["Requires closed manifold cutter mesh for reliable EXACT cuts."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["target_exists_after_cut"]
+      "prerequisites": [
+        "target_mesh_exists",
+        "cutter_mesh_exists"
+      ],
+      "limitations": [
+        "Requires closed manifold cutter mesh for reliable EXACT cuts."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "target_exists_after_cut"
+      ]
     },
     {
       "id": "object.set_parent",
@@ -88,17 +245,35 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["child_id", "parent_id"],
+        "required": [
+          "child_id",
+          "parent_id"
+        ],
         "properties": {
-          "child_id": { "type": "string" },
-          "parent_id": { "type": "string" },
-          "keep_world_transform": { "type": "boolean" }
+          "child_id": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "keep_world_transform": {
+            "type": "boolean"
+          }
         }
       },
-      "prerequisites": ["child_exists", "parent_exists"],
-      "limitations": ["Must not introduce parent cycles."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["parent_engine_id"]
+      "prerequisites": [
+        "child_exists",
+        "parent_exists"
+      ],
+      "limitations": [
+        "Must not introduce parent cycles."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "parent_engine_id"
+      ]
     },
     {
       "id": "material.assign_pbr",
@@ -109,24 +284,74 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["target_id", "material_id"],
+        "required": [
+          "target_id",
+          "material_id"
+        ],
         "properties": {
-          "target_id": { "type": "string" },
-          "material_id": { "type": "string" },
-          "material_name": { "type": "string" },
-          "base_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "roughness": { "type": "number", "minimum": 0, "maximum": 1 },
-          "metallic": { "type": "number", "minimum": 0, "maximum": 1 },
-          "alpha": { "type": "number", "minimum": 0, "maximum": 1 },
-          "transmission": { "type": "number", "minimum": 0, "maximum": 1 },
-          "emission_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "emission_strength": { "type": "number", "minimum": 0 }
+          "target_id": {
+            "type": "string"
+          },
+          "material_id": {
+            "type": "string"
+          },
+          "material_name": {
+            "type": "string"
+          },
+          "base_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "roughness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "metallic": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "alpha": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "transmission": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "emission_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "emission_strength": {
+            "type": "number",
+            "minimum": 0
+          }
         }
       },
-      "prerequisites": ["target_mesh_exists"],
-      "limitations": ["Assigns to material slot 0 only."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["material_assigned"]
+      "prerequisites": [
+        "target_mesh_exists"
+      ],
+      "limitations": [
+        "Assigns to material slot 0 only."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "material_assigned"
+      ]
     },
     {
       "id": "animation.keyframe_transform",
@@ -137,33 +362,88 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["target_id", "keyframes"],
+        "required": [
+          "target_id",
+          "keyframes"
+        ],
         "properties": {
-          "target_id": { "type": "string" },
-          "fps": { "type": "integer", "minimum": 1 },
-          "frame_start": { "type": "integer" },
-          "frame_end": { "type": "integer" },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
+          "target_id": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "frame_start": {
+            "type": "integer"
+          },
+          "frame_end": {
+            "type": "integer"
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
           "keyframes": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["frame"],
+              "required": [
+                "frame"
+              ],
               "properties": {
-                "frame": { "type": "integer" },
-                "location": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+                "frame": {
+                  "type": "integer"
+                },
+                "location": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "rotation_deg": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "scale": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                }
               }
             }
           }
         }
       },
-      "prerequisites": ["target_exists"],
-      "limitations": ["Keyframes rotate around the object's configured origin/pivot."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["sampled_frame_rotation"]
+      "prerequisites": [
+        "target_exists"
+      ],
+      "limitations": [
+        "Keyframes rotate around the object's configured origin/pivot."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "sampled_frame_rotation"
+      ]
     },
     {
       "id": "scene.create_camera",
@@ -174,22 +454,72 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["position", "rotation_deg"],
+        "required": [
+          "position",
+          "rotation_deg"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "lens_mm": { "type": "number", "exclusiveMinimum": 0 },
-          "set_active": { "type": "boolean" },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "lens_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "set_active": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
+      "prerequisites": [
+        "active_scene"
+      ],
       "limitations": [],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "world_position"]
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "world_position"
+      ]
     },
     {
       "id": "scene.create_light",
@@ -200,23 +530,88 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["light_type", "energy", "position", "rotation_deg"],
+        "required": [
+          "light_type",
+          "energy",
+          "position",
+          "rotation_deg"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "light_type": { "type": "string", "enum": ["SUN", "POINT", "SPOT", "AREA"] },
-          "energy": { "type": "number", "minimum": 0 },
-          "color": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "light_type": {
+            "type": "string",
+            "enum": [
+              "SUN",
+              "POINT",
+              "SPOT",
+              "AREA"
+            ]
+          },
+          "energy": {
+            "type": "number",
+            "minimum": 0
+          },
+          "color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
+      "prerequisites": [
+        "active_scene"
+      ],
       "limitations": [],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "world_position"]
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "world_position"
+      ]
     },
     {
       "id": "output.save_blend",
@@ -227,15 +622,26 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["filepath"],
+        "required": [
+          "filepath"
+        ],
         "properties": {
-          "filepath": { "type": "string", "minLength": 1 }
+          "filepath": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
-      "prerequisites": ["active_scene"],
+      "prerequisites": [
+        "active_scene"
+      ],
       "limitations": [],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["artifact_exists"]
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "artifact_exists"
+      ]
     },
     {
       "id": "output.render_frame",
@@ -246,22 +652,58 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["filepath"],
+        "required": [
+          "filepath"
+        ],
         "properties": {
-          "filepath": { "type": "string", "minLength": 1 },
-          "frame": { "type": "integer" },
-          "resolution_x": { "type": "integer", "minimum": 16 },
-          "resolution_y": { "type": "integer", "minimum": 16 },
-          "render_engine": { "type": "string" },
-          "samples": { "type": "integer", "minimum": 1 },
-          "world_color": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "world_strength": { "type": "number", "minimum": 0 }
+          "filepath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "resolution_x": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "resolution_y": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "render_engine": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "world_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "world_strength": {
+            "type": "number",
+            "minimum": 0
+          }
         }
       },
-      "prerequisites": ["active_camera"],
-      "limitations": ["Headless Workbench/EEVEE availability depends on host graphics drivers."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["artifact_exists"]
+      "prerequisites": [
+        "active_camera"
+      ],
+      "limitations": [
+        "Headless Workbench/EEVEE availability depends on host graphics drivers."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "artifact_exists"
+      ]
     },
     {
       "id": "character.create_humanoid_rigged",
@@ -272,28 +714,126 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["position", "rotation_deg", "height", "shirt_color", "trousers_color", "shoe_color"],
+        "required": [
+          "position",
+          "rotation_deg",
+          "height",
+          "shirt_color",
+          "trousers_color",
+          "shoe_color"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "variant": { "type": "string", "enum": ["male", "female"] },
-          "height": { "type": "number", "exclusiveMinimum": 0 },
-          "has_ponytail": { "type": "boolean" },
-          "shirt_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "trousers_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "shoe_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "skin_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "hair_color": { "type": "array", "minItems": 3, "maxItems": 4, "items": { "type": "number" } },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "has_ponytail": {
+            "type": "boolean"
+          },
+          "shirt_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "trousers_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "shoe_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "skin_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "hair_color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
-      "limitations": ["Stylized low-poly geometry intended for rigging and animation testing."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "world_position", "armature_bone_count"]
+      "prerequisites": [
+        "active_scene"
+      ],
+      "limitations": [
+        "Stylized low-poly geometry intended for rigging and animation testing."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "world_position",
+        "armature_bone_count"
+      ]
     },
     {
       "id": "animation.keyframe_pose",
@@ -304,33 +844,85 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["target_id", "keyframes"],
+        "required": [
+          "target_id",
+          "keyframes"
+        ],
         "properties": {
-          "target_id": { "type": "string" },
-          "fps": { "type": "integer", "minimum": 1 },
-          "frame_start": { "type": "integer" },
-          "frame_end": { "type": "integer" },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
+          "target_id": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "frame_start": {
+            "type": "integer"
+          },
+          "frame_end": {
+            "type": "integer"
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
           "keyframes": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["frame"],
+              "required": [
+                "frame"
+              ],
               "properties": {
-                "frame": { "type": "integer" },
-                "object_location": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "object_rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                "bones": { "type": "object" }
+                "frame": {
+                  "type": "integer"
+                },
+                "object_location": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "object_rotation_deg": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "bones": {
+                  "type": "object"
+                }
               }
             }
           }
         }
       },
-      "prerequisites": ["target_armature_exists"],
-      "limitations": ["Uses Euler pose bone rotations in bone-local coordinates."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["sampled_frame_rotation", "scene_fps", "frame_range"]
+      "prerequisites": [
+        "target_armature_exists"
+      ],
+      "limitations": [
+        "Uses Euler pose bone rotations in bone-local coordinates."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "sampled_frame_rotation",
+        "scene_fps",
+        "frame_range"
+      ]
     },
     {
       "id": "sculpt.create_dragon_head",
@@ -341,26 +933,84 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["position", "rotation_deg", "scale_factor"],
+        "required": [
+          "position",
+          "rotation_deg",
+          "scale_factor"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "scale_factor": { "type": "number", "exclusiveMinimum": 0 },
-          "voxel_size": { "type": "number", "exclusiveMinimum": 0 },
-          "jaw_open_deg": { "type": "number" },
-          "displacement_strength": { "type": "number", "minimum": 0 },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "scale_factor": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "voxel_size": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "jaw_open_deg": {
+            "type": "number"
+          },
+          "displacement_strength": {
+            "type": "number",
+            "minimum": 0
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
+      "prerequisites": [
+        "active_scene"
+      ],
       "limitations": [
         "Procedural organic sculpting approximates directional scale flow and hand-carved wrinkles rather than matching a bespoke ZBrush hero sculpt."
       ],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "world_position", "high_res_vertex_count"]
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "world_position",
+        "high_res_vertex_count"
+      ]
     },
     {
       "id": "production.build_records_short",
@@ -371,28 +1021,88 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["position", "rotation_deg", "fps", "frame_start", "frame_end"],
+        "required": [
+          "position",
+          "rotation_deg",
+          "fps",
+          "frame_start",
+          "frame_end"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "fps": { "type": "integer", "minimum": 1 },
-          "frame_start": { "type": "integer" },
-          "frame_end": { "type": "integer" },
-          "resolution_x": { "type": "integer", "minimum": 16 },
-          "resolution_y": { "type": "integer", "minimum": 16 },
-          "voiceover_path": { "type": "string" },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "euler_order": { "type": "string", "enum": ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"] },
-          "scale": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "frame_start": {
+            "type": "integer"
+          },
+          "frame_end": {
+            "type": "integer"
+          },
+          "resolution_x": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "resolution_y": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "voiceover_path": {
+            "type": "string"
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
+      "prerequisites": [
+        "active_scene"
+      ],
       "limitations": [
         "Uses stylized procedural character geometry and simplified facial pose controls.",
         "Dynamic tether uses Hook modifiers bound to character hand bones rather than cloth/rope physics simulation."
       ],
-      "compatibility": { "blender_min": "4.0.0" },
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
       "verification_support": [
         "exists_by_engine_id",
         "scene_fps",
@@ -411,25 +1121,206 @@
       "status": "validated",
       "parameters_schema": {
         "type": "object",
-        "required": ["archetype", "position", "rotation_deg"],
+        "required": [
+          "archetype",
+          "position",
+          "rotation_deg"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "collection": { "type": "string" },
-          "archetype": { "type": "string", "enum": ["child", "adult_male", "adult_female"] },
-          "hair_style": { "type": "string", "enum": ["short_bangs", "quiff", "ponytail", "bun"] },
-          "shirt_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "shorts_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "shoe_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "skin_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "hair_rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "position": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-          "rotation_deg": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "archetype": {
+            "type": "string",
+            "enum": [
+              "child",
+              "adult_male",
+              "adult_female"
+            ]
+          },
+          "hair_style": {
+            "type": "string",
+            "enum": [
+              "short_bangs",
+              "quiff",
+              "ponytail",
+              "bun"
+            ]
+          },
+          "shirt_rgb": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "shorts_rgb": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "shoe_rgb": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "skin_rgb": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "hair_rgb": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
         }
       },
-      "prerequisites": ["active_scene"],
-      "limitations": ["Flat-shaded faceted low-poly YouTube Shorts house style."],
-      "compatibility": { "blender_min": "4.0.0" },
-      "verification_support": ["exists_by_engine_id", "armature_bone_count"]
+      "prerequisites": [
+        "active_scene"
+      ],
+      "limitations": [
+        "Flat-shaded faceted low-poly YouTube Shorts house style."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id",
+        "armature_bone_count"
+      ]
+    },
+    {
+      "id": "text.create",
+      "version": "1.0.0",
+      "name": "Create 3D Text",
+      "category": "text",
+      "description": "Creates editable Blender font text geometry with explicit text, size, alignment, color and transform.",
+      "status": "validated",
+      "parameters_schema": {
+        "type": "object",
+        "required": [
+          "body",
+          "size",
+          "position",
+          "rotation_deg"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "LEFT",
+              "CENTER",
+              "RIGHT"
+            ]
+          },
+          "extrude": {
+            "type": "number",
+            "minimum": 0
+          },
+          "color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "rotation_deg": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "euler_order": {
+            "type": "string",
+            "enum": [
+              "XYZ",
+              "XZY",
+              "YXZ",
+              "YZX",
+              "ZXY",
+              "ZYX"
+            ]
+          },
+          "scale": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "prerequisites": [
+        "active_scene"
+      ],
+      "limitations": [
+        "Uses Blender's built-in font; font family customization is not exposed."
+      ],
+      "compatibility": {
+        "blender_min": "4.0.0"
+      },
+      "verification_support": [
+        "exists_by_engine_id"
+      ]
     }
   ]
 }
