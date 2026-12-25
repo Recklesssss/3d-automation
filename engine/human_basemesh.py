@@ -235,7 +235,7 @@ def create_reference_body(
     material,
     *,
     target_height,
-    decimate_ratio=0.40,
+    decimate_ratio=0.06,
 ):
     """Create the complete human body from the vendored MakeHuman body group.
 
