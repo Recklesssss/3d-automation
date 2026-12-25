@@ -22,6 +22,7 @@ from mathutils import Euler, Matrix, Vector
 from character_spec import CharacterSpec, resolve_profile
 from character_geometry import add_ellipsoid, add_tapered_form, loft_rings, oval_ring
 from character_assembly import finalize_character_assembly
+from character_wardrobe import build_character_wardrobe
 from character_parts import (
     build_chunky_hair_bmesh,
     torso_clothing_rings,
