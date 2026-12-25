@@ -1047,15 +1047,21 @@ def _clear_scene():
 
 def generate_library_files():
     LIB_DIR.mkdir(parents=True, exist_ok=True)
+    template_dir = ROOT / "character_templates"
     specs = [
-        ("stylized_child_rigged.blend", "ChildBase", dict(archetype="child", hair_style="short_bangs", shirt_rgb=(0.10, 0.40, 0.88), trousers_rgb=(0.18, 0.28, 0.44), shoe_rgb=(0.86, 0.16, 0.18))),
-        ("stylized_adult_male_rigged.blend", "AdultMaleBase", dict(archetype="adult_male", hair_style="quiff", shirt_rgb=(0.95, 0.44, 0.10), trousers_rgb=(0.44, 0.14, 0.16), shoe_rgb=(0.88, 0.18, 0.18))),
-        ("stylized_adult_female_rigged.blend", "AdultFemaleBase", dict(archetype="adult_female", hair_style="ponytail", shirt_rgb=(0.84, 0.26, 0.36), trousers_rgb=(0.16, 0.20, 0.28), shoe_rgb=(0.90, 0.90, 0.92))),
+        ("stylized_child_rigged.blend", "ChildBase", "child.json"),
+        ("stylized_adult_male_rigged.blend", "AdultMaleBase", "adult_male.json"),
+        ("stylized_adult_female_rigged.blend", "AdultFemaleBase", "adult_female.json"),
     ]
-    for fname, cname, kwargs in specs:
+    for fname, cname, template_name in specs:
+        template_path = template_dir / template_name
+        if not template_path.is_file():
+            raise FileNotFoundError(f"Character template is missing: {template_path}")
+        with template_path.open("r", encoding="utf-8") as handle:
+            template_spec = CharacterSpec.from_mapping(json.load(handle))
         _clear_scene()
         col = _col(cname)
-        build_stylized_character(cname, col, **kwargs)
+        build_stylized_character(cname, col, spec=template_spec)
         bpy.ops.wm.save_as_mainfile(filepath=str((LIB_DIR / fname).resolve()))
         print("SAVED_LIB:", fname)
 
