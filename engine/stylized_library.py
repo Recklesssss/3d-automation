@@ -720,6 +720,7 @@ def build_stylized_character(
     *,
     archetype: str = "child",
     hair_style: str = "short_bangs",
+    hat_style: str = "none",
     shirt_rgb=(0.10, 0.40, 0.88),
     trousers_rgb=(0.18, 0.28, 0.44),
     shorts_rgb=None,
@@ -730,18 +731,12 @@ def build_stylized_character(
     engine_id: str | None = None,
     spec: CharacterSpec | dict | None = None,
 ):
-    """Build the complete-body reference foundation, without detail layers.
-
-    The complete MakeHuman body is the sole character geometry foundation in
-    this stage. It uses the vendored HM08 source, a 0.06 collapse-decimation
-    target (half the previous 0.12 setting), flat shading, and the manual
-    19-bone reference rig. Facial parts, hair, clothing, shoes, and decorative
-    meshes remain deferred until the base silhouette and facet style are accepted.
-    """
+    """Build a MakeHuman-derived faceted character with rig-bound wardrobe shells."""
     if spec is None:
         spec = CharacterSpec(
             archetype=archetype,
             hair_style=hair_style,
+            hat_style=hat_style,
             shirt_rgb=tuple(shirt_rgb),
             trousers_rgb=tuple(shorts_rgb if shorts_rgb is not None else trousers_rgb),
             shoe_rgb=tuple(shoe_rgb),
@@ -753,6 +748,7 @@ def build_stylized_character(
         merged = {
             "archetype": archetype,
             "hair_style": hair_style,
+            "hat_style": hat_style,
             "shirt_rgb": tuple(shirt_rgb),
             "trousers_rgb": tuple(shorts_rgb if shorts_rgb is not None else trousers_rgb),
             "shoe_rgb": tuple(shoe_rgb),
