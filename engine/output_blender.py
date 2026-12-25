@@ -609,8 +609,12 @@ def _exec_create_camera(op: dict) -> dict:
     cam_obj["engine_id"] = target_id
     _link_object(cam_obj, p.get("collection"))
     _apply_transform(cam_obj, p)
+    scene = bpy.context.scene
     if p.get("set_active", True):
-        bpy.context.scene.camera = cam_obj
+        scene.camera = cam_obj
+    for frame in sorted({int(value) for value in p.get("cut_frames", [])}):
+        marker = scene.timeline_markers.new(f"CAMERA_CUT_{target_id}", frame=frame)
+        marker.camera = cam_obj
     return {"affected_engine_ids": [target_id]}
 
 
