@@ -447,6 +447,40 @@ def _exec_create_humanoid_rigged(op: dict) -> dict:
     return {"affected_engine_ids": affected}
 
 
+def _exec_spawn_stylized_character(op: dict) -> dict:
+    """Instantiate the shared faceted character library through a registered capability."""
+    p = op["parameters"]
+    target_id = op["target_id"]
+    name = p.get("name", target_id)
+    collection_name = p.get("collection", name)
+    col = _get_or_create_collection(collection_name)
+
+    engine_dir = str(Path(__file__).resolve().parent)
+    if engine_dir not in sys.path:
+        sys.path.insert(0, engine_dir)
+    import stylized_library as lib
+
+    arm_obj = lib.build_stylized_character(
+        name,
+        col,
+        archetype=p.get("archetype", "adult_male"),
+        hair_style=p.get("hair_style", "short_bangs"),
+        shirt_rgb=tuple(p.get("shirt_rgb", [0.10, 0.40, 0.88])),
+        shorts_rgb=tuple(p.get("shorts_rgb", [0.18, 0.28, 0.44])),
+        shoe_rgb=tuple(p.get("shoe_rgb", [0.86, 0.16, 0.18])),
+        skin_rgb=tuple(p.get("skin_rgb", [0.94, 0.76, 0.63])),
+        hair_rgb=tuple(p.get("hair_rgb", [0.30, 0.18, 0.11])),
+        engine_id=target_id,
+    )
+    _apply_transform(arm_obj, p)
+    if len(arm_obj.data.bones) != 19:
+        raise RuntimeError(
+            f"Stylized character '{target_id}' expected 19 bones, "
+            f"found {len(arm_obj.data.bones)}."
+        )
+    return {"affected_engine_ids": [target_id]}
+
+
 def _exec_keyframe_pose(op: dict, sampled_frames_by_id: dict) -> dict:
     p = op["parameters"]
     target_id = p["target_id"]
@@ -767,6 +801,8 @@ def run_execute(batch: dict) -> dict:
                 info = _exec_keyframe_transform(op, sampled_frames_by_id)
             elif cap_id == "character.create_humanoid_rigged":
                 info = _exec_create_humanoid_rigged(op)
+            elif cap_id == "library.spawn_stylized_character":
+                info = _exec_spawn_stylized_character(op)
             elif cap_id == "animation.keyframe_pose":
                 info = _exec_keyframe_pose(op, sampled_frames_by_id)
             elif cap_id == "sculpt.create_dragon_head":
