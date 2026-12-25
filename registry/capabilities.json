@@ -1126,7 +1126,7 @@
       "version": "1.0.0",
       "name": "Spawn MakeHuman-Derived Faceted Character Base",
       "category": "character",
-      "description": "Instantiates the vendored MakeHuman HM08 complete-body reference mesh, converts it to the project coordinate system, applies 0.06 whole-body collapse decimation with flat-shaded triangulated facets, and rebuilds the user's manually corrected 19-bone rig with normalized joint-local skin weights. The current stage is the base body only; clothing, hair, and facial-detail layers are not included.",
+      "description": "Instantiates the vendored MakeHuman HM08 complete-body reference mesh, applies archetype-specific body proportions, 0.06 whole-body collapse decimation, flat-shaded facets, and the manually corrected 19-bone rig. Adds independently editable, rig-bound shirt, trousers, and shoe surface shells; an optional fitted skull cap can be selected.",
       "status": "registered",
       "parameters_schema": {
         "type": "object",
@@ -1214,6 +1214,13 @@
             "items": {
               "type": "number"
             }
+          },
+          "hat_style": {
+            "type": "string",
+            "enum": [
+              "none",
+              "skull_cap"
+            ]
           }
         }
       },
@@ -1221,7 +1228,9 @@
         "active_scene"
       ],
       "limitations": [
-        "Base-body stage only; clothing, hair, and facial-detail layers are not included.",
+        "Clothing is currently fitted surface-shell geometry derived from the source body; tailored cuts, collars, cuffs, pockets, and layered garment patterns are not yet available.",
+        "Optional headwear currently provides a fitted skull cap only; brims and other hat silhouettes are not yet available.",
+        "Hair style metadata is retained but separate hair geometry is not yet included in this MakeHuman-base builder.",
         "Requires assets/reference/makehuman_base.obj and assets/reference/manual_humanoid_rig.json."
       ],
       "compatibility": {
