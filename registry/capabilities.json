@@ -1228,7 +1228,7 @@
       "name": "Create 3D Text",
       "category": "text",
       "description": "Creates editable Blender font text geometry with explicit text, size, alignment, color and transform.",
-      "status": "validated",
+      "status": "registered",
       "parameters_schema": {
         "type": "object",
         "required": [
