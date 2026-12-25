@@ -392,6 +392,7 @@ class MiddleLayerEngine:
                     "name": obj.get("name", oid),
                     "archetype": props.get("archetype", "adult_male"),
                     "hair_style": props.get("hair_style", "short_bangs"),
+                    "hat_style": props.get("hat_style", "none"),
                     "shirt_rgb": props.get("shirt_rgb", [0.10, 0.40, 0.88]),
                     "shorts_rgb": props.get("shorts_rgb", [0.18, 0.28, 0.44]),
                     "shoe_rgb": props.get("shoe_rgb", [0.86, 0.16, 0.18]),
