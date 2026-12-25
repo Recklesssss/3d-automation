@@ -1,0 +1,34 @@
+{
+  "archetype": "adult_female",
+  "hair_style": "ponytail",
+  "shirt_rgb": [
+    0.56,
+    0.25,
+    0.32
+  ],
+  "trousers_rgb": [
+    0.16,
+    0.18,
+    0.23
+  ],
+  "shoe_rgb": [
+    0.12,
+    0.12,
+    0.14
+  ],
+  "sole_rgb": [
+    0.12,
+    0.12,
+    0.13
+  ],
+  "skin_rgb": [
+    0.78,
+    0.6,
+    0.48
+  ],
+  "hair_rgb": [
+    0.18,
+    0.11,
+    0.08
+  ]
+}
