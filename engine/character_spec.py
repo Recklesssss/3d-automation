@@ -51,12 +51,14 @@ PROFILE_DATA = {
     },
 }
 HAIR_STYLES = {"short_bangs", "quiff", "ponytail", "bun"}
+HAT_STYLES = {"none", "skull_cap"}
 
 @dataclass(frozen=True)
 class CharacterSpec:
     """Complete deterministic input for one reusable character build."""
     archetype: str = "child"
     hair_style: str = "short_bangs"
+    hat_style: str = "none"
     shirt_rgb: tuple[float, float, float] = (0.10, 0.40, 0.88)
     trousers_rgb: tuple[float, float, float] = (0.18, 0.28, 0.44)
     shoe_rgb: tuple[float, float, float] = (0.86, 0.16, 0.18)
@@ -71,6 +73,8 @@ class CharacterSpec:
             raise ValueError(f"Unsupported character archetype: {self.archetype!r}")
         if self.hair_style not in HAIR_STYLES:
             raise ValueError(f"Unsupported hair style: {self.hair_style!r}")
+        if self.hat_style not in HAT_STYLES:
+            raise ValueError(f"Unsupported hat style: {self.hat_style!r}")
         if self.height is not None and (not math.isfinite(self.height) or self.height <= 0):
             raise ValueError("Character height must be a positive finite number.")
         for name in ("shirt_rgb", "trousers_rgb", "shoe_rgb", "sole_rgb", "skin_rgb", "hair_rgb"):
@@ -92,7 +96,7 @@ class CharacterSpec:
 
     def to_dict(self) -> dict:
         return {
-            "archetype": self.archetype, "hair_style": self.hair_style,
+            "archetype": self.archetype, "hair_style": self.hair_style, "hat_style": self.hat_style,
             "shirt_rgb": list(self.shirt_rgb), "trousers_rgb": list(self.trousers_rgb),
             "shoe_rgb": list(self.shoe_rgb), "sole_rgb": list(self.sole_rgb),
             "skin_rgb": list(self.skin_rgb), "hair_rgb": list(self.hair_rgb),
