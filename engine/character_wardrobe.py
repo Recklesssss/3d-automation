@@ -52,7 +52,7 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
     remap = {old: new for new, old in enumerate(used)}
     mesh = bpy.data.meshes.new(name + "_Mesh")
     mesh.from_pydata(
-        [tuple(body.data.vertices[i].co + body.data.vertices[i].normal.normalized() * surface_offset) for i in used], [],
+        [tuple(((body.data.vertices[i].co + body.data.vertices[i].normal.normalized() * surface_offset).x * radial_expansion, (body.data.vertices[i].co + body.data.vertices[i].normal.normalized() * surface_offset).y * depth_expansion, (body.data.vertices[i].co + body.data.vertices[i].normal.normalized() * surface_offset).z)) for i in used], [],
         [tuple(remap[i] for i in poly.vertices) for poly in selected],
     )
     mesh.validate(clean_customdata=False)
