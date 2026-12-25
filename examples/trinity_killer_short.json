@@ -4,7 +4,7 @@
     "project_id": "proj_trinity_short",
     "name": "Trinity Killer | Would You Survive?",
     "proposal_id": "prop_trinity_short",
-    "proposal_version": 1,
+    "proposal_version": 2,
     "conventions": {
       "units": "meters",
       "unit_scale": 1,
@@ -3270,12 +3270,6 @@
         "reason": "The current pose capability exposes bone keyframes but no IK or procedural sitting constraints."
       },
       {
-        "field": "opening.child_head_marker",
-        "value": "A clearly visible red arrow graphic positioned above and aimed directly at the child's head during the opening arcade shot. Keep it visually separate from the character silhouette and readable in the vertical frame.",
-        "classification": "user_provided",
-        "reason": "Explicit visual direction from the user for the opening shot."
-      },
-      {
         "field": "camera_coverage",
         "value": "Single animated camera with multiple reframings; true camera cuts are not currently supported by the registered engine.",
         "classification": "ai_inferred",
@@ -3286,6 +3280,13 @@
         "value": "Individual stylized character miniatures mounted over separate photograph cards.",
         "classification": "ai_inferred",
         "reason": "No image-texture or photograph-image capability is registered on this branch."
+      },
+      {
+        "field": "opening.child_head_marker",
+        "target_id": "child_marker_shaft",
+        "value": "A clearly visible red downward-pointing arrow above the child's head, assembled from a shaft and two angled arrowhead strokes.",
+        "classification": "user_provided",
+        "reason": "Explicit user direction for the opening arcade shot."
       }
     ],
     "unresolved_items": [
