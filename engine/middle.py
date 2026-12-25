@@ -320,6 +320,7 @@ class MiddleLayerEngine:
                     "name": obj.get("name", oid),
                     "lens_mm": float(props.get("lens_mm", 35.0)),
                     "set_active": bool(props.get("set_active", True)),
+                    "cut_frames": [int(frame) for frame in props.get("cut_frames", [])],
                     "position": tr["position"],
                     "rotation_deg": tr["rotation_deg"],
                     "euler_order": tr["euler_order"],
