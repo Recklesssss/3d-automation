@@ -677,9 +677,10 @@ def build_stylized_character(
     """Build the complete-body reference foundation, without detail layers.
 
     The complete MakeHuman body is the sole character geometry foundation in
-    this stage. Facial parts, hair, clothing, shoes, and decorative meshes are
-    intentionally deferred until the whole-body silhouette and facet style
-    have been accepted.
+    this stage. It uses the vendored HM08 source, a 0.06 collapse-decimation
+    target (half the previous 0.12 setting), flat shading, and the manual
+    19-bone reference rig. Facial parts, hair, clothing, shoes, and decorative
+    meshes remain deferred until the base silhouette and facet style are accepted.
     """
     if spec is None:
         spec = CharacterSpec(
