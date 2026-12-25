@@ -1966,6 +1966,12 @@
         "value": "standing restrained pose rather than fully seated",
         "classification": "ai_inferred",
         "reason": "The current pose capability exposes bone keyframes but no IK or procedural sitting constraints."
+      },
+      {
+        "field": "opening.child_head_marker",
+        "value": "A clearly visible red arrow graphic positioned above and aimed directly at the child's head during the opening arcade shot. Keep it visually separate from the character silhouette and readable in the vertical frame.",
+        "classification": "user_provided",
+        "reason": "Explicit visual direction from the user for the opening shot."
       }
     ],
     "unresolved_items": [
