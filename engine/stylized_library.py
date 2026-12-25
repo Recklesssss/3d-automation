@@ -14,6 +14,16 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+import sys
+
+# Blender's --python runner does not consistently add the script directory to
+# sys.path. Resolve this module's sibling engine modules explicitly.
+ENGINE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = ENGINE_DIR.parent
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 import bpy
 import bmesh
