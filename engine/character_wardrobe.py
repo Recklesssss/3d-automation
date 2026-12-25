@@ -36,6 +36,11 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
     if height <= 0:
         raise RuntimeError("Character base has invalid vertical bounds.")
     group_map = {g.index: g.name for g in body.vertex_groups}
+    body.data.update()
+    # The body is already reduced to the approved low-poly density. Do not
+    # decimate garment shells a second time: that would collapse them into
+    # sparse patches and expose the body through large holes.
+    surface_offset = max(0.006, height * 0.008)
     selected = []
     for poly in body.data.polygons:
         z = sum(body.data.vertices[i].co.z for i in poly.vertices) / len(poly.vertices) / height
@@ -47,7 +52,7 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
     remap = {old: new for new, old in enumerate(used)}
     mesh = bpy.data.meshes.new(name + "_Mesh")
     mesh.from_pydata(
-        [tuple(body.data.vertices[i].co) for i in used], [],
+        [tuple(body.data.vertices[i].co + body.data.vertices[i].normal.normalized() * surface_offset) for i in used], [],
         [tuple(remap[i] for i in poly.vertices) for poly in selected],
     )
     mesh.validate(clean_customdata=False)
@@ -72,19 +77,18 @@ def _make_shell(name, body, armature, collection, wanted_groups, height_range,
             if group_name:
                 target_groups[group_name].add([remap[old_index]], float(assignment.weight), "REPLACE")
     obj.data.materials.append(_material(name + "_Material", rgb))
-    decimate = obj.modifiers.new("Faceted_Garment_Decimation", "DECIMATE")
-    decimate.ratio = 0.06
     arm = obj.modifiers.new("Character_Armature", "ARMATURE")
     arm.object = armature
     solidify = obj.modifiers.new("Garment_Thickness", "SOLIDIFY")
     solidify.thickness = float(thickness)
-    solidify.offset = 0.0
+    solidify.offset = 1.0
     for face in obj.data.polygons:
         face.use_smooth = False
     obj["character_component"] = name
     obj["character_source_mesh"] = body.name
     obj["character_geometry_style"] = "makehuman_surface_shell_facets"
-    obj["character_decimate_ratio"] = 0.06
+    obj["character_surface_offset_m"] = float(surface_offset)
+    obj["character_garment_shell"] = "outward_offset_from_body_surface"
     obj["character_source_face_count"] = len(selected)
     obj["wardrobe_slot"] = name.rsplit("_", 1)[-1].lower()
     return obj
