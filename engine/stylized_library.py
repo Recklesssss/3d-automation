@@ -367,6 +367,11 @@ def _build_legacy_stylized_character(
     hair_rgb=(0.30, 0.18, 0.11),
     engine_id: str | None = None,
     spec: CharacterSpec | dict | None = None,
+    hair_cfg: dict | None = None,
+    facial_hair_cfg: dict | None = None,
+    eyebrows_cfg: dict | None = None,
+    age_appearance: str = "adult",
+    face_preset: str = "neutral",
 ):
     if shorts_rgb is not None:
         trousers_rgb = shorts_rgb
@@ -740,6 +745,11 @@ def build_stylized_character(
     hair_rgb=(0.30, 0.18, 0.11),
     engine_id: str | None = None,
     spec: CharacterSpec | dict | None = None,
+    hair_cfg: dict | None = None,
+    facial_hair_cfg: dict | None = None,
+    eyebrows_cfg: dict | None = None,
+    age_appearance: str = "adult",
+    face_preset: str = "neutral",
 ):
     """Build a MakeHuman-derived faceted character with rig-bound wardrobe shells."""
     if spec is None:
@@ -990,7 +1000,25 @@ def build_stylized_character(
     armature["character_wardrobe_stage"] = "archetype_specific_wardrobe_v2"
     armature["character_wardrobe_slots"] = ["shirt", "trousers", "shoes", "hat"]
 
-    return finalize_character_assembly(armature, [body, *wardrobe], spec)
+    extra_features = []
+    if hair_cfg is not None or facial_hair_cfg is not None or eyebrows_cfg is not None or age_appearance != "adult" or face_preset != "neutral":
+        from character_features import apply_character_features
+        h_cfg = dict(hair_cfg) if hair_cfg is not None else {"style": spec.hair_style, "color": spec.hair_rgb}
+        extra_features = apply_character_features(
+            armature,
+            body,
+            col,
+            name,
+            archetype=spec.archetype,
+            hair=h_cfg,
+            facial_hair=facial_hair_cfg,
+            eyebrows=eyebrows_cfg,
+            age_appearance=age_appearance,
+            face_preset=face_preset,
+        )
+        armature["character_features_stage"] = "humans_adapted_v1"
+
+    return finalize_character_assembly(armature, [body, *wardrobe, *extra_features], spec)
 
 
 # ---------------------------------------------------------------------------

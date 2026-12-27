@@ -50,8 +50,15 @@ PROFILE_DATA = {
         "shoe_dimensions": (0.134, 0.300, 0.112),
     },
 }
-HAIR_STYLES = {"short_bangs", "quiff", "ponytail", "bun"}
+HAIR_STYLES = {
+    "none", "buzz", "crop", "curly", "swept", "side_part", "long", "ponytail", "bun", "mohawk",
+    "short", "short_bangs", "quiff", "sidepart",
+}
 HAT_STYLES = {"none", "skull_cap"}
+FACIAL_HAIR_STYLES = {"none", "stubble", "short_beard", "short_sideburns", "chin_strap", "mustache", "goatee", "full_beard"}
+EYEBROW_STYLES = {"none", "normal", "thin", "bushy", "straight"}
+AGE_APPEARANCES = {"child", "young", "adult", "elder"}
+FACE_PRESETS = {"neutral", "rugged", "long", "round", "fine", "broad", "severe", "soft", "jaw"}
 
 @dataclass(frozen=True)
 class CharacterSpec:

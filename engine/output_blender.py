@@ -460,6 +460,30 @@ def _exec_spawn_stylized_character(op: dict) -> dict:
         sys.path.insert(0, engine_dir)
     import stylized_library as lib
 
+    if "outfit" in p and p["outfit"]:
+        import wardrobe_library as wl
+        arm_obj = wl.spawn_normalized_character(
+            name, col,
+            archetype=p.get("archetype", "adult_male"),
+            outfit=p.get("outfit"),
+            hair=p.get("hair"),
+            facial_hair=p.get("facial_hair"),
+            eyebrows=p.get("eyebrows"),
+            age_appearance=p.get("age_appearance", "adult"),
+            face_preset=p.get("face_preset", "neutral"),
+            skin_rgb=tuple(p.get("skin_rgb", [0.90, 0.72, 0.58])),
+            engine_id=target_id,
+        )
+        _apply_transform(arm_obj, p)
+        if len(arm_obj.data.bones) != 19:
+            raise RuntimeError(f"Character '{target_id}' expected 19 bones, found {len(arm_obj.data.bones)}.")
+        return {
+            "object_name": arm_obj.name,
+            "engine_id": target_id,
+            "bone_count": len(arm_obj.data.bones),
+            "verified": True,
+        }
+
     arm_obj = lib.build_stylized_character(
         name,
         col,
@@ -472,6 +496,11 @@ def _exec_spawn_stylized_character(op: dict) -> dict:
         skin_rgb=tuple(p.get("skin_rgb", [0.94, 0.76, 0.63])),
         hair_rgb=tuple(p.get("hair_rgb", [0.30, 0.18, 0.11])),
         engine_id=target_id,
+        hair_cfg=p.get("hair"),
+        facial_hair_cfg=p.get("facial_hair"),
+        eyebrows_cfg=p.get("eyebrows"),
+        age_appearance=p.get("age_appearance", "adult"),
+        face_preset=p.get("face_preset", "neutral"),
     )
     _apply_transform(arm_obj, p)
 

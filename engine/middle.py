@@ -403,6 +403,9 @@ class MiddleLayerEngine:
                     "euler_order": tr["euler_order"],
                     "scale": tr["scale"],
                 }
+                for fk in ("hair", "facial_hair", "eyebrows", "age_appearance", "face_preset", "outfit"):
+                    if fk in props:
+                        params[fk] = props[fk]
                 if obj.get("collection"):
                     params["collection"] = obj["collection"]
                 add_op("library.spawn_stylized_character", params, target_id=oid)

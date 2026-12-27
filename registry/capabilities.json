@@ -1153,11 +1153,90 @@
           "hair_style": {
             "type": "string",
             "enum": [
-              "short_bangs",
-              "quiff",
+              "none",
+              "buzz",
+              "crop",
+              "curly",
+              "swept",
+              "side_part",
+              "long",
               "ponytail",
-              "bun"
+              "bun",
+              "mohawk",
+              "short_bangs",
+              "quiff"
             ]
+          },
+          "hair": {
+            "type": "object",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": ["none", "buzz", "crop", "curly", "swept", "side_part", "long", "ponytail", "bun", "mohawk", "short_bangs", "quiff"]
+              },
+              "color": {
+                "type": ["string", "array"]
+              },
+              "tip_color": {
+                "type": ["string", "array"]
+              },
+              "streak_color": {
+                "type": ["string", "array"]
+              },
+              "streaks": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "ombre": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          },
+          "facial_hair": {
+            "type": "object",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": ["none", "stubble", "short_beard", "short_sideburns", "chin_strap", "mustache", "goatee", "full_beard"]
+              },
+              "color": {
+                "type": ["string", "array"]
+              }
+            }
+          },
+          "eyebrows": {
+            "type": "object",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": ["none", "normal", "thin", "bushy", "straight"]
+              },
+              "color": {
+                "type": ["string", "array"]
+              }
+            }
+          },
+          "age_appearance": {
+            "type": "string",
+            "enum": ["child", "young", "adult", "elder"]
+          },
+          "face_preset": {
+            "type": "string",
+            "enum": ["neutral", "rugged", "long", "round", "fine", "broad", "severe", "soft", "jaw"]
+          },
+          "outfit": {
+            "type": "object",
+            "properties": {
+              "top": {"type": "string", "enum": ["tshirt", "long_sleeve", "button_shirt", "hoodie", "jacket", "pajama_top"]},
+              "bottom": {"type": "string", "enum": ["jeans", "trousers", "shorts", "joggers", "pajama_pants"]},
+              "shoes": {"type": "string", "enum": ["sneakers", "boots", "dress_shoes", "barefoot"]},
+              "top_rgb": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+              "bottom_rgb": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+              "shoe_rgb": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
+            }
           },
           "shirt_rgb": {
             "type": "array",
@@ -1340,6 +1419,54 @@
       "verification_support": [
         "exists_by_engine_id"
       ]
+    },
+    {
+      "id": "animation.apply_motion_clip",
+      "version": "1.0.0",
+      "name": "Apply Essential Human Motion Clip",
+      "category": "animation",
+      "description": "Applies a reusable grounded 19-bone motion clip (Idle_Stand, Walk_Cycle, Run_Cycle, Turn_InPlace, Sit_Chair, Reach_Grab, Talk_Gesture, Wave_Greeting) with stride-matched locomotion.",
+      "status": "validated",
+      "parameters_schema": {
+        "type": "object",
+        "required": ["target_id", "clip_name", "frame_start", "frame_end"],
+        "properties": {
+          "target_id": {"type": "string"},
+          "clip_name": {"type": "string", "enum": ["Idle_Stand", "Walk_Cycle", "Run_Cycle", "Turn_InPlace", "Sit_Chair", "Reach_Grab", "Talk_Gesture", "Wave_Greeting"]},
+          "frame_start": {"type": "integer", "minimum": 1},
+          "frame_end": {"type": "integer", "minimum": 1},
+          "path_points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}}},
+          "floor_z": {"type": "number"},
+          "seat_z": {"type": "number"}
+        }
+      },
+      "prerequisites": ["target_exists", "armature_19_bones"],
+      "limitations": ["Requires standardized 19-bone armature."],
+      "compatibility": {"blender_min": "4.0.0"},
+      "verification_support": ["keyframes_present"]
+    },
+    {
+      "id": "library.spawn_prop",
+      "version": "1.0.0",
+      "name": "Spawn Reference-Grounded Prop",
+      "category": "geometry",
+      "description": "Instantiates a reusable reference-grounded prop from props_library.py with bottom-center origin at Z=0.",
+      "status": "validated",
+      "parameters_schema": {
+        "type": "object",
+        "required": ["prop_type", "position", "rotation_deg"],
+        "properties": {
+          "name": {"type": "string"},
+          "collection": {"type": "string"},
+          "prop_type": {"type": "string", "enum": ["arcade_cabinet", "dining_table", "dining_chair", "interior_door", "toy_locomotive_440", "toy_train_car", "foundation_formwork"]},
+          "position": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+          "rotation_deg": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
+        }
+      },
+      "prerequisites": ["active_scene"],
+      "limitations": ["Props use predefined reference proportions."],
+      "compatibility": {"blender_min": "4.0.0"},
+      "verification_support": ["exists_by_engine_id"]
     }
   ]
 }
