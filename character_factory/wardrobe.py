@@ -105,9 +105,14 @@ class ShoeSpec:
 
 @dataclass(frozen=True)
 class HairSpec:
+    style: str                     # v4: swept/short/ponytail/bun/bald
     cap_half_width: float          # head_width/2 + offset
     cap_half_depth: float          # head_depth/2 + offset
-    cap_top_z: float               # crown + offset
+    cap_top_z: float               # crown + volume height (v4)
+    volume_height: float           # v4: hair mass above crown
+    front_offset: float            # v4: quiff/front mass forward shift
+    tail_length: float             # v4: ponytail length (0 otherwise)
+    bun_radius: float              # v4: bun size (0 otherwise)
     hairline_z: float              # front hairline (forehead)
     hairline_side_z: float         # v2: lower at sides
     hairline_back_z: float         # v2: lowest at back
@@ -243,16 +248,27 @@ def shoe_spec(m: Measurements) -> ShoeSpec:
 
 
 def hair_spec(m: Measurements) -> HairSpec:
-    """Hair cap: head ellipsoid radii + HAIR_OFFSET on every side.
+    """Hair as shaped VOLUME (v4, gap G25), sized from head dims.
 
-    Front hairline at 74% of head height, sides 60%, back 46% —
-    a shaped edge, not the v1 horizontal helmet ring (gap G2).
+    Style comes from the spec via measurements; volume height is a
+    measured field (HAIR_VOLUME_RATIOS). Swept gets a forward quiff
+    shift, ponytail a tail length, bun a bun radius — all explicit
+    functions of head height/width, never a scaled cap mesh.
+    Front hairline at 74% of head height, sides 60%, back 46%.
     """
+    style = m.hair_style
+    # Short crop hugs the skull; swept/ponytail/bun stand prouder.
+    offset = HAIR_OFFSET * (0.7 if style == "short" else 1.4)
     return HairSpec(
-        cap_half_width=m.head_width / 2 + HAIR_OFFSET,
-        cap_half_depth=m.head_depth / 2 + HAIR_OFFSET,
-        cap_top_z=m.z_crown + HAIR_OFFSET,
-        hairline_z=m.z_chin + m.head_height * 0.74,  # v3: was 0.78 (high forehead)
+        style=style,
+        cap_half_width=m.head_width / 2 + offset,
+        cap_half_depth=m.head_depth / 2 + offset,
+        cap_top_z=m.z_crown + m.hair_volume_height,
+        volume_height=m.hair_volume_height,
+        front_offset=m.head_depth * (0.10 if style == "swept" else 0.03),
+        tail_length=m.head_height * 1.45 if style == "ponytail" else 0.0,
+        bun_radius=m.head_width * 0.30 if style == "bun" else 0.0,
+        hairline_z=m.z_chin + m.head_height * 0.74,
         hairline_side_z=m.z_chin + m.head_height * 0.60,
         hairline_back_z=m.z_chin + m.head_height * 0.46,
     )

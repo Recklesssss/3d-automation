@@ -153,6 +153,59 @@ HAND_WIDTH_RATIO = 0.44
 HAND_THICKNESS_RATIO = 0.13
 HEAD_DEPTH_RATIO = 0.87
 
+# --- Face model (v4, REFERENCE.md G20-G27) -------------------------------
+# Ratios read off Bruk's design board (stylized realism: bigger eyes
+# and stronger brows than anatomy, features INSET into face planes).
+# Heights are fractions of head height above the chin.
+FACE_MOUTH_Z = 0.20        # mouth line
+FACE_NOSE_BASE_Z = 0.33    # underside of nose
+FACE_NOSE_TIP_Z = 0.39
+FACE_NOSE_BRIDGE_Z = 0.60  # bridge starts between the brows
+FACE_CHEEK_Z = 0.44        # cheekbone widest point
+FACE_JAW_Z = 0.16          # jaw angle
+FACE_EYE_Z = 0.53          # eye centre line (~half head height)
+FACE_BROW_Z = 0.63         # brow ridge line
+FACE_EAR_Z = 0.50          # ear centre ~ eye/nose span
+EYE_WIDTH_RATIO = 0.19     # eye width / head width (stylized, board)
+EYE_HEIGHT_RATIO = 0.060   # eye height / head height
+EYE_CENTER_X_RATIO = 0.215  # eye centre offset / head width
+EYE_PROTRUSION = 0.002     # iris stands this proud of face plane (m)
+EYE_INSET_RATIO = 0.035    # eye centre behind face plane / head depth
+BROW_WIDTH_RATIO = 0.24    # brow length / head width
+NOSE_WIDTH_RATIO = 0.21    # nose base width / head width
+NOSE_PROJECTION_RATIO = 0.16  # tip projection / head depth
+MOUTH_WIDTH_RATIO = 0.36   # mouth width / head width
+EAR_HEIGHT_RATIO = 0.30    # ear height / head height
+HAIR_VOLUME_RATIOS = {     # hair mass above crown / head height
+    "swept": 0.16, "short": 0.06, "ponytail": 0.10, "bun": 0.12,
+    "bald": 0.0,
+}
+
+HAIR_STYLES = tuple(HAIR_VOLUME_RATIOS)
+FACIAL_HAIR_STYLES = ("none", "moustache", "beard", "goatee")
+ACCESSORIES = ("none", "glasses", "cap")
+
+# Expression presets: named construction-time parameters (shape keys
+# are a later phase). brow_angle_deg: + inner end up (sad), - inner
+# down (angry). mouth_curve: + corners up (smile), - corners down.
+EXPRESSIONS = {
+    "neutral":   {"brow_angle_deg": 0.0, "brow_height": 0.0,
+                  "eyelid_openness": 1.0, "mouth_curve": 0.0,
+                  "mouth_width_scale": 1.0, "mouth_open": 0.0},
+    "smile":     {"brow_angle_deg": 4.0, "brow_height": 0.06,
+                  "eyelid_openness": 0.85, "mouth_curve": 1.0,
+                  "mouth_width_scale": 1.18, "mouth_open": 0.25},
+    "angry":     {"brow_angle_deg": -22.0, "brow_height": -0.10,
+                  "eyelid_openness": 0.75, "mouth_curve": -0.45,
+                  "mouth_width_scale": 0.92, "mouth_open": 0.10},
+    "sad":       {"brow_angle_deg": 20.0, "brow_height": 0.04,
+                  "eyelid_openness": 0.80, "mouth_curve": -1.0,
+                  "mouth_width_scale": 0.90, "mouth_open": 0.0},
+    "surprised": {"brow_angle_deg": 8.0, "brow_height": 0.16,
+                  "eyelid_openness": 1.15, "mouth_curve": 0.0,
+                  "mouth_width_scale": 0.72, "mouth_open": 1.0},
+}
+
 # Valid input bounds. Outside these the model is not meaningful, so we
 # refuse loudly instead of producing a broken character.
 BOUNDS = {
@@ -225,6 +278,46 @@ class Measurements:
     head_depth: float
     neck_length: float
     neck_radius: float
+
+    # Face landmarks (v4): absolute z heights + sizes, all derived
+    # from head dims with age/gender adjustments in measure().
+    eye_center_x: float         # offset from centreline
+    eye_z: float
+    eye_width: float
+    eye_height: float
+    eye_inset_depth: float      # eye centre behind the face plane
+    eye_protrusion: float       # iris proud of face plane (<= 4 mm)
+    brow_z: float
+    brow_width: float
+    brow_thickness: float
+    nose_bridge_z: float
+    nose_tip_z: float
+    nose_base_z: float
+    nose_width: float           # at the base (nostrils)
+    nose_projection: float      # tip forward of face plane
+    mouth_z: float
+    mouth_width: float
+    mouth_height: float         # lip stack height, closed
+    cheek_z: float
+    cheek_half_width: float
+    jaw_z: float
+    jaw_half_width: float
+    ear_z: float
+    ear_height: float
+    ear_width: float            # front-to-back
+    hair_volume_height: float   # hair mass above crown (style-driven)
+
+    # Style / expression selections echoed from the spec (validated).
+    hair_style: str
+    facial_hair: str
+    accessory: str
+    expression: str
+    brow_angle_deg: float
+    brow_height_offset: float   # fraction of head height
+    eyelid_openness: float
+    mouth_curve: float
+    mouth_width_scale: float
+    mouth_open: float
 
     # Torso widths and depths.
     shoulder_width: float       # outer shoulder to outer shoulder
@@ -319,6 +412,20 @@ def measure(spec: dict) -> Measurements:
             raise ValueError(f"override {name} must be between {lo} and {hi}, "
                              f"got {value!r}")
 
+    # --- Style selections (v4): validated enums, loud on typos. -----
+    def _choice(name, default, known):
+        value = spec.get(name, default)
+        if value not in known:
+            raise ValueError(
+                f"{name} must be one of {', '.join(known)}, got {value!r}")
+        return value
+
+    hair_style = _choice("hair_style", "swept", HAIR_STYLES)
+    facial_hair = _choice("facial_hair", "none", FACIAL_HAIR_STYLES)
+    accessory = _choice("accessory", "none", ACCESSORIES)
+    expression = _choice("expression", "neutral", tuple(EXPRESSIONS))
+    expr = EXPRESSIONS[expression]
+
     # --- Height: explicit, or from the age/gender growth table. ------
     if spec.get("height_m") is not None:
         height = _check("height_m", spec["height_m"])
@@ -397,6 +504,54 @@ def measure(spec: dict) -> Measurements:
     neck_radius = max(radius("neck"), head_height * NECK_HEAD_RATIO
                       * (1.0 + 0.25 * m_adj + 0.20 * w_adj))
 
+    # --- Face landmarks (v4). ------------------------------------------
+    # Children: bigger eyes, fuller cheeks, narrower jaw, smaller
+    # mouth/nose. Males: wider jaw, thicker brows. Elderly: brow
+    # sits lower, ears slightly larger (board age progression).
+    elder = min(1.0, max(0.0, (age - 50.0) / 30.0))
+    eye_width = head_width * EYE_WIDTH_RATIO * _lerp(1.18, 1.0, adult)
+    eye_height = head_height * EYE_HEIGHT_RATIO * _lerp(1.25, 1.0, adult)
+    jaw_half = head_width / 2 * _lerp(0.62, 0.78, adult) \
+        * _lerp(0.94, 1.06, gender)
+    cheek_half = head_width / 2 * _lerp(0.98, 0.94, adult) \
+        * (1.0 + 0.10 * w_adj)
+    face = dict(
+        eye_center_x=head_width * EYE_CENTER_X_RATIO,
+        eye_z=z_chin + head_height * FACE_EYE_Z,
+        eye_width=eye_width,
+        eye_height=eye_height,
+        eye_inset_depth=head_depth * EYE_INSET_RATIO,
+        eye_protrusion=EYE_PROTRUSION,
+        brow_z=z_chin + head_height * (FACE_BROW_Z - 0.02 * elder),
+        brow_width=head_width * BROW_WIDTH_RATIO,
+        brow_thickness=head_height * _lerp(0.028, 0.040, gender),
+        nose_bridge_z=z_chin + head_height * FACE_NOSE_BRIDGE_Z,
+        nose_tip_z=z_chin + head_height * FACE_NOSE_TIP_Z,
+        nose_base_z=z_chin + head_height * FACE_NOSE_BASE_Z,
+        nose_width=head_width * NOSE_WIDTH_RATIO * _lerp(0.85, 1.0, adult),
+        nose_projection=head_depth * NOSE_PROJECTION_RATIO
+        * _lerp(0.75, 1.0, adult),
+        mouth_z=z_chin + head_height * FACE_MOUTH_Z,
+        mouth_width=head_width * MOUTH_WIDTH_RATIO * _lerp(0.88, 1.0, adult),
+        mouth_height=head_height * _lerp(0.045, 0.055, 1.0 - gender),
+        cheek_z=z_chin + head_height * FACE_CHEEK_Z,
+        cheek_half_width=cheek_half,
+        jaw_z=z_chin + head_height * FACE_JAW_Z,
+        jaw_half_width=jaw_half,
+        ear_z=z_chin + head_height * FACE_EAR_Z,
+        ear_height=head_height * EAR_HEIGHT_RATIO * (1.0 + 0.12 * elder),
+        ear_width=head_depth * 0.20,
+        hair_volume_height=head_height * HAIR_VOLUME_RATIOS[hair_style],
+        hair_style=hair_style, facial_hair=facial_hair,
+        accessory=accessory, expression=expression,
+        brow_angle_deg=expr["brow_angle_deg"],
+        brow_height_offset=expr["brow_height"],
+        eyelid_openness=expr["eyelid_openness"],
+        mouth_curve=expr["mouth_curve"],
+        mouth_width_scale=expr["mouth_width_scale"],
+        mouth_open=expr["mouth_open"],
+    )
+
     # --- Joint positions (left side, A-pose). ------------------------------
     # Shoulder joint sits slightly inside the outer shoulder width.
     shoulder_x = shoulder_width / 2.0 - radius("upper_arm") * 0.6
@@ -425,7 +580,7 @@ def measure(spec: dict) -> Measurements:
         gender=gender, age_years=age, muscle=muscle, weight=weight,
         height_m=height, head_units=head_units,
         head_height=head_height, head_width=head_width, head_depth=head_depth,
-        neck_length=neck_length, neck_radius=neck_radius,
+        neck_length=neck_length, neck_radius=neck_radius, **face,
         shoulder_width=shoulder_width,
         chest_width=torso_width("chest"), chest_depth=torso_depth("chest"),
         waist_width=torso_width("waist"), waist_depth=torso_depth("waist"),
