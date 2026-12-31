@@ -23,6 +23,7 @@ from character_factory.measurements import (ACCESSORIES, BOTTOM_STYLES,
                                             SKIRT_LENGTHS, TOP_STYLES,
                                             detail_density,
                                             estimated_loft_faces, measure,
+                                            rig_queue_action,
                                             shading_policy)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
 from character_factory.wardrobe import (belt_visible, detail_features,
@@ -1236,6 +1237,89 @@ class V9PolishTests(unittest.TestCase):
             hero = measure(json.load(f))
         self.assertEqual(hero.outer_sleeve, "rolled")
         self.assertAlmostEqual(hero.head_units, 6.8, places=2)
+
+
+class V91RigOrderTests(unittest.TestCase):
+    """Blender 5.1 traceback: step-02 _detail -> apply_rig ->
+    KeyError 'armature' (rig is step 05). Deferred rigging."""
+
+    def test_rig_queue_action_matrix(self):
+        self.assertEqual(rig_queue_action(False, False, False), "queue")
+        self.assertEqual(rig_queue_action(False, True, False),
+                         "already_queued")
+        self.assertEqual(rig_queue_action(True, True, False), "rig_now")
+        self.assertEqual(rig_queue_action(True, False, False), "rig_now")
+        self.assertEqual(rig_queue_action(True, False, True),
+                         "already_rigged")
+        self.assertEqual(rig_queue_action(False, False, True),
+                         "already_rigged")
+
+    def test_simulated_step_order_no_unrigged(self):
+        # Simulate builder ctx across steps 02-06 with the pure
+        # decision function: detail objects queue pre-rig with
+        # weights preserved, step 06 drains queue + plans.
+        ctx = {"armature": None, "pending_rig": [],
+               "rigged_objects": set(),
+               "weight_plans": {"Torso": [{"hips": 1.0}]}}
+
+        def apply_rig(name):
+            action = rig_queue_action(
+                ctx["armature"] is not None,
+                name in ctx["pending_rig"],
+                name in ctx["rigged_objects"])
+            if action == "queue":
+                ctx["pending_rig"].append(name)
+            elif action == "rig_now":
+                ctx["weight_plans"].pop(name, None)
+                ctx["rigged_objects"].add(name)
+                if name in ctx["pending_rig"]:
+                    ctx["pending_rig"].remove(name)
+            return action
+
+        # Steps 02-03 detail (collarbone/eye detail) pre-rig:
+        for name in ("Collarbone.L", "Collarbone.R", "IrisRing.L"):
+            ctx["weight_plans"][name] = [{"chest": 1.0}]
+            self.assertEqual(apply_rig(name), "queue")
+            self.assertIn(name, ctx["weight_plans"])  # preserved
+        self.assertEqual(apply_rig("Collarbone.L"), "already_queued")
+        # Step 05 rig appears; step 06 drains queue then plans.
+        ctx["armature"] = object()
+        for name in list(ctx["pending_rig"]):
+            self.assertEqual(apply_rig(name), "rig_now")
+        for name in list(ctx["weight_plans"]):
+            apply_rig(name)
+        self.assertEqual(ctx["pending_rig"], [])
+        self.assertEqual(ctx["weight_plans"], {})
+        self.assertEqual(ctx["rigged_objects"],
+                         {"Torso", "Collarbone.L", "Collarbone.R",
+                          "IrisRing.L"})
+        self.assertEqual(apply_rig("Torso"), "already_rigged")
+
+    def test_builder_source_rig_guards(self):
+        # AST/source audit: apply_rig must not index ctx["armature"]
+        # before the queue decision; no undefined LIMB_SIDES;
+        # step 06 drains pending; step 12 checks unrigged.
+        import ast
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        src = open(os.path.join(
+            root, "character_factory", "blender_build.py")).read()
+        self.assertNotIn("LIMB_SIDES", src)
+        tree = ast.parse(src)
+        funcs = {n.name: n for n in tree.body
+                 if isinstance(n, ast.FunctionDef)}
+        seg = ast.get_source_segment(src, funcs["apply_rig"])
+        self.assertLess(seg.index("rig_queue_action"),
+                        seg.index('ctx["armature"]'))
+        self.assertIn("pending_rig", ast.get_source_segment(
+            src, funcs["step_06_skin_weights"]))
+        self.assertIn("unrigged", ast.get_source_segment(
+            src, funcs["step_12_validate"]))
+        # Cosmetic API hardening present.
+        self.assertIn("_set_bsdf_input", src)
+        self.assertIn("BSDF_PRINCIPLED", src)
+        self.assertIn('getattr(bpy.ops.object, "shade_smooth_by_angle"',
+                      src)
 
 
 if __name__ == "__main__":
