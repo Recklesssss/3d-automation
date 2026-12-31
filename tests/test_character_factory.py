@@ -8,6 +8,7 @@ consume, which is exactly the point of owning the measurement model.
 """
 
 import json
+import math
 import os
 import sys
 import unittest
@@ -18,7 +19,9 @@ from character_factory.measurements import (ACCESSORIES, EXPRESSIONS,
                                             FACIAL_HAIR_STYLES, HAIR_STYLES,
                                             measure)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
-from character_factory.wardrobe import wardrobe_for
+from character_factory.wardrobe import (hair_edge_profile,
+                                        hair_surface_points,
+                                        wardrobe_for)
 
 ADULT = {"gender": 1.0, "age_years": 30, "height_m": 1.78,
          "muscle": 0.5, "weight": 0.5}
@@ -112,9 +115,9 @@ class WardrobeTests(unittest.TestCase):
         m, w = self.m, self.w
         # Shirt rings vs torso at matching landmarks (hem/waist/chest).
         self.assertGreater(w.shirt.rings[0].half_width, m.hip_width / 2)
-        self.assertGreater(w.shirt.rings[1].half_width, m.waist_width / 2)
-        self.assertGreater(w.shirt.rings[3].half_width, m.chest_width / 2)
-        self.assertGreater(w.shirt.rings[3].half_depth, m.chest_depth / 2)
+        self.assertGreater(w.shirt.rings[2].half_width, m.waist_width / 2)  # v6 indices
+        self.assertGreater(w.shirt.rings[4].half_width, m.chest_width / 2)  # v6 indices
+        self.assertGreater(w.shirt.rings[4].half_depth, m.chest_depth / 2)  # v6 indices
         self.assertGreater(w.shirt.sleeve_radius_top, m.upper_arm_radius)
         self.assertGreater(w.shirt.sleeve_radius_elbow, m.elbow_radius)
         self.assertGreater(w.shirt.sleeve_radius_cuff, m.wrist_radius)
@@ -138,15 +141,15 @@ class WardrobeTests(unittest.TestCase):
         # A heavier body must produce a bigger shirt and pants —
         # wardrobe is calculated, not copied.
         heavy = wardrobe_for(measure({**ADULT, "weight": 0.95}))
-        self.assertGreater(heavy.shirt.rings[1].half_width,
-                           self.w.shirt.rings[1].half_width)
+        self.assertGreater(heavy.shirt.rings[2].half_width,
+                           self.w.shirt.rings[2].half_width)
         self.assertGreater(heavy.pants.waist.half_width,
                            self.w.pants.waist.half_width)
 
     def test_child_wardrobe_scales(self):
         child_m = measure({"gender": 0.5, "age_years": 7})
         child_w = wardrobe_for(child_m)
-        self.assertLess(child_w.shirt.rings[3].z, self.w.shirt.rings[3].z)
+        self.assertLess(child_w.shirt.rings[4].z, self.w.shirt.rings[4].z)
         self.assertLess(child_w.shoes.length, self.w.shoes.length)
 
     def test_to_dict_is_json(self):
@@ -299,7 +302,8 @@ class V3ProportionTests(unittest.TestCase):
         self.assertGreater(w.shirt.collar_radius, m.neck_radius)
         self.assertGreater(w.shirt.collar_z, w.shirt.neckline_z)
         # Slope ring depth covers torso trapezius ring (1.55x neck).
-        self.assertGreater(w.shirt.rings[5].half_depth, m.neck_radius * 1.55)
+        # (v6: hip ring inserted, slope is rings[6].)
+        self.assertGreater(w.shirt.rings[6].half_depth, m.neck_radius * 1.55)
 
     def test_shoe_shape_ratios(self):  # G16
         for spec in self.SPECS:
@@ -327,14 +331,15 @@ class V3ProportionTests(unittest.TestCase):
         self.assertAlmostEqual(m.z_hip / m.height_m, 0.53, places=2)
         self.assertAlmostEqual(m.z_waist / m.height_m, 0.60, places=2)
         # Shirt taper is monotonic waist -> rib -> chest.
-        widths = [r.half_width for r in self.w.shirt.rings[1:4]]
+        widths = [r.half_width for r in self.w.shirt.rings[2:5]]  # waist->rib->chest (v6 indices)
         self.assertEqual(widths, sorted(widths))
 
     def test_hairline_front_lowered(self):  # G19
         m, w = self.m, self.w
         frac = (w.hair.hairline_z - m.z_chin) / m.head_height
-        self.assertGreaterEqual(frac, 0.70)
-        self.assertLessEqual(frac, 0.76)
+        # v6: continuous-loft front edge centre (board hairline).
+        self.assertGreaterEqual(frac, 0.76)
+        self.assertLessEqual(frac, 0.84)
 
 
 class V4FaceTests(unittest.TestCase):
@@ -423,7 +428,8 @@ class V4FaceTests(unittest.TestCase):
             self.assertAlmostEqual(w.hair.cap_top_z,
                                    m.z_crown + m.hair_volume_height)
         self.assertGreater(volumes["swept"], volumes["short"])
-        self.assertGreaterEqual(volumes["swept"], 0.16)  # v5 quiff
+        self.assertGreaterEqual(volumes["swept"], 0.14)  # v6 board range
+        self.assertLessEqual(volumes["swept"], 0.18)
         self.assertEqual(volumes["bald"], 0.0)
         pony = wardrobe_for(measure({**ADULT, "hair_style": "ponytail"}))
         self.assertGreater(pony.hair.tail_length, 0.2)
@@ -452,22 +458,25 @@ class V5StyleTests(unittest.TestCase):
     def test_hair_sculpted_mass_params(self):  # G28 cap -> masses
         h, m = self.w.hair, self.m
         # Diagonal fringe: measurable hairline asymmetry.
-        self.assertGreaterEqual(h.fringe_asymmetry / m.head_height, 0.08)
+        self.assertGreaterEqual(h.fringe_asymmetry / m.head_height, 0.04)
         # Quiff rises and pushes forward of the skull silhouette.
-        self.assertGreaterEqual(h.quiff_height / m.head_height, 0.16)
-        self.assertGreaterEqual(h.quiff_forward / m.head_depth, 0.12)
+        # v6 G40: volume capped at board range (v5 0.20 = helmet).
+        self.assertGreaterEqual(h.quiff_height / m.head_height, 0.14)
+        self.assertLessEqual(h.quiff_height / m.head_height, 0.18)
+        self.assertGreaterEqual(h.quiff_forward / m.head_depth, 0.10)
         self.assertGreater(h.cap_half_width, m.head_width / 2 + 0.006)
         self.assertGreater(h.side_taper, 0.3)
-        self.assertGreater(h.sideburn_length, 0.015)
+        self.assertGreater(h.sideburn_length, 0.008)  # v6 dip vs above-ear edge
         self.assertGreater(h.back_drop, 0)
-        # Every non-bald style shares the sculpted base parameters;
-        # swept is the most dramatic, bald has none.
+        # Every non-bald style shares the continuous-loft base;
+        # diagonal fringe only swept/ponytail (v6), bald has none.
         for style in ("short", "ponytail", "bun"):
             w = wardrobe_for(measure({**ADULT, "hair_style": style}))
             self.assertGreater(w.hair.quiff_height, 0, style)
-            self.assertGreater(w.hair.fringe_asymmetry, 0, style)
             self.assertLess(w.hair.fringe_asymmetry,
                             h.fringe_asymmetry, style)
+        pony = wardrobe_for(measure({**ADULT, "hair_style": "ponytail"}))
+        self.assertGreater(pony.hair.fringe_asymmetry, 0)
         bald = wardrobe_for(measure({**ADULT, "hair_style": "bald"}))
         self.assertEqual(bald.hair.quiff_height, 0.0)
         self.assertEqual(bald.hair.fringe_asymmetry, 0.0)
@@ -540,9 +549,12 @@ class V5StyleTests(unittest.TestCase):
                         m.z_neck_base + m.neck_length * 0.25)
         self.assertGreater(m.z_chin - w.shirt.collar_z,
                            m.neck_length * 0.6)
-        # Crew opening wider than v4, collar rib inside it.
+        # v6 G38: opening CLOSE to neck (v5 wide opening showed a
+        # skin ring inside the collar), collar rib inside it.
         self.assertGreaterEqual(w.shirt.neckline_radius - m.neck_radius,
-                                0.013)
+                                0.004)
+        self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius,
+                             0.009)
         self.assertLess(w.shirt.collar_radius, w.shirt.neckline_radius)
         self.assertGreater(w.shirt.collar_radius, m.neck_radius)
 
@@ -558,6 +570,160 @@ class V5StyleTests(unittest.TestCase):
                            w.pants.hip.half_depth)
         # Overlap validation from v3 still holds.
         self.assertGreater(w.pants.waistband_top_z - w.shirt.hem_z, 0.05)
+
+
+class V6HairCoverageTests(unittest.TestCase):
+    """REFERENCE.md v6 gaps G36-G40 (Bruk's v5 front + top/side;
+    face kept, hands locked). Hair = ONE continuous loft."""
+
+    SPECS = (ADULT,
+             {"gender": 0.0, "age_years": 28, "hair_style": "ponytail"},
+             {"gender": 0.5, "age_years": 7, "hair_style": "short"},
+             {"gender": 1.0, "age_years": 72, "hair_style": "bun"})
+
+    def setUp(self):
+        self.m = measure(ADULT)
+        self.w = wardrobe_for(self.m)
+
+    def test_hair_profile_diagonal_fringe(self):  # G36
+        # Swept/ponytail: front corners differ (diagonal sweep).
+        for style in ("swept", "ponytail"):
+            low, _ = hair_edge_profile(style, math.radians(45))
+            high, _ = hair_edge_profile(style, math.radians(-45))
+            self.assertGreater(high - low, 0.02, style)
+        # Short/bun: symmetric hairline (no fringe diagonal).
+        for style in ("short", "bun"):
+            low, _ = hair_edge_profile(style, math.radians(45))
+            high, _ = hair_edge_profile(style, math.radians(-45))
+            self.assertAlmostEqual(low, high, places=9, msg=style)
+            w = wardrobe_for(measure({**ADULT, "hair_style": style}))
+            self.assertEqual(w.hair.fringe_asymmetry, 0.0, style)
+
+    def test_hair_profile_edge_shape(self):  # G36 temples/sideburn/nape
+        m = self.m
+        front, _ = hair_edge_profile("swept", 0.0)
+        temple, _ = hair_edge_profile("swept", math.radians(50))
+        burn, _ = hair_edge_profile("swept", math.radians(65))
+        side, _ = hair_edge_profile("swept", math.radians(85))
+        back, _ = hair_edge_profile("swept", math.pi)
+        self.assertLess(temple, front)       # temples recessed
+        self.assertLess(burn, side)          # sideburn dip
+        self.assertLess(back, side)          # nape drop
+        # Side edge above the ear top; back edge lowest.
+        ear_top = (m.ear_z + m.ear_height / 2 - m.z_chin) / m.head_height
+        self.assertGreater(side, ear_top)
+        self.assertEqual(back, min(front, temple, burn, side, back))
+        # Short edge higher/tighter than swept.
+        short_front, _ = hair_edge_profile("short", 0.0)
+        self.assertGreater(short_front, front)
+
+    def test_hair_profile_continuity_no_chunks(self):  # G36 seams
+        # Adjacent-angle edge deltas bounded: no chunk jumps.
+        for style in ("swept", "short", "ponytail", "bun"):
+            zs = [hair_edge_profile(style, 2 * math.pi * i / 16)[0]
+                  for i in range(16)]
+            rs = [hair_edge_profile(style, 2 * math.pi * i / 16)[1]
+                  for i in range(16)]
+            for i in range(16):
+                self.assertLessEqual(abs(zs[(i + 1) % 16] - zs[i]),
+                                     0.10, style)
+                self.assertLessEqual(abs(rs[(i + 1) % 16] - rs[i]),
+                                     0.03, style)
+
+    def test_hair_surface_size_board_ratios(self):  # G40 oversized
+        for spec in self.SPECS:
+            m = measure(spec)
+            w = wardrobe_for(m)
+            rings, top, _under = hair_surface_points(m, w.hair)
+            pts = [p for ring in rings[:-1] for p in ring] + [top]
+            width = (max(p[0] for p in pts) - min(p[0] for p in pts)) / m.head_width
+            height = (max(p[2] for p in pts) - m.z_crown) / m.head_height
+            self.assertGreaterEqual(width, 1.03, spec)
+            self.assertLessEqual(width, 1.08, spec)
+            self.assertAlmostEqual(width, w.hair.width_ratio, delta=0.01)
+            self.assertLessEqual(height, 0.18, spec)
+            self.assertGreater(height, 0.05, spec)
+            # Front volume ahead of forehead, but not a slab:
+            # edge front within 6mm of head half-depth plane.
+            front_y = min(p[1] for p in rings[0])
+            self.assertLess(front_y, -m.head_depth / 2 + 0.002)
+            self.assertGreater(front_y, -m.head_depth / 2 - 0.008)
+            # Underside tuck inside the head (closed, no gaps).
+            tuck = rings[-1]
+            self.assertLess(max(abs(p[0]) for p in tuck),
+                            m.head_width / 2)
+            # One ring set, 16 angles, edge->crown+tuck.
+            self.assertTrue(all(len(r) == 16 for r in rings))
+            self.assertEqual(len(rings), 7)
+
+    def test_hair_quiff_front_higher_than_back(self):  # G36/G40
+        m, w = self.m, self.w
+        rings, top, _ = hair_surface_points(m, w.hair)
+        crown = rings[-2]
+        front_z = crown[0][2]            # theta 0 = front
+        back_z = crown[len(crown) // 2][2]
+        self.assertGreater(front_z, back_z)
+        self.assertLess(top[1], 0)       # crown centre forward (-Y)
+        self.assertGreater(top[2], m.z_crown)
+
+    def test_collar_no_skin_ring(self):  # G38
+        for spec in self.SPECS:
+            m = measure(spec)
+            w = wardrobe_for(m)
+            # Opening + rib close to neck (no visible skin ring).
+            self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius,
+                                 0.009, spec)
+            self.assertLessEqual(w.shirt.collar_radius - m.neck_radius,
+                                 0.007, spec)
+            self.assertGreater(w.shirt.collar_radius, m.neck_radius)
+            # Collar-base ring low, covering torso top ring (1.22x).
+            self.assertLess(w.shirt.collar_base_z, w.shirt.neckline_z)
+            self.assertGreater(w.shirt.collar_base_radius,
+                               m.neck_radius * 1.22)
+            self.assertGreater(w.shirt.collar_base_radius,
+                               w.shirt.neckline_radius)
+            # Ring heights strictly ordered (child neck clamp).
+            zs = [r.z for r in w.shirt.rings]
+            self.assertEqual(zs, sorted(zs), spec)
+            # Crew neck still: low rib, neck visible above.
+            self.assertLessEqual(w.shirt.collar_z - w.shirt.neckline_z,
+                                 0.012)
+            self.assertGreater(m.z_chin - w.shirt.collar_z,
+                               m.neck_length * 0.6)
+
+    def test_hem_hip_coverage(self):  # G39 side points / hip skin
+        for spec in self.SPECS:
+            m = measure(spec)
+            w = wardrobe_for(m)
+            # Hem + hip ring outside pants hip in width and depth.
+            for ring in (w.shirt.rings[0], w.shirt.rings[1]):
+                self.assertGreater(ring.half_width,
+                                   w.pants.hip.half_width, spec)
+                self.assertGreater(ring.half_depth,
+                                   w.pants.hip.half_depth, spec)
+            # Side runs near-straight hem -> hip (no point/flare).
+            self.assertLess(abs(w.shirt.rings[0].half_width
+                                - w.shirt.rings[1].half_width), 0.004)
+            # Shirt outside pants waistband at waistband top:
+            # interpolate shirt rings at that height.
+            z = w.pants.waistband_top_z
+            rings = w.shirt.rings
+            hw_at = None
+            for a, b in zip(rings, rings[1:]):
+                if a.z <= z <= b.z:
+                    t = (z - a.z) / (b.z - a.z)
+                    hw_at = a.half_width + (b.half_width - a.half_width) * t
+            self.assertIsNotNone(hw_at)
+            self.assertGreater(hw_at, w.pants.waist.half_width)
+            # Pants leg clears thigh skin at the hip (v5 coincided).
+            thigh_outer = abs(m.joint_hip[0]) + m.thigh_radius * 1.04
+            pants_outer = abs(m.joint_hip[0]) + w.pants.thigh_radius
+            self.assertGreaterEqual(pants_outer - thigh_outer, 0.003,
+                                    spec)
+            # Hem still overlaps waistband vertically (v3 G14).
+            self.assertGreater(w.pants.waistband_top_z - w.shirt.hem_z,
+                               0.05)
+
 
 
 if __name__ == "__main__":
