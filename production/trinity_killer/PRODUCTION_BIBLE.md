@@ -1,0 +1,218 @@
+# TRINITY KILLER — Production Bible
+
+Cinematic stylized low-poly 3D short. Blockier angular character
+design (our `character_factory`), controlled and unsettling, never
+cartoonish. Script: 8 scenes, exact VO in `shot_plan.py`.
+This bible is the research + judgment layer Bruk asked for: what
+makes this specific video work, and how every choice is executed.
+
+**Deliverable shape:** one `.blend`, one timeline, 27 shots,
+**71.9 s at 30 fps**, vertical **1080×1920** primary (Shorts /
+Reels / TikTok), `--horizontal` rebuilds at 1920×1080 with the
+same shots. Render the timeline and the edit cuts itself
+(camera-bound markers).
+
+---
+
+## 1. Research the script is built on
+
+### 1.1 Who Arthur Mitchell actually is (why the script works)
+Arthur Mitchell is terrifying because he is *ordinary*: church
+deacon, schoolteacher, devoted family man, volunteer with the
+homebuilding charity **Four Walls**. His cycle re-enacts his
+family's deaths in order, over ~30 years, as self-punishment —
+he leaves ashes of his sister at the scenes:
+
+1. **The boy** = Arthur himself at 10: cowboy pajamas, toy train,
+   buried in cement at a build site. **First in the cycle.**
+2. **The woman** = his sister **Vera** (bathtub).
+3. **The mother** = **Marsha** (a fall from height).
+4. **The father** = **Henry** (hammer).
+
+The script's order — boy → woman → mother → father — is the true
+cycle order, and scene 8 must therefore read as *roles being
+cast*, not new characters arriving. Execution rule: each family
+member is introduced by a **symbol, never a depiction** —
+bathtub + mirror (woman), tall bright window (mother), hammer
+resting untouched on a table (father). Nothing graphic, nothing
+explained; viewers who know, know; viewers who don't feel the
+wrongness anyway. Arthur's ordinariness is a costume/blocking
+rule: glasses, neat short hair, cardigan, polite distance, calm
+hands. If he ever looks like a villain, the scene is broken.
+
+### 1.2 Format research (Zack-D-style short-form data)
+- Median reference video: ~82 words / 31 s ≈ **2.76 words/s**;
+  first sentence names the subject; **a new view every ~3 s**;
+  camera effectively never stops; no subscribe ask; music sits
+  ~19 LU under the voice; 35–50 s performs best, longer works
+  when every scene is a pattern interrupt.
+- Our VO is **151 words**. At a slightly slower, more unsettling
+  **2.6 wps** that is 58 s of speech; with deliberate holds the
+  plan lands at **71.9 s** — longer than the median, justified
+  because this is a story with 8 pattern interrupts, not a fact
+  video. Cutting words would break the script; rushing delivery
+  would break the tone. Holds are where dread lives.
+- Hook: shot 1 is an ECU face in darkness with the line "You
+  have been marked" inside 2.3 s — subject + threat + second
+  person, before any title card. No intro, no logo.
+- Loop: final fade to black + one train click in darkness loops
+  straight into scene 1's darkness. Post it loop-clean (no end
+  card) and replays read as intentional.
+- Captions: burn in word-by-word captions (most viewing is
+  muted); highlight only *marked*, *Arthur*, *plaything*.
+  Keep captions in the lower-middle safe zone, never over faces.
+
+### 1.3 YouTube safety
+Fictional stylized animation; no gore, no depiction of harm to a
+child (danger is implied by narration + cement POV only), no
+instructions, no real-person likeness. Title/thumbnail must not
+show a child in distress. Expect an age-restriction risk anyway
+(serial-killer subject); the mitigation is exactly this tasteful
+symbol approach — do not "improve" it with graphic inserts.
+
+### 1.4 Blender/render research applied
+Eevee (stylized, fast, practicals read well), **AgX** view
+transform + Medium High Contrast look, DOF via focus object
+(animated empty) at f/1.8–2.8 for close-ups, f/4–5.6 wides;
+lenses restricted to **24/35/50/85 mm** for a consistent optical
+language; bloom via compositor Glare (4.2+; guarded for 5.1 API
+drift); raytracing/shadow settings set defensively. Local lights
+only — **no sun** — because all 8 sets share one scene and must
+not light each other.
+
+---
+
+## 2. Timing / retention map (second by second)
+
+27 shots, average 2.7 s per view, longest 4.5 s (the held
+two-shot, deliberately). Pattern interrupts: dark→colour (4.7 s),
+door-close black cut (23.5 s), pajamas hold (29.5 s), train
+circle (32.0 s), concrete match cut (50.7 s), family reveal
+(65.3 s).
+
+| # | t (s) | dur | scene | lens | shot |
+|---|------:|----:|-------|-----:|------|
+| 01 | 0.0 | 2.3 | 1 MARK | 85 | ECU face, slow dolly-in |
+| 02 | 2.3 | 2.4 | 1 | 85 | ECU eyes, hold; cut on eye move |
+| 03 | 4.7 | 2.1 | 2 ARCADE | 24 | Wide establishing, track right |
+| 04 | 6.8 | 1.7 | 2 | 35 | Track past machines to boy |
+| 05 | 8.6 | 2.1 | 2 | 50 | Medium: man in background, rack focus |
+| 06 | 10.7 | 3.7 | 3 APPROACH | 35 | OTS, Arthur approaches |
+| 07 | 14.4 | 3.0 | 3 | 85 | Close-up Arthur speaking |
+| 08 | 17.4 | 3.8 | 3 | 50 | Low angle boy looks up; gesture to exit |
+| 09 | 21.1 | 2.3 | 3 | 24 | Static wide, they leave; door closes |
+| 10 | 23.5 | 2.2 | 4 LOCKED ROOM | 85 | ECU eyes opening |
+| 11 | 25.7 | 1.8 | 4 | 35 | Pull back, room revealed |
+| 12 | 27.5 | 1.9 | 4 | 50 | Locked door; light slit |
+| 13 | 29.5 | 2.5 | 4 | 50 | Cowboy pajamas folded; hold |
+| 14 | 32.0 | 2.5 | 5 TOY TRAIN | 35 | Low tracking, train circles |
+| 15 | 34.5 | 2.6 | 5 | 50 | Reveal Arthur; boy FG soft |
+| 16 | 37.1 | 2.7 | 5 | 85 | Boy reaction close-up |
+| 17 | 39.8 | 3.7 | 6 PLAYING HOUSE | 50 | Slow dolly-in on Arthur |
+| 18 | 43.5 | 2.7 | 6 | 85 | Hands arrange objects |
+| 19 | 46.2 | 4.5 | 6 | 35 | Symmetrical two-shot; hold |
+| 20 | 50.7 | 2.5 | 7 FOUNDATION | 24 | Wide construction site |
+| 21 | 53.2 | 2.6 | 7 | 35 | Crane down to foundation |
+| 22 | 55.8 | 3.5 | 7 | 50 | Low POV cement rises; hold |
+| 23 | 59.3 | 1.8 | 8 FAMILY | 50 | The woman (bathtub/mirror) |
+| 24 | 61.1 | 1.8 | 8 | 50 | The mother (tall window) |
+| 25 | 62.9 | 2.3 | 8 | 50 | The father (hammer resting) |
+| 26 | 65.3 | 2.7 | 8 | 35 | Staged blocking revealed |
+| 27 | 68.0 | 3.9 | 8 | 24 | Dolly-out, boy small; fade to black |
+
+Full per-shot blocking/lighting/transition/SFX: `shot_plan.SHOTS`
+(single source of truth; the builder and tests read it too).
+
+**VO direction:** calm, close-mic, second person, slower than
+instinct says; pause *before* "Arthur" (shot 15) and before
+"plaything" (shot 27). Record at 2.6 wps against the timeline;
+if a take runs long, steal from holds, never from shot count.
+
+---
+
+## 3. Characters (continuity is a spec dict)
+
+Same dict = same character in every set (`shot_plan.CHARACTERS`).
+Spawned with the real character_factory steps 01–11; posing is
+pose-bone rotation only — **hand/finger geometry untouched**.
+
+- **Boy, 10** — arcade clothes (hoodie/shorts) scenes 1–4;
+  **cowboy pajamas** (pale blue, brown trim) from scene 5: he has
+  been made to change, and the audience must notice without a
+  line of dialogue. Expression neutral → sad.
+- **Arthur, 52** — glasses, neat short greying hair, cardigan,
+  ordinary. Never costumed, never looming; camera treats him
+  like a teacher until scene 6's symmetry makes him wrong.
+- **Woman 24 / Mother 38 / Father 42** — composed, still,
+  introduced by symbol props (above).
+- **Arcade BG cast ×6** — varied ages/colours, low detail,
+  playing at cabinets; ordinariness is the point.
+
+**Animation rules (global):** breathing (chest, ±0.5–0.9°),
+head turns, eye-line via head pitch/yaw, posture. No lip-sync
+(VO is narration, mouths stay composed), no exaggerated
+expressions, no idle bouncing. Walk = armature translation at
+constant speed with linear keys (stylized glide reads fine at
+these shot lengths; add bob only if a still looks wrong).
+
+## 4. Environments & props (all procedural, in builder)
+
+Void (S1) · arcade ×2 (11 cabinets, emissive screens + marquee,
+flicker keyframes, exit door/sign; S3 colder) · locked room
+(bed, locked door + light slit, chair, folded pajamas) ·
+table room ×2 (table, chairs, circular track + animated train,
+warm practical; S6 adds toy house, photo frame, toy figures) ·
+foundation (slab, formwork, rebar, stud frame, gravel, mixer,
+rising wet-cement plane) · family room (sofa, rug, photos, floor
+lamp, bathtub+mirror, tall window, side table + hammer).
+
+**Lighting grammar:** every set key/fill/rim + practicals;
+colour story: darkness → saturated arcade → cold exit → cold
+room → warm island → warm/cold contrast → desaturated daylight
+→ too-even family warmth. Light *evolves*; never one setup.
+
+## 5. Sound design map (under VO, music ~19 LU below voice)
+
+Room tone + low pulse (S1) → arcade ambience slam (S2) →
+ambience muffles, game-over jingle, door latch, dead cut (S3) →
+silence, breath, bed creak, house hum (S4) → rhythmic toy-train
+clicks as metronome (S5–6, slowing) → wind, gravel, wet cement,
+muffled silence (S7) → clock tick that stops, one note, final
+train click in darkness (S8). One music bed, minor, sparse
+piano/strings; duck under every VO line; no stingers.
+
+## 6. Title / thumbnail / publishing
+
+- Titles (test 3): "You Have Been Marked" · "He Makes You Play
+  His Childhood" · "The Trinity Killer's Ritual". First is the
+  hook line; avoid "Dexter" in title for IP/search hygiene —
+  put it in description/tags only if at all.
+- Thumbnail: Arthur's calm face half-lit + toy train circle,
+  3 words max ("HE PLANNED THIS"). No child-in-danger imagery.
+- Description: one-line premise, fictional/stylized disclaimer,
+  chapters not needed at 72 s. Pin a comment asking which scene
+  unsettled them (comment velocity > likes here).
+- Post vertical first; horizontal is a second upload, not a
+  crop. Captions burned in + SRT uploaded.
+
+## 7. Render settings (set by builder)
+
+Eevee, 1080×1920 (or 1920×1080), 30 fps, AgX, DOF on,
+compositor glare/bloom, PNG sequence to `frames/tk_####`.
+Preview first: render stills at frames 1 (S1), ~150 (arcade),
+~1000 (train), ~2000 (family) before committing to 2,156 frames.
+
+## 8. Risks / honest limits
+
+- **Not yet seen in Blender** (built blind, pure-Python tested):
+  pose-bone rotations (sitting, arms-down, gesture), camera
+  framing in vertical, light energies in Eevee 5.1, glare node
+  behaviour. First check = S1 + arcade stills (see README).
+- Walk glide, no lip-sync, pajama pattern is colour/trim only
+  (factory has no textures yet), expressions are construction-
+  time presets. All acceptable for v1; none block the story.
+- 21 character spawns at medium/low detail: build may take a
+  few minutes; render is Eevee-fast. Raise heroes to
+  `detail_level: high` in `shot_plan.py` only after stills pass.
+- Age-restriction risk (subject matter) — mitigated by tasteful
+  symbols; do not add graphic detail in revisions.
