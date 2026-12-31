@@ -15,9 +15,10 @@ Design rules honoured here:
 * Steps run in plan.PLAN order and print "STEP nn <id>" so the build
   log can be audited against the plan.
 
-v3: reference-driven fixes from Bruk v2 screenshot (see REFERENCE.md). Still a foundation character — readable silhouette,
-working rig, fitted garment shells with real clearance. It is not a
-hero close-up character yet (see PLAN.md phases 2-4).
+v4: head/face/hair reconstruction from Bruk's design board (see
+REFERENCE.md G20-G27): plane-built head, inset eyes, expression
+presets, hair as volume with styles, facial hair, accessories.
+Expressions are construction-time (shape keys are a later phase).
 """
 
 from __future__ import annotations
@@ -54,7 +55,11 @@ DEFAULT_COLORS = {
     "shoes": "#222222",
     "hair": "#2b1d12",
     "eyes": "#1a1a1a",
+    "eye_white": "#f2ede6",
+    "skin_shadow": "#a8744f",
     "lips": "#a85d5d",
+    "glasses": "#1c1c22",
+    "cap": "#35507a",
 }
 
 
@@ -183,6 +188,30 @@ def make_ellipsoid(ctx, name, center, scale):
         poly.use_smooth = False
     ctx["objects"][name] = obj
     return obj
+
+
+def make_custom_mesh(ctx, name, verts, faces):
+    """Faceted mesh from explicit verts/faces (v4 head/hair masses)."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    mesh.update()
+    for poly in mesh.polygons:
+        poly.use_smooth = False
+    obj = bpy.data.objects.new(name, mesh)
+    ctx["collection"].objects.link(obj)
+    ctx["objects"][name] = obj
+    return obj
+
+
+def tapered_tube(ctx, name, centers_radii, u, v, sides=8):
+    """Loft along arbitrary centres with elliptical radii (u, v axes).
+
+    centers_radii: [(center, radius_u, radius_v), ...]. Used for
+    brows, lips, moustache wings — features that follow a curve and
+    taper, instead of floating boxes (v4 gaps G21/G23).
+    """
+    sections = [(Vector(c), ru, rv, u, v) for c, ru, rv in centers_radii]
+    return make_loft(ctx, name, sections, sides)
 
 
 def plan_weights(ctx, obj, per_vertex):
@@ -342,66 +371,208 @@ def step_02_body(ctx):
         ctx["material_of"][obj.name] = "skin"
 
 
+def _head_mesh(ctx):
+    """Head with real planes (v4 G20): shaped superellipse sections.
+
+    Each level: (z fraction above chin, half-width, half-depth,
+    front y-shift). Widths come from measured cheek/jaw/head dims;
+    the superellipse exponent flattens the face front and sides so
+    forehead/brow/cheek/jaw read as planes, not an ellipsoid.
+    Front is -Y. Top vertex sits exactly at z_crown (validation).
+    """
+    m = ctx["m"]
+    hw, hd, hh = m.head_width / 2, m.head_depth / 2, m.head_height
+    levels = [
+        # frac, half_w, half_d, y_shift (front planes pulled forward)
+        (0.00, m.jaw_half_width * 0.52, hd * 0.52, -hd * 0.10),  # chin
+        (0.08, m.jaw_half_width * 0.82, hd * 0.68, -hd * 0.06),
+        (0.16, m.jaw_half_width, hd * 0.78, 0.0),                # jaw angle
+        (0.30, m.cheek_half_width * 0.92, hd * 0.88, -hd * 0.03),  # cheek hollow
+        (0.44, m.cheek_half_width, hd * 0.94, -hd * 0.05),       # cheekbone
+        (0.53, hw * 0.97, hd * 0.96, -hd * 0.02),                # eye line
+        (0.63, hw * 0.99, hd * 0.99, -hd * 0.07),                # brow ridge
+        (0.74, hw * 0.98, hd * 1.00, -hd * 0.03),                # forehead
+        (0.86, hw * 0.90, hd * 0.94, hd * 0.02),                 # skull
+        (0.95, hw * 0.66, hd * 0.72, hd * 0.05),
+        (1.00, hw * 0.18, hd * 0.22, hd * 0.06),                 # crown
+    ]
+    sides = 16
+    verts, faces, rings = [], [], []
+    for frac, half_w, half_d, y_shift in levels:
+        ring = []
+        for i in range(sides):
+            a = 2 * math.pi * i / sides
+            sx, cy = math.sin(a), math.cos(a)   # cy=-1 is the face front
+            # Superellipse: exponent <1 flattens front/side planes.
+            x = math.copysign(abs(sx) ** 0.78, sx) * half_w
+            y = math.copysign(abs(cy) ** 0.85, cy) * half_d + y_shift
+            ring.append(len(verts))
+            verts.append((x, y, m.z_chin + frac * hh))
+        rings.append(ring)
+    for r in range(len(rings) - 1):
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((rings[r][i], rings[r][j],
+                          rings[r + 1][j], rings[r + 1][i]))
+    # Chin cap.
+    c = len(verts)
+    verts.append((0, -hd * 0.08, m.z_chin - hh * 0.012))
+    for i in range(sides):
+        faces.append((c, rings[0][(i + 1) % sides], rings[0][i]))
+    obj = make_custom_mesh(ctx, "Head", verts, faces)
+    plan_weights(ctx, obj, ring_weights(
+        rings, [{"head": 0.8, "jaw": 0.2}, {"head": 0.85, "jaw": 0.15}]
+        + [{"head": 1.0}] * (len(rings) - 2), len(verts)))
+    ctx["material_of"]["Head"] = "skin"
+    return obj
+
+
+def _face_front_y(m, z_frac):
+    """Approximate face-plane y at a head-height fraction (front -Y)."""
+    # Matches _head_mesh depth profile at the feature heights.
+    depth_scale = 0.80 + 0.20 * min(1.0, z_frac / 0.63)
+    return -m.head_depth / 2 * depth_scale
+
+
 def step_03_head_face(ctx):
     m = ctx["m"]
-    # Head profile: (fraction of head height above chin, width scale,
-    # depth scale). Stylised but anatomically ordered: jaw, cheek,
-    # eye line, forehead, crown.
-    # v2: wider skull (measurements) + stronger chin/jaw taper so
-    # the face stops reading long and parallel-sided (gap G1).
-    profile = [
-        (0.00, 0.44, 0.56), (0.14, 0.66, 0.74), (0.34, 0.90, 0.92),
-        (0.55, 1.00, 1.00), (0.76, 0.96, 0.97), (0.92, 0.74, 0.80),
-        (1.00, 0.20, 0.24),
-    ]
-    rings = [(m.z_chin + frac * m.head_height,
-              m.head_width / 2 * ws, m.head_depth / 2 * ds)
-             for frac, ws, ds in profile]
-    obj, ring_idx = make_loft(ctx, "Head", vertical_sections(rings), HEAD_SIDES)
-    plan_weights(ctx, obj, ring_weights(
-        ring_idx, [{"head": 0.85, "jaw": 0.15}] + [{"head": 1.0}] * 6,
-        len(obj.data.vertices)))
-    ctx["material_of"]["Head"] = "skin"
+    _head_mesh(ctx)
+    hh = m.head_height
+    eye_front_y = _face_front_y(m, 0.53)
+    brow_raise = m.brow_height_offset * hh
 
-    front_y = -m.head_depth / 2  # character faces -Y
-    eye_z = m.z_chin + m.head_height * 0.55
     for side, sign in (("L", 1), ("R", -1)):
-        eye = make_ellipsoid(
-            ctx, f"Eye.{side}",
-            (sign * m.head_width * 0.20, front_y * 0.92, eye_z),
-            (m.head_width * 0.080, 0.013, m.head_height * 0.042))
-        plan_weights(ctx, eye, uniform_weights(eye, "head"))
-        ctx["material_of"][eye.name] = "eyes"
+        ex = sign * m.eye_center_x
+        # --- Eye INSET (G21): white flattened into the face plane,
+        # iris disc only eye_protrusion proud. No ball eyes.
+        white = make_ellipsoid(
+            ctx, f"EyeWhite.{side}",
+            (ex, eye_front_y + m.eye_inset_depth, m.eye_z),
+            (m.eye_width / 2, m.eye_inset_depth + m.eye_protrusion * 0.5,
+             m.eye_height / 2 * m.eyelid_openness))
+        plan_weights(ctx, white, uniform_weights(white, "head"))
+        ctx["material_of"][white.name] = "eye_white"
 
-        brow = make_box(
-            ctx, f"Brow.{side}",
-            (sign * m.head_width * 0.20, front_y * 0.95,
-             eye_z + m.head_height * 0.09),
-            (m.head_width * 0.20, 0.012, m.head_height * 0.035))
-        plan_weights(ctx, brow, uniform_weights(brow, "head"))
+        iris = make_ellipsoid(
+            ctx, f"Iris.{side}",
+            (ex, eye_front_y - m.eye_protrusion * 0.4, m.eye_z),
+            (m.eye_width * 0.21, m.eye_protrusion * 1.6,
+             m.eye_height * 0.34 * m.eyelid_openness))
+        plan_weights(ctx, iris, uniform_weights(iris, "head"))
+        ctx["material_of"][iris.name] = "eyes"
+
+        # Upper eyelid wedge hugging the eye top (skin shadow).
+        lid, lid_rings = tapered_tube(ctx, f"Eyelid.{side}", [
+            ((ex - sign * m.eye_width * 0.42, eye_front_y + 0.002,
+              m.eye_z + m.eye_height * 0.34 * m.eyelid_openness),
+             m.eye_height * 0.16, 0.004),
+            ((ex, eye_front_y - 0.001,
+              m.eye_z + m.eye_height * 0.46 * m.eyelid_openness),
+             m.eye_height * 0.20, 0.005),
+            ((ex + sign * m.eye_width * 0.42, eye_front_y + 0.003,
+              m.eye_z + m.eye_height * 0.30 * m.eyelid_openness),
+             m.eye_height * 0.13, 0.004),
+        ], Vector((0, 0, 1)), Vector((0, 1, 0)))
+        plan_weights(ctx, lid, ring_weights(
+            lid_rings, [{"head": 1.0}] * len(lid_rings),
+            len(lid.data.vertices)))
+        ctx["material_of"][lid.name] = "skin_shadow"
+
+        # --- Brow (G21): tapered wedge on the brow ridge, angled by
+        # expression (inner end moves), never a floating bar.
+        brow_y = _face_front_y(m, 0.63) - 0.002
+        inner_dz = math.tan(math.radians(m.brow_angle_deg)) \
+            * m.brow_width * 0.5
+        brow, brow_rings = tapered_tube(ctx, f"Brow.{side}", [
+            ((ex - sign * m.brow_width * 0.48, brow_y,
+              m.brow_z + brow_raise + inner_dz),
+             m.brow_thickness * 0.62, 0.006),
+            ((ex - sign * m.brow_width * 0.10, brow_y - 0.002,
+              m.brow_z + brow_raise + inner_dz * 0.35),
+             m.brow_thickness * 0.58, 0.007),
+            ((ex + sign * m.brow_width * 0.34, brow_y + 0.002,
+              m.brow_z + brow_raise - hh * 0.012),
+             m.brow_thickness * 0.42, 0.005),
+            ((ex + sign * m.brow_width * 0.52, brow_y + 0.006,
+              m.brow_z + brow_raise - hh * 0.030),
+             m.brow_thickness * 0.22, 0.003),
+        ], Vector((0, 0, 1)), Vector((0, 1, 0)))
+        plan_weights(ctx, brow, ring_weights(
+            brow_rings, [{"head": 1.0}] * len(brow_rings),
+            len(brow.data.vertices)))
         ctx["material_of"][brow.name] = "hair"
 
+        # --- Ear (G24): shaped flattened form + inner hint, at
+        # measured height/size, angled against the skull.
         ear = make_ellipsoid(
             ctx, f"Ear.{side}",
-            (sign * m.head_width * 0.50, m.head_depth * 0.02,
-             m.z_chin + m.head_height * 0.48),
-            (0.012, m.head_depth * 0.10, m.head_height * 0.11))
+            (sign * (m.head_width / 2 - 0.004), m.head_depth * 0.04,
+             m.ear_z),
+            (0.010, m.ear_width / 2, m.ear_height / 2))
         plan_weights(ctx, ear, uniform_weights(ear, "head"))
         ctx["material_of"][ear.name] = "skin"
+        inner = make_ellipsoid(
+            ctx, f"EarInner.{side}",
+            (sign * (m.head_width / 2 + 0.004), m.head_depth * 0.03,
+             m.ear_z + m.ear_height * 0.05),
+            (0.005, m.ear_width * 0.28, m.ear_height * 0.30))
+        plan_weights(ctx, inner, uniform_weights(inner, "head"))
+        ctx["material_of"][inner.name] = "skin_shadow"
 
-    nose = make_box(
-        ctx, "Nose",
-        (0, front_y - m.head_depth * 0.04, m.z_chin + m.head_height * 0.40),
-        (m.head_width * 0.15, m.head_depth * 0.13, m.head_height * 0.16))
-    plan_weights(ctx, nose, uniform_weights(nose, "head"))
+    # --- Nose (G22): integrated wedge, bridge -> tip -> base taper,
+    # base wider than bridge, back sunk flush into the face plane.
+    nose_sections = []
+    for z, w_scale, proj_scale in (
+            (m.nose_bridge_z, 0.42, 0.25),
+            ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.55, 0.72),
+            (m.nose_tip_z, 0.78, 1.00),
+            (m.nose_base_z, 1.00, 0.62),
+            (m.nose_base_z - hh * 0.025, 0.92, 0.30)):
+        front = _face_front_y(m, (z - m.z_chin) / hh)
+        depth = m.nose_projection * proj_scale + 0.012  # sunk root
+        nose_sections.append((
+            Vector((0, front - m.nose_projection * proj_scale + depth / 2, z)),
+            m.nose_width / 2 * w_scale, depth / 2,
+            Vector((1, 0, 0)), Vector((0, 1, 0))))
+    nose, nose_rings = make_loft(ctx, "Nose", nose_sections, 10)
+    plan_weights(ctx, nose, ring_weights(
+        nose_rings, [{"head": 1.0}] * len(nose_rings),
+        len(nose.data.vertices)))
     ctx["material_of"]["Nose"] = "skin"
 
-    mouth = make_box(
-        ctx, "Mouth",
-        (0, front_y * 0.84, m.z_chin + m.head_height * 0.18),
-        (m.head_width * 0.34, 0.012, m.head_height * 0.045))
-    plan_weights(ctx, mouth, uniform_weights(mouth, "jaw"))
-    ctx["material_of"]["Mouth"] = "lips"
+    # --- Mouth (G23): curved lip lofts following face curvature,
+    # expression curve/open. Never a floating slab.
+    mouth_w = m.mouth_width * m.mouth_width_scale
+    open_drop = m.mouth_open * hh * 0.055
+    if m.mouth_open > 0.05:  # dark interior behind parted lips
+        interior = make_ellipsoid(
+            ctx, "MouthInterior",
+            (0, _face_front_y(m, 0.20) + 0.004, m.mouth_z - open_drop * 0.4),
+            (mouth_w * 0.34, 0.006, hh * 0.020 + open_drop * 0.45))
+        plan_weights(ctx, interior, uniform_weights(interior, "jaw"))
+        ctx["material_of"]["MouthInterior"] = "eyes"
+
+    def lip(name, z_base, radius, material):
+        sections = []
+        for t in (-1.0, -0.55, 0.0, 0.55, 1.0):
+            x = t * mouth_w / 2
+            # Corner lift/drop from expression curve; centre fuller.
+            z = z_base + m.mouth_curve * hh * 0.028 * t * t
+            y = _face_front_y(m, 0.20) + abs(t) * 0.010 - 0.001
+            r = radius * (1.0 - 0.45 * abs(t))
+            sections.append(((x, y, z), r, r * 0.72))
+        obj, rings = tapered_tube(ctx, name, sections,
+                                  Vector((0, 0, 1)), Vector((0, 1, 0)))
+        plan_weights(ctx, obj, ring_weights(
+            rings, [{"jaw": 1.0}] * len(rings), len(obj.data.vertices)))
+        ctx["material_of"][name] = material
+
+    lip("UpperLip", m.mouth_z + m.mouth_height * 0.28,
+        m.mouth_height * 0.30, "lips")
+    lip("LowerLip", m.mouth_z - m.mouth_height * 0.30 - open_drop,
+        m.mouth_height * 0.36, "lips")
+    lip("MouthLine", m.mouth_z - open_drop * 0.35,
+        m.mouth_height * 0.10, "eyes")
 
 
 def step_04_hands_feet(ctx):
@@ -596,7 +767,12 @@ def step_07_shirt(ctx):
         wr = m.joint_wrist if sign > 0 else mirror(m.joint_wrist)
         # v2: sleeve follows deltoid -> upper arm -> elbow -> cuff
         # taper from measured radii + small ease (gap G5).
+        # v4 (G27): sleeve cap starts INSIDE the torso slope, above
+        # and medial to the shoulder joint, overlapping the shirt
+        # body — no skin deltoid patch exposed at the joint.
+        cap = (sh[0] * 0.68, sh[1], sh[2] + m.upper_arm_radius * 0.55)
         obj, ring_idx = make_loft(ctx, f"Sleeve.{side}", limb_sections([
+            (cap, shirt.sleeve_radius_top * 1.06),
             (sh, shirt.sleeve_radius_top),
             (lerp_point(sh, el, 0.35),
              m.upper_arm_radius + 0.005),
@@ -606,6 +782,7 @@ def step_07_shirt(ctx):
         ]), LIMB_SIDES, cap_start=False, cap_end=False)
         obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
         plan_weights(ctx, obj, ring_weights(ring_idx, [
+            {f"clavicle.{side}": 0.55, "chest": 0.45},
             {f"upper_arm.{side}": 0.85, f"clavicle.{side}": 0.15},
             {f"upper_arm.{side}": 1.0},
             {f"upper_arm.{side}": 0.5, f"forearm.{side}": 0.5},
@@ -711,33 +888,33 @@ def step_09_shoes(ctx):
         ctx["material_of"][sole.name] = "shoes"
 
 
-def step_10_hair(ctx):
+def _hair_mass(ctx, name, profile, y_base):
+    """Angle-dependent hair mass (v4 G25): shaped volume, not a cap.
+
+    profile: [(frac hairline->top, width scale, depth scale,
+    front push)] — front points pushed forward/up for the quiff.
+    """
     m, hair = ctx["m"], ctx["wardrobe"].hair
-    # v2: angle-dependent hairline — front high, sides mid, back
-    # low — instead of a horizontal helmet ring (gap G2). Rings are
-    # generated per-angle: bottom edge z varies with direction
-    # (front = -Y), upper rings converge to the crown.
     sides = 16
-    # (height fraction hairline->crown, width scale, depth scale)
-    profile = [(0.0, 1.0, 1.0), (0.45, 0.97, 0.98),
-               (0.78, 0.82, 0.86), (1.0, 0.22, 0.26)]
     verts, faces, rings = [], [], []
-    for frac, ws, ds in profile:
+    for frac, ws, ds, push in profile:
         ring = []
         for i in range(sides):
             a = 2 * math.pi * i / sides
-            # direction: x = sin, y = cos -> a=pi is front (-Y)
             dx, dy = math.sin(a), math.cos(a)
-            frontness = max(0.0, -dy)          # 1 at forehead
-            backness = max(0.0, dy)            # 1 at back of head
+            frontness = max(0.0, -dy)
+            backness = max(0.0, dy)
             edge_z = (hair.hairline_side_z
                       + (hair.hairline_z - hair.hairline_side_z) * frontness ** 1.5
                       + (hair.hairline_back_z - hair.hairline_side_z) * backness ** 1.5)
             z = edge_z + (hair.cap_top_z - edge_z) * frac
+            # Quiff: front mass rises and pushes forward near the top.
+            z += push * frontness ** 2 * m.head_height * 0.05
             ring.append(len(verts))
-            verts.append((dx * hair.cap_half_width * ws,
-                          dy * hair.cap_half_depth * ds
-                          + m.head_depth * 0.04, z))
+            verts.append((math.copysign(abs(dx) ** 0.85, dx)
+                          * hair.cap_half_width * ws,
+                          dy * hair.cap_half_depth * ds + y_base
+                          - push * frontness * hair.front_offset, z))
         rings.append(ring)
     for r in range(len(rings) - 1):
         for i in range(sides):
@@ -745,22 +922,215 @@ def step_10_hair(ctx):
             faces.append((rings[r][i], rings[r][j],
                           rings[r + 1][j], rings[r + 1][i]))
     c = len(verts)
-    verts.append((0, m.head_depth * 0.04, hair.cap_top_z))
+    verts.append((0, y_base - hair.front_offset * 0.4, hair.cap_top_z))
     for i in range(sides):
         faces.append((c, rings[-1][i], rings[-1][(i + 1) % sides]))
-    mesh = bpy.data.meshes.new("Hair")
-    mesh.from_pydata(verts, [], faces)
-    mesh.update()
-    for poly in mesh.polygons:
-        poly.use_smooth = False
-    obj = bpy.data.objects.new("Hair", mesh)
-    ctx["collection"].objects.link(obj)
-    ctx["objects"]["Hair"] = obj
+    obj = make_custom_mesh(ctx, name, verts, faces)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(
         rings, [{"head": 1.0}] * len(rings), len(verts)))
     apply_rig(ctx, obj)
-    ctx["material_of"]["Hair"] = "hair"
+    ctx["material_of"][name] = "hair"
+    return obj
+
+
+def _facial_hair(ctx):
+    m = ctx["m"]
+    hh = m.head_height
+    if m.facial_hair in ("moustache", "beard", "goatee"):
+        for side, sign in (("L", 1), ("R", -1)):
+            wing, rings = tapered_tube(ctx, f"Moustache.{side}", [
+                ((sign * m.mouth_width * 0.04,
+                  _face_front_y(m, 0.26) - 0.004,
+                  m.mouth_z + m.mouth_height * 0.85),
+                 hh * 0.016, 0.006),
+                ((sign * m.mouth_width * 0.30,
+                  _face_front_y(m, 0.25) - 0.005,
+                  m.mouth_z + m.mouth_height * 0.95),
+                 hh * 0.020, 0.007),
+                ((sign * m.mouth_width * 0.52,
+                  _face_front_y(m, 0.24) + 0.002,
+                  m.mouth_z + m.mouth_height * 0.55),
+                 hh * 0.010, 0.004),
+            ], Vector((0, 0, 1)), Vector((0, 1, 0)))
+            plan_weights(ctx, wing, ring_weights(
+                rings, [{"jaw": 1.0}] * len(rings),
+                len(wing.data.vertices)))
+            apply_rig(ctx, wing)
+            ctx["material_of"][wing.name] = "hair"
+    if m.facial_hair in ("beard", "goatee"):
+        # Jaw mass: angle grid from sideburn/cheek down to chin.
+        # Beard wraps the jaw; goatee narrows to chin+mouth frame.
+        sides = 16
+        wrap = 1.0 if m.facial_hair == "beard" else 0.55
+        verts, faces, rings = [], [], []
+        for frac, scale in ((0.0, 1.0), (0.55, 0.94), (1.0, 0.72)):
+            ring = []
+            for i in range(sides):
+                a = 2 * math.pi * i / sides
+                dx, dy = math.sin(a), math.cos(a)
+                frontness = max(0.0, -dy)
+                # Top edge: high at sideburns, below mouth at front.
+                top_z = (m.ear_z - hh * 0.06
+                         - frontness ** 2 * hh * 0.30 * wrap
+                         + (1 - wrap) * frontness * hh * 0.10)
+                if m.facial_hair == "goatee" and abs(dx) > 0.72:
+                    top_z = m.jaw_z  # goatee stops before the jaw sides
+                bottom_z = m.z_chin - hh * (0.10 if m.facial_hair == "beard"
+                                            else 0.07)
+                z = top_z + (bottom_z - top_z) * frac
+                half_w = (m.jaw_half_width + 0.010) * scale \
+                    * (1.0 - (1 - wrap) * abs(dx) * 0.35)
+                half_d = m.head_depth / 2 * 0.92 * scale + 0.008
+                ring.append(len(verts))
+                verts.append((math.copysign(abs(dx) ** 0.85, dx) * half_w,
+                              dy * half_d - m.head_depth * 0.03, z))
+            rings.append(ring)
+        for r in range(len(rings) - 1):
+            for i in range(sides):
+                j = (i + 1) % sides
+                faces.append((rings[r][i], rings[r][j],
+                              rings[r + 1][j], rings[r + 1][i]))
+        c = len(verts)
+        verts.append((0, -m.head_depth * 0.05,
+                      m.z_chin - hh * (0.12 if m.facial_hair == "beard"
+                                       else 0.09)))
+        for i in range(sides):
+            faces.append((c, rings[-1][(i + 1) % sides], rings[-1][i]))
+        beard = make_custom_mesh(
+            ctx, "Beard" if m.facial_hair == "beard" else "Goatee",
+            verts, faces)
+        beard.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+        plan_weights(ctx, beard, ring_weights(
+            rings, [{"jaw": 1.0}] * len(rings), len(verts)))
+        apply_rig(ctx, beard)
+        ctx["material_of"][beard.name] = "hair"
+
+
+def _accessory(ctx):
+    m = ctx["m"]
+    if m.accessory == "glasses":
+        eye_y = _face_front_y(m, 0.53) - 0.016
+        for side, sign in (("L", 1), ("R", -1)):
+            ex = sign * m.eye_center_x
+            rw, rh, bar = m.eye_width * 0.72, m.eye_height * 1.05, 0.005
+            for label, center, size in (
+                    ("Top", (ex, eye_y, m.eye_z + rh), (rw * 2, bar, bar)),
+                    ("Bottom", (ex, eye_y, m.eye_z - rh), (rw * 2, bar, bar)),
+                    ("Inner", (ex - sign * rw, eye_y, m.eye_z), (bar, bar, rh * 2)),
+                    ("Outer", (ex + sign * rw, eye_y, m.eye_z), (bar, bar, rh * 2)),
+                    # Temple arm back to the ear.
+                    ("Temple", (ex + sign * rw, eye_y + m.head_depth * 0.26,
+                                m.eye_z + rh * 0.55),
+                     (bar, m.head_depth * 0.52, bar))):
+                part = make_box(ctx, f"Glasses{label}.{side}", center, size)
+                plan_weights(ctx, part, uniform_weights(part, "head"))
+                apply_rig(ctx, part)
+                ctx["material_of"][part.name] = "glasses"
+        bridge = make_box(
+            ctx, "GlassesBridge",
+            (0, eye_y, m.eye_z + m.eye_height * 0.55),
+            (m.eye_center_x * 0.9, 0.005, 0.005))
+        plan_weights(ctx, bridge, uniform_weights(bridge, "head"))
+        apply_rig(ctx, bridge)
+        ctx["material_of"]["GlassesBridge"] = "glasses"
+    elif m.accessory == "cap":
+        hair = ctx["wardrobe"].hair
+        # Crown: hair-mass shape in cap colour, sitting higher.
+        crown, rings = None, None
+        sides = 16
+        verts, faces, ring_idx = [], [], []
+        base_z = m.z_chin + m.head_height * 0.72
+        top_z = m.z_crown + m.head_height * 0.10
+        for frac, scale in ((0.0, 1.04), (0.55, 0.96), (1.0, 0.30)):
+            ring = []
+            for i in range(sides):
+                a = 2 * math.pi * i / sides
+                ring.append(len(verts))
+                verts.append((math.sin(a) * (m.head_width / 2 + 0.012) * scale,
+                              math.cos(a) * (m.head_depth / 2 + 0.012) * scale
+                              + m.head_depth * 0.03,
+                              base_z + (top_z - base_z) * frac))
+            ring_idx.append(ring)
+        for r in range(len(ring_idx) - 1):
+            for i in range(sides):
+                j = (i + 1) % sides
+                faces.append((ring_idx[r][i], ring_idx[r][j],
+                              ring_idx[r + 1][j], ring_idx[r + 1][i]))
+        crown = make_custom_mesh(ctx, "CapCrown", verts, faces)
+        crown.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+        plan_weights(ctx, crown, ring_weights(
+            ring_idx, [{"head": 1.0}] * len(ring_idx), len(verts)))
+        apply_rig(ctx, crown)
+        ctx["material_of"]["CapCrown"] = "cap"
+        brim, brim_rings = tapered_tube(ctx, "CapBrim", [
+            ((0, -m.head_depth * 0.42, base_z + 0.004),
+             0.006, m.head_width * 0.34),
+            ((0, -m.head_depth * 0.72, base_z - 0.004),
+             0.005, m.head_width * 0.36),
+            ((0, -m.head_depth * 0.98, base_z - 0.012),
+             0.004, m.head_width * 0.28),
+        ], Vector((0, 0, 1)), Vector((1, 0, 0)), sides=10)
+        plan_weights(ctx, brim, ring_weights(
+            brim_rings, [{"head": 1.0}] * len(brim_rings),
+            len(brim.data.vertices)))
+        apply_rig(ctx, brim)
+        ctx["material_of"]["CapBrim"] = "cap"
+
+
+def step_10_hair(ctx):
+    m, hair = ctx["m"], ctx["wardrobe"].hair
+    style = m.hair_style
+    y_base = m.head_depth * 0.04
+    if style == "swept":
+        # Raised front quiff, tapered sides above ears, nape coverage.
+        _hair_mass(ctx, "Hair", [
+            (0.0, 1.0, 1.0, 0.25), (0.40, 1.02, 1.0, 0.75),
+            (0.72, 0.92, 0.94, 1.0), (0.92, 0.66, 0.74, 0.8),
+            (1.0, 0.24, 0.30, 0.4)], y_base)
+    elif style == "short":
+        _hair_mass(ctx, "Hair", [
+            (0.0, 1.0, 1.0, 0.0), (0.45, 0.98, 0.99, 0.15),
+            (0.80, 0.84, 0.88, 0.2), (1.0, 0.24, 0.28, 0.1)], y_base)
+    elif style in ("ponytail", "bun"):
+        _hair_mass(ctx, "Hair", [
+            (0.0, 1.0, 1.0, 0.1), (0.45, 1.0, 1.0, 0.3),
+            (0.80, 0.86, 0.90, 0.3), (1.0, 0.26, 0.30, 0.15)], y_base)
+        if style == "ponytail":
+            # Tail mass behind the head, tapering to a point.
+            top = Vector((0, m.head_depth * 0.46,
+                          m.z_chin + m.head_height * 0.86))
+            tail, tail_rings = tapered_tube(ctx, "Ponytail", [
+                (tuple(top), m.head_width * 0.20, m.head_width * 0.17),
+                (tuple(top + Vector((0, m.head_depth * 0.16,
+                                     -hair.tail_length * 0.38))),
+                 m.head_width * 0.23, m.head_width * 0.19),
+                (tuple(top + Vector((0, m.head_depth * 0.20,
+                                     -hair.tail_length * 0.74))),
+                 m.head_width * 0.16, m.head_width * 0.14),
+                (tuple(top + Vector((0, m.head_depth * 0.16,
+                                     -hair.tail_length))),
+                 m.head_width * 0.05, m.head_width * 0.05),
+            ], Vector((1, 0, 0)), Vector((0, 1, 0)), sides=10)
+            plan_weights(ctx, tail, ring_weights(
+                tail_rings, [{"head": 1.0}] * len(tail_rings),
+                len(tail.data.vertices)))
+            apply_rig(ctx, tail)
+            ctx["material_of"]["Ponytail"] = "hair"
+        else:
+            bun = make_ellipsoid(
+                ctx, "Bun",
+                (0, m.head_depth * 0.44, m.z_chin + m.head_height * 0.98),
+                (hair.bun_radius, hair.bun_radius * 0.92,
+                 hair.bun_radius * 0.88))
+            plan_weights(ctx, bun, uniform_weights(bun, "head"))
+            apply_rig(ctx, bun)
+            ctx["material_of"]["Bun"] = "hair"
+    # bald: no hair object at all.
+    _facial_hair(ctx)
+    _accessory(ctx)
+    print(f"    hair_style={style} facial_hair={m.facial_hair} "
+          f"accessory={m.accessory} expression={m.expression}")
 
 
 def _hex_to_linear(hex_color: str):
@@ -832,6 +1202,14 @@ def step_12_validate(ctx):
         "garment_clearances_m": clearances,
         "clearance_ok": all(c > 0 for c in clearances.values()),
         "plan_steps_executed": [s.id for s in PLAN],
+        # v4: style selections + face checks (inset eyes, G21).
+        "hair_style": m.hair_style,
+        "facial_hair": m.facial_hair,
+        "accessory": m.accessory,
+        "expression": m.expression,
+        "eye_protrusion_m": m.eye_protrusion,
+        "eye_inset_ok": m.eye_protrusion <= 0.004,
+        "hair_volume_height_m": m.hair_volume_height,
     }
     ctx["report"] = report
     print(f"    height_error={height_error:.4f}m "
