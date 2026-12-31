@@ -30,11 +30,13 @@ from character_factory.measurements import Measurements
 
 SHIRT_EASE = 0.008        # v2: was 0.012 (boxy shirt)
 SHIRT_HEM_DROP = 0.04     # hem sits this far below the hip landmark
-SHIRT_HEM_FLARE = 0.006   # v3: extra hem room so hem sits OUTSIDE pants
+SHIRT_HEM_FLARE = 0.003   # v5: was 0.006 (pointed front flap, G35);
+                          # still outside pants (ease 0.008+0.003 > 0.006)
+SHIRT_HEM_BAND = 0.028    # v5: straight hem band height (G35)
 SLEEVE_EASE = 0.005       # v2: was 0.010 (sleeve tubes)
-NECKLINE_CLEARANCE = 0.010  # v3: was 0.018 (wide skin shelf, gap G15)
-COLLAR_CLEARANCE = 0.007  # v3: collar band radius over neck radius
-COLLAR_HEIGHT = 0.020     # v3: collar band height above neckline ring
+NECKLINE_CLEARANCE = 0.016  # v5: crew-neck opening (was 0.010, G34)
+COLLAR_CLEARANCE = 0.012  # v5: collar rib radius over neck radius
+COLLAR_HEIGHT = 0.008     # v5: low crew rib (was 0.020 turtleneck, G34)
 PANTS_EASE = 0.006        # v3: was 0.008; pants under shirt hem, closer fit
 PANTS_WAISTBAND_HEIGHT = 0.025  # v3: waistband band above waist landmark
 PANTS_LEG_EASE = 0.007    # v2: was 0.012 (trouser tubes)    # leg tube radius over leg radius
@@ -66,6 +68,7 @@ class ShirtSpec:
     sleeve_radius_elbow: float     # v2: measured elbow + ease (not average)
     sleeve_radius_cuff: float      # at wrist + ease
     neckline_radius: float
+    hem_band_height: float = SHIRT_HEM_BAND  # v5: straight hem band
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -116,6 +119,15 @@ class HairSpec:
     hairline_z: float              # front hairline (forehead)
     hairline_side_z: float         # v2: lower at sides
     hairline_back_z: float         # v2: lowest at back
+    # v5 sculpted-mass parameters (G28): the hair silhouette must
+    # differ measurably from the skull — diagonal fringe, raised
+    # quiff pushed forward, tapered sides with sideburn points.
+    fringe_asymmetry: float = 0.0  # hairline z difference L vs R
+    quiff_height: float = 0.0      # front mass rise above crown
+    quiff_forward: float = 0.0     # front mass forward of forehead
+    side_taper: float = 0.0        # side mass bottom narrowing 0..1
+    sideburn_length: float = 0.0   # sideburn point below side hairline
+    back_drop: float = 0.0         # back mass below back hairline
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -140,7 +152,10 @@ def shirt_spec(m: Measurements) -> ShirtSpec:
     The neckline ring is a circle of neck radius + clearance.
     """
     hem_z = m.z_hip - SHIRT_HEM_DROP
-    neckline_z = m.z_neck_base + m.neck_length * 0.35
+    # v5 G34: crew neck — opening sits low at the neck base so skin
+    # neck shows above the rib; v4 sat 35% up the neck + 20mm band
+    # and read as a turtleneck.
+    neckline_z = m.z_neck_base + m.neck_length * 0.10
     collar_radius = m.neck_radius + COLLAR_CLEARANCE
     rings = (
         # v3: hem flares over the pants waistband/hip (gap G14) —
@@ -248,29 +263,50 @@ def shoe_spec(m: Measurements) -> ShoeSpec:
 
 
 def hair_spec(m: Measurements) -> HairSpec:
-    """Hair as shaped VOLUME (v4, gap G25), sized from head dims.
+    """Hair as overlapping sculpted MASSES (v5, gap G28).
 
-    Style comes from the spec via measurements; volume height is a
-    measured field (HAIR_VOLUME_RATIOS). Swept gets a forward quiff
-    shift, ponytail a tail length, bun a bun radius — all explicit
-    functions of head height/width, never a scaled cap mesh.
-    Front hairline at 74% of head height, sides 60%, back 46%.
+    v4 was one angle-dependent ring loft and still read as a
+    straight-edged cap: horizontal hairline, flat sides, skull
+    silhouette. The board's hair is a sculpted mass — raised front
+    quiff, DIAGONAL swept fringe (asymmetric hairline), sides
+    tapering above the ears with sideburn points, back mass to the
+    nape. Those are explicit parameters here, per style, all
+    functions of head height/depth; the builder lofts overlapping
+    faceted masses (top / fringe / sides / back) from them.
+    Front hairline centre 75% of head height, sides 62%, back 46%.
     """
     style = m.hair_style
-    # Short crop hugs the skull; swept/ponytail/bun stand prouder.
-    offset = HAIR_OFFSET * (0.7 if style == "short" else 1.4)
+    hh, hd = m.head_height, m.head_depth
+    # Per-style mass parameters: (offset factor, fringe asymmetry /
+    # HH, quiff height / HH, quiff forward / HD, side taper,
+    # sideburn / HH, back drop / HH)
+    params = {
+        "swept":    (1.7, 0.11, 0.20, 0.17, 0.45, 0.10, 0.04),
+        "short":    (0.9, 0.045, 0.08, 0.06, 0.35, 0.07, 0.02),
+        "ponytail": (1.3, 0.03, 0.12, 0.05, 0.25, 0.03, 0.06),
+        "bun":      (1.2, 0.02, 0.13, 0.04, 0.25, 0.03, 0.05),
+        "bald":     (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+    }[style]
+    offset_f, asym, quiff_h, quiff_f, taper, sideburn, back_drop = params
+    offset = HAIR_OFFSET * offset_f
     return HairSpec(
         style=style,
         cap_half_width=m.head_width / 2 + offset,
         cap_half_depth=m.head_depth / 2 + offset,
         cap_top_z=m.z_crown + m.hair_volume_height,
         volume_height=m.hair_volume_height,
-        front_offset=m.head_depth * (0.10 if style == "swept" else 0.03),
+        front_offset=hd * quiff_f,
         tail_length=m.head_height * 1.45 if style == "ponytail" else 0.0,
         bun_radius=m.head_width * 0.30 if style == "bun" else 0.0,
-        hairline_z=m.z_chin + m.head_height * 0.74,
-        hairline_side_z=m.z_chin + m.head_height * 0.60,
-        hairline_back_z=m.z_chin + m.head_height * 0.46,
+        hairline_z=m.z_chin + hh * 0.75,
+        hairline_side_z=m.z_chin + hh * 0.62,
+        hairline_back_z=m.z_chin + hh * 0.46,
+        fringe_asymmetry=hh * asym,
+        quiff_height=hh * quiff_h,
+        quiff_forward=hd * quiff_f,
+        side_taper=taper,
+        sideburn_length=hh * sideburn,
+        back_drop=hh * back_drop,
     )
 
 
