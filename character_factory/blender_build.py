@@ -41,6 +41,21 @@ jacket/hoodie/cardigan panels with lapel/front band + cuff/hood;
 jeans (waistband/belt/buckle/fly/pockets/taper/cuff), shorts,
 A-line skirt; sneakers (contrasting sole, toe cap, ankle collar).
 Hair back coverage fixed (skin patch through back of hair, G46).
+v8 (G49+, Bruk: "now you have done the base increase the poly and
+details, use the reference!"): detail_level low/medium/high drives
+loft density (torso/garment 16->24/32 sides, head 16->32, limbs
+10->20, hair 16->32 angles x 12 rings, panel grid, ring subdiv)
+from measurements.DETAIL_DENSITY; smooth shading by angle
+(WeightedNormal, ~38-50deg) instead of flat facets; modelled
+micro-detail: nostrils/philtrum/eyelid crease/iris ring+pupil+
+highlight/ear helix/collarbones, hair strand grooves following
+hair_surface_points, jacket zipper/buttons/chest pocket/seams,
+tee stitch rings, jeans orange stitch/belt loops/rivets, hoodie
+drawstrings, cardigan buttons, skirt/shorts stitch, shoe laces/
+eyelets/heel counter/tread/toe stitch, extra limb shaping rings.
+Hand/finger SHAPE locked: nails skipped deliberately (surface
+detail on locked shape risks reading as shape change; documented
+in REFERENCE.md). Step 12 reports per-object poly counts.
 """
 
 from __future__ import annotations
@@ -60,16 +75,18 @@ if _REPO_ROOT not in sys.path:
 import bpy  # noqa: E402  (only available inside Blender)
 from mathutils import Vector  # noqa: E402
 
-from character_factory.measurements import measure  # noqa: E402
+from character_factory.measurements import (detail_density,  # noqa: E402
+                                            measure)
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
-from character_factory.wardrobe import (hair_surface_points,
-                                        wardrobe_for)  # noqa: E402
+from character_factory.wardrobe import (detail_features,  # noqa: E402
+                                        hair_surface_points,
+                                        wardrobe_for)
 
 # Ring resolutions: low-poly by construction.
 TORSO_SIDES = 16  # v5 G35: soften armor facets
 HEAD_SIDES = 12
 LIMB_SIDES = 10
-GARMENT_SIDES = 16  # v5 G35
+_density(ctx)["garment_sides"] = 16  # v5 G35
 
 DEFAULT_COLORS = {
     "skin": "#c98e6a",
@@ -89,12 +106,66 @@ DEFAULT_COLORS = {
     "lips": "#a85d5d",
     "glasses": "#1c1c22",
     "cap": "#35507a",
+    # v8 detail colours: groove shadow, stitch thread, hardware.
+    "hair_dark": "#120b06",
+    "stitch": "#d98e3d",       # jeans orange stitching (board)
+    "stitch_light": "#e8e2d4",
+    "metal": "#b9bcc2",
+    "pupil": "#0a0a0c",
+    "highlight": "#ffffff",
 }
 
 
 # ---------------------------------------------------------------------------
 # Small mesh helpers (lofts and boxes from explicit dimensions)
 # ---------------------------------------------------------------------------
+
+def _density(ctx):
+    """v8 density table for this build (set in step 01)."""
+    return ctx.get("density") or detail_density("medium")
+
+
+def _subdivide(points, weights, subdiv):
+    """Insert interpolated rings between loft sections (v8).
+
+    points: [(point, radius), ...] or [(z, hw, hd), ...] tuples of
+    numbers; weights aligns with points. Shape unchanged — the
+    extra rings only let smooth shading + joint shaping read
+    (elbow/knee/calf/forearm refinement without moving landmarks).
+    """
+    if subdiv <= 1:
+        return points, weights
+    out_p, out_w = [], []
+    for i in range(len(points) - 1):
+        for k in range(subdiv):
+            t = k / subdiv
+            a, b = points[i], points[i + 1]
+            if isinstance(a[0], (tuple, list)):
+                pt = tuple(a[0][j] + (b[0][j] - a[0][j]) * t
+                           for j in range(3))
+                out_p.append((pt, a[1] + (b[1] - a[1]) * t))
+            else:
+                out_p.append(tuple(a[j] + (b[j] - a[j]) * t
+                                   for j in range(len(a))))
+            wa, wb = weights[i], weights[i + 1]
+            merged = {}
+            for bone in set(wa) | set(wb):
+                merged[bone] = wa.get(bone, 0) * (1 - t) \
+                    + wb.get(bone, 0) * t
+            out_w.append({b: w for b, w in merged.items() if w > 0.01})
+    out_p.append(points[-1])
+    out_w.append(weights[-1])
+    return out_p, out_w
+
+
+def _detail(ctx, name, obj, material, bone_weights):
+    """Register a micro-detail object: weights + rig + material."""
+    if isinstance(bone_weights, str):
+        bone_weights = uniform_weights(obj, bone_weights)
+    plan_weights(ctx, obj, bone_weights)
+    apply_rig(ctx, obj)
+    ctx["material_of"][obj.name] = material
+    return obj
 
 def _frame(axis: Vector) -> tuple[Vector, Vector]:
     """Two unit vectors perpendicular to axis (ring plane basis)."""
@@ -143,7 +214,7 @@ def make_loft(ctx, name, sections, sides, cap_start=True, cap_end=True):
     mesh.from_pydata(verts, [], faces)
     mesh.update()
     for poly in mesh.polygons:
-        poly.use_smooth = False  # faceted style
+        poly.use_smooth = True  # v8: smooth by angle (step 11)
     obj = bpy.data.objects.new(name, mesh)
     ctx["collection"].objects.link(obj)
     ctx["objects"][name] = obj
@@ -204,41 +275,47 @@ def make_box(ctx, name, center, size, axes=None):
 
 
 def make_ellipsoid(ctx, name, center, scale):
+    d = _density(ctx)
     bpy.ops.mesh.primitive_uv_sphere_add(
-        segments=12, ring_count=8, radius=1.0, location=center)
+        segments=d["ellipsoid_segments"],
+        ring_count=d["ellipsoid_rings"], radius=1.0, location=center)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = scale
+    # v8: ellipsoid density follows detail level via segments set
+    # by caller default; smooth shading like the board.
     # Move from scene collection into our character collection.
     for coll in list(obj.users_collection):
         coll.objects.unlink(obj)
     ctx["collection"].objects.link(obj)
     for poly in obj.data.polygons:
-        poly.use_smooth = False
+        poly.use_smooth = True
     ctx["objects"][name] = obj
     return obj
 
 
 def make_custom_mesh(ctx, name, verts, faces):
-    """Faceted mesh from explicit verts/faces (v4 head/hair masses)."""
+    """Mesh from explicit verts/faces; smooth by angle (v8)."""
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([tuple(v) for v in verts], [], faces)
     mesh.update()
     for poly in mesh.polygons:
-        poly.use_smooth = False
+        poly.use_smooth = True
     obj = bpy.data.objects.new(name, mesh)
     ctx["collection"].objects.link(obj)
     ctx["objects"][name] = obj
     return obj
 
 
-def tapered_tube(ctx, name, centers_radii, u, v, sides=8):
+def tapered_tube(ctx, name, centers_radii, u, v, sides=None):
     """Loft along arbitrary centres with elliptical radii (u, v axes).
 
     centers_radii: [(center, radius_u, radius_v), ...]. Used for
     brows, lips, moustache wings — features that follow a curve and
     taper, instead of floating boxes (v4 gaps G21/G23).
     """
+    if sides is None:
+        sides = _density(ctx)["tube_sides"]
     sections = [(Vector(c), ru, rv, u, v) for c, ru, rv in centers_radii]
     return make_loft(ctx, name, sections, sides)
 
@@ -290,52 +367,92 @@ def lerp_point(a, b, t):
 
 def step_01_measure(ctx):
     ctx["m"] = measure(ctx["spec"])
+    ctx["density"] = detail_density(ctx["m"].detail_level)
+    ctx["features"] = detail_features(ctx["m"])
     ctx["wardrobe"] = wardrobe_for(ctx["m"])
     m = ctx["m"]
+    print(f"    detail_level={m.detail_level} "
+          f"torso_sides={ctx['density']['torso_sides']} "
+          f"hair_grooves={ctx['features']['hair_grooves']}")
     print(f"    height={m.height_m:.3f}m head_units={m.head_units:.2f} "
           f"shoulder_w={m.shoulder_width:.3f} waist_w={m.waist_width:.3f}")
 
 
 def step_02_body(ctx):
     m = ctx["m"]
-    # Torso: crotch -> hip -> waist -> chest -> shoulder -> neck base.
-    # v2: trapezius slope — shoulder ring low/narrow, then a slope
-    # ring rising to the neck. No square shelf (gap G4).
+    d = _density(ctx)
+    # Torso rings (v2 trapezius slope, v3 pelvis, v7 top ring).
+    # v8: interpolated extra rings (ring_subdiv) for smooth
+    # shading; landmark rings/radii unchanged.
     rings = [
-        # v3: pelvis bottom is a measured field; pants crotch/seat
-        # depth is calculated to stay outside it (gap G14).
         (m.pelvis_bottom_z, m.pelvis_bottom_half_width,
          m.pelvis_bottom_half_depth),
+        ((m.pelvis_bottom_z + m.z_hip) / 2, m.hip_width * 0.47,
+         m.hip_depth * 0.47),
         (m.z_hip, m.hip_width / 2, m.hip_depth / 2),
+        ((m.z_hip + m.z_waist) / 2,
+         (m.hip_width + m.waist_width) / 4,
+         (m.hip_depth + m.waist_depth) / 4),
         (m.z_waist, m.waist_width / 2, m.waist_depth / 2),
+        ((m.z_waist + m.z_chest) / 2,
+         (m.waist_width + m.chest_width) / 4,
+         (m.waist_depth + m.chest_depth) / 4),      # rib ring
         (m.z_chest, m.chest_width / 2, m.chest_depth / 2),
+        ((m.z_chest + m.z_shoulder) / 2, m.shoulder_width * 0.40,
+         m.chest_depth * 0.46),                     # upper chest
         (m.z_shoulder, m.shoulder_width * 0.42, m.chest_depth * 0.44),
         ((m.z_shoulder + m.z_neck_base) / 2,
-         m.neck_radius * 1.9, m.neck_radius * 1.55),  # v3: under shirt slope
-        # v7 G42: top ring small + low so it stays inside the tee
-        # slope/collar cone (v6 1.22x at neck_base poked through
-        # the shrinking collar rings as a skin ring/choker).
+         m.neck_radius * 1.9, m.neck_radius * 1.55),
         (m.z_neck_base - 0.01, m.neck_radius * 1.08,
          m.neck_radius * 1.08),
     ]
+    weights = [{"hips": 1.0}, {"hips": 0.9, "spine": 0.1},
+               {"hips": 0.8, "spine": 0.2}, {"hips": 0.4, "spine": 0.6},
+               {"spine": 1.0}, {"spine": 0.6, "chest": 0.4},
+               {"chest": 1.0}, {"chest": 0.95, "neck": 0.05},
+               {"chest": 0.85, "neck": 0.15},
+               {"chest": 0.5, "neck": 0.5}, {"neck": 1.0}]
+    rings, weights = _subdivide(rings, weights, d["ring_subdiv"])
     obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings),
-                              TORSO_SIDES, cap_end=False)
-    plan_weights(ctx, obj, ring_weights(ring_idx, [
-        {"hips": 1.0}, {"hips": 0.8, "spine": 0.2}, {"spine": 1.0},
-        {"chest": 1.0}, {"chest": 0.85, "neck": 0.15},
-        {"chest": 0.5, "neck": 0.5}, {"neck": 1.0},
-    ], len(obj.data.vertices)))
+                              d["torso_sides"], cap_end=False)
+    plan_weights(ctx, obj, ring_weights(ring_idx, weights,
+                                        len(obj.data.vertices)))
     ctx["material_of"]["Torso"] = "skin"
 
-    # Neck.
-    obj, ring_idx = make_loft(ctx, "Neck", vertical_sections([
-        (m.z_neck_base - 0.02, m.neck_radius, m.neck_radius),
-        (m.z_chin + 0.02, m.neck_radius * 0.92, m.neck_radius * 0.92),
-    ]), LIMB_SIDES)
-    plan_weights(ctx, obj, ring_weights(
-        ring_idx, [{"neck": 1.0}, {"neck": 0.5, "head": 0.5}],
-        len(obj.data.vertices)))
+    # Neck with front/back shaping rings (v8): slight taper +
+    # throat hollow (front depth < back via y shift in sections).
+    neck_rings = [
+        (m.z_neck_base - 0.02, m.neck_radius * 1.06,
+         m.neck_radius * 1.02),
+        ((m.z_neck_base + m.z_chin) / 2, m.neck_radius * 0.96,
+         m.neck_radius * 0.98),
+        (m.z_chin + 0.02, m.neck_radius * 0.92, m.neck_radius * 0.94),
+    ]
+    neck_weights = [{"neck": 1.0}, {"neck": 0.8, "head": 0.2},
+                    {"neck": 0.5, "head": 0.5}]
+    neck_rings, neck_weights = _subdivide(
+        neck_rings, neck_weights, d["ring_subdiv"])
+    obj, ring_idx = make_loft(ctx, "Neck", vertical_sections(neck_rings),
+                              d["limb_sides"])
+    plan_weights(ctx, obj, ring_weights(ring_idx, neck_weights,
+                                        len(obj.data.vertices)))
     ctx["material_of"]["Neck"] = "skin"
+    # Collarbones (v8): subtle tubes where the crew neck exposes
+    # skin; skip at low detail.
+    if ctx["features"]["face_detail"]:
+        for side, sign in (("L", 1), ("R", -1)):
+            y = -(m.neck_radius * 1.55)
+            bone, bone_rings = tapered_tube(ctx, f"Collarbone.{side}", [
+                ((sign * m.neck_radius * 0.7, y, m.z_neck_base - 0.012),
+                 0.005, 0.004),
+                ((sign * m.shoulder_width * 0.22, y * 0.92,
+                  m.z_shoulder + 0.018), 0.0055, 0.004),
+                ((sign * m.shoulder_width * 0.36, y * 0.70,
+                  m.z_shoulder + 0.006), 0.004, 0.003),
+            ], Vector((0, 0, 1)), Vector((0, 1, 0)))
+            _detail(ctx, bone.name, bone, "skin_shadow",
+                    ring_weights(bone_rings, [{"chest": 1.0}] * 3,
+                                 len(bone.data.vertices)))
 
     for side, sign in (("L", 1), ("R", -1)):
         sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
@@ -345,64 +462,59 @@ def step_02_body(ctx):
         knee = m.joint_knee if sign > 0 else mirror(m.joint_knee)
         ankle = m.joint_ankle if sign > 0 else mirror(m.joint_ankle)
 
-        # v2: deltoid cap -> biceps -> elbow narrowing (gap G5).
-        obj, ring_idx = make_loft(ctx, f"UpperArm.{side}", limb_sections([
-            (sh, m.upper_arm_radius * 1.22),
-            (lerp_point(sh, el, 0.28), m.upper_arm_radius * 1.05),
-            (lerp_point(sh, el, 0.62), m.upper_arm_radius * 0.92),
-            (el, m.elbow_radius),
-        ]), LIMB_SIDES)
-        plan_weights(ctx, obj, ring_weights(ring_idx, [
-            {f"upper_arm.{side}": 0.8, f"clavicle.{side}": 0.2},
-            {f"upper_arm.{side}": 1.0},
-            {f"upper_arm.{side}": 1.0},
-            {f"upper_arm.{side}": 0.5, f"forearm.{side}": 0.5},
-        ], len(obj.data.vertices)))
-        ctx["material_of"][obj.name] = "skin"
-
-        obj, ring_idx = make_loft(ctx, f"Forearm.{side}", limb_sections([
-            (el, m.elbow_radius),
-            (lerp_point(el, wr, 0.30), m.forearm_radius),
-            (lerp_point(el, wr, 0.70), m.forearm_radius * 0.80),
-            (wr, m.wrist_radius),
-        ]), LIMB_SIDES)
-        plan_weights(ctx, obj, ring_weights(ring_idx, [
-            {f"forearm.{side}": 0.6, f"upper_arm.{side}": 0.4},
-            {f"forearm.{side}": 1.0},
-            {f"forearm.{side}": 1.0},
-            {f"forearm.{side}": 0.6, f"hand.{side}": 0.4},
-        ], len(obj.data.vertices)))
-        ctx["material_of"][obj.name] = "skin"
-
-        # v2: thigh -> above-knee -> knee narrowing (gap G9).
-        obj, ring_idx = make_loft(ctx, f"Thigh.{side}", limb_sections([
-            (hip, m.thigh_radius * 1.04),
-            (lerp_point(hip, knee, 0.42), m.thigh_radius),
-            (lerp_point(hip, knee, 0.82), m.knee_radius * 1.18),
-            (knee, m.knee_radius),
-        ]), LIMB_SIDES)
-        plan_weights(ctx, obj, ring_weights(ring_idx, [
-            {f"thigh.{side}": 0.85, "hips": 0.15},
-            {f"thigh.{side}": 1.0},
-            {f"thigh.{side}": 1.0},
-            {f"thigh.{side}": 0.5, f"shin.{side}": 0.5},
-        ], len(obj.data.vertices)))
-        ctx["material_of"][obj.name] = "skin"
-
-        # v2: knee -> calf belly -> ankle taper (calf > knee > ankle).
-        obj, ring_idx = make_loft(ctx, f"Shin.{side}", limb_sections([
-            (knee, m.knee_radius),
-            (lerp_point(knee, ankle, 0.28), m.shin_radius),
-            (lerp_point(knee, ankle, 0.62), m.shin_radius * 0.78),
-            (ankle, m.ankle_radius),
-        ]), LIMB_SIDES)
-        plan_weights(ctx, obj, ring_weights(ring_idx, [
-            {f"shin.{side}": 0.6, f"thigh.{side}": 0.4},
-            {f"shin.{side}": 1.0},
-            {f"shin.{side}": 1.0},
-            {f"shin.{side}": 0.6, f"foot.{side}": 0.4},
-        ], len(obj.data.vertices)))
-        ctx["material_of"][obj.name] = "skin"
+        # Limb profiles with v8 shaping rings: deltoid/biceps/
+        # elbow, forearm belly->wrist, thigh->knee, calf->ankle.
+        # Radii at landmarks unchanged from v2/v3.
+        limbs = [
+            (f"UpperArm.{side}", [
+                (sh, m.upper_arm_radius * 1.22),
+                (lerp_point(sh, el, 0.16), m.upper_arm_radius * 1.14),
+                (lerp_point(sh, el, 0.34), m.upper_arm_radius * 1.02),
+                (lerp_point(sh, el, 0.62), m.upper_arm_radius * 0.92),
+                (lerp_point(sh, el, 0.86), m.elbow_radius * 1.10),
+                (el, m.elbow_radius)],
+             [{f"upper_arm.{side}": 0.8, f"clavicle.{side}": 0.2}]
+             + [{f"upper_arm.{side}": 1.0}] * 4
+             + [{f"upper_arm.{side}": 0.5, f"forearm.{side}": 0.5}]),
+            (f"Forearm.{side}", [
+                (el, m.elbow_radius),
+                (lerp_point(el, wr, 0.16), m.forearm_radius * 1.04),
+                (lerp_point(el, wr, 0.38), m.forearm_radius * 0.94),
+                (lerp_point(el, wr, 0.66), m.forearm_radius * 0.79),
+                (lerp_point(el, wr, 0.88), m.wrist_radius * 1.14),
+                (wr, m.wrist_radius)],
+             [{f"forearm.{side}": 0.6, f"upper_arm.{side}": 0.4}]
+             + [{f"forearm.{side}": 1.0}] * 4
+             + [{f"forearm.{side}": 0.6, f"hand.{side}": 0.4}]),
+            (f"Thigh.{side}", [
+                (hip, m.thigh_radius * 1.04),
+                (lerp_point(hip, knee, 0.24), m.thigh_radius * 1.02),
+                (lerp_point(hip, knee, 0.50), m.thigh_radius * 0.94),
+                (lerp_point(hip, knee, 0.76), m.knee_radius * 1.30),
+                (lerp_point(hip, knee, 0.92), m.knee_radius * 1.08),
+                (knee, m.knee_radius)],
+             [{f"thigh.{side}": 0.85, "hips": 0.15}]
+             + [{f"thigh.{side}": 1.0}] * 4
+             + [{f"thigh.{side}": 0.5, f"shin.{side}": 0.5}]),
+            (f"Shin.{side}", [
+                (knee, m.knee_radius),
+                (lerp_point(knee, ankle, 0.16), m.shin_radius * 1.02),
+                (lerp_point(knee, ankle, 0.36), m.shin_radius * 0.92),
+                (lerp_point(knee, ankle, 0.62), m.shin_radius * 0.74),
+                (lerp_point(knee, ankle, 0.86), m.ankle_radius * 1.22),
+                (ankle, m.ankle_radius)],
+             [{f"shin.{side}": 0.6, f"thigh.{side}": 0.4}]
+             + [{f"shin.{side}": 1.0}] * 4
+             + [{f"shin.{side}": 0.6, f"foot.{side}": 0.4}]),
+        ]
+        for name, points, limb_weights in limbs:
+            points, limb_weights = _subdivide(
+                points, limb_weights, d["ring_subdiv"])
+            obj, ring_idx = make_loft(ctx, name, limb_sections(points),
+                                      d["limb_sides"])
+            plan_weights(ctx, obj, ring_weights(
+                ring_idx, limb_weights, len(obj.data.vertices)))
+            ctx["material_of"][obj.name] = "skin"
 
 
 def _head_mesh(ctx):
@@ -434,7 +546,20 @@ def _head_mesh(ctx):
         (0.95, hw * 0.66, hd * 0.72, hd * 0.05),
         (1.00, hw * 0.18, hd * 0.22, hd * 0.06),                 # crown
     ]
-    sides = 16
+    # v8: denser sides + interpolated levels (chin/jaw/cheek
+    # refinement rings); level profile itself unchanged.
+    d = _density(ctx)
+    subdiv = d["head_subdiv"]
+    if subdiv > 1:
+        expanded = []
+        for a, b in zip(levels, levels[1:]):
+            for k in range(subdiv):
+                t = k / subdiv
+                expanded.append(tuple(a[i] + (b[i] - a[i]) * t
+                                      for i in range(4)))
+        expanded.append(levels[-1])
+        levels = expanded
+    sides = d["head_sides"]
     verts, faces, rings = [], [], []
     for frac, half_w, half_d, y_shift in levels:
         ring = []
@@ -459,9 +584,10 @@ def _head_mesh(ctx):
     for i in range(sides):
         faces.append((c, rings[0][(i + 1) % sides], rings[0][i]))
     obj = make_custom_mesh(ctx, "Head", verts, faces)
+    jaw_rings = max(2, len(rings) // 6)
     plan_weights(ctx, obj, ring_weights(
-        rings, [{"head": 0.8, "jaw": 0.2}, {"head": 0.85, "jaw": 0.15}]
-        + [{"head": 1.0}] * (len(rings) - 2), len(verts)))
+        rings, [{"head": 0.8, "jaw": 0.2}] * jaw_rings
+        + [{"head": 1.0}] * (len(rings) - jaw_rings), len(verts)))
     ctx["material_of"]["Head"] = "skin"
     return obj
 
@@ -509,6 +635,41 @@ def step_03_head_face(ctx):
              m.iris_height / 2 * m.eyelid_openness))
         plan_weights(ctx, iris, uniform_weights(iris, "head"))
         ctx["material_of"][iris.name] = "eyes"
+        if ctx["features"]["face_detail"]:
+            # v8 eye detail: dark limbal ring behind iris edge,
+            # pupil, catchlight — board eyes are glossy/modelled.
+            ring = make_ellipsoid(
+                ctx, f"IrisRing.{side}",
+                (ex, eye_front_y - m.eye_protrusion * 0.2, m.eye_z),
+                (m.iris_width * 0.56, m.eye_protrusion * 1.2,
+                 m.iris_height * 0.56 * m.eyelid_openness))
+            _detail(ctx, ring.name, ring, "pupil", "head")
+            pupil = make_ellipsoid(
+                ctx, f"Pupil.{side}",
+                (ex, eye_front_y - m.eye_protrusion * 1.1, m.eye_z),
+                (m.iris_width * 0.20, m.eye_protrusion * 0.9,
+                 m.iris_height * 0.24 * m.eyelid_openness))
+            _detail(ctx, pupil.name, pupil, "pupil", "head")
+            hl = make_ellipsoid(
+                ctx, f"EyeHighlight.{side}",
+                (ex - sign * m.iris_width * 0.16,
+                 eye_front_y - m.eye_protrusion * 1.8,
+                 m.eye_z + m.iris_height * 0.22),
+                (m.iris_width * 0.09, 0.0012, m.iris_height * 0.09))
+            _detail(ctx, hl.name, hl, "highlight", "head")
+            # Eyelid crease line above the lid (skin shadow tube).
+            crease, crease_rings = tapered_tube(
+                ctx, f"EyelidCrease.{side}", [
+                    ((ex - sign * ew * 0.85, eye_front_y + 0.004,
+                      m.eye_z + eh * 1.45), 0.0016, 0.002),
+                    ((ex, eye_front_y + 0.001,
+                      m.eye_z + eh * 1.62), 0.0018, 0.002),
+                    ((ex + sign * ew * 0.85, eye_front_y + 0.005,
+                      m.eye_z + eh * 1.30), 0.0014, 0.002),
+                ], Vector((0, 0, 1)), Vector((0, 1, 0)))
+            _detail(ctx, crease.name, crease, "skin_shadow",
+                    ring_weights(crease_rings, [{"head": 1.0}] * 3,
+                                 len(crease.data.vertices)))
 
         # Upper eyelid: thin line ABOVE the eye opening (v4 wedge
         # covered the eye and read half-closed in neutral, G29).
@@ -564,6 +725,22 @@ def step_03_head_face(ctx):
             (0.0035, m.ear_width * 0.26, m.ear_height * 0.28))
         plan_weights(ctx, inner, uniform_weights(inner, "head"))
         ctx["material_of"][inner.name] = "skin_shadow"
+        if ctx["features"]["face_detail"] >= 2:
+            # Helix rim: arc tube around the ear top/back edge.
+            arc = []
+            for deg in (-70, -30, 15, 60, 105, 145):
+                a = math.radians(deg)
+                arc.append(((sign * (m.head_width / 2 - 0.004),
+                             m.head_depth * 0.02
+                             + math.sin(a) * m.ear_width * 0.48,
+                             m.ear_z + math.cos(a) * m.ear_height * 0.48),
+                            0.0032, 0.0032))
+            helix, helix_rings = tapered_tube(
+                ctx, f"EarHelix.{side}", arc,
+                Vector((1, 0, 0)), Vector((0, 0, 1)))
+            _detail(ctx, helix.name, helix, "skin",
+                    ring_weights(helix_rings, [{"head": 1.0}] * len(arc),
+                                 len(helix.data.vertices)))
 
     # --- Nose (G22): integrated wedge, bridge -> tip -> base taper,
     # base wider than bridge, back sunk flush into the face plane.
@@ -587,6 +764,30 @@ def step_03_head_face(ctx):
         nose_rings, [{"head": 1.0}] * len(nose_rings),
         len(nose.data.vertices)))
     ctx["material_of"]["Nose"] = "skin"
+    if ctx["features"]["face_detail"]:
+        # Nostrils: small dark insets under the nose base.
+        for side, sign in (("L", 1), ("R", -1)):
+            nostril = make_ellipsoid(
+                ctx, f"Nostril.{side}",
+                (sign * m.nose_width * 0.27,
+                 _face_front_y(m, 0.36) - m.nose_projection * 0.52,
+                 m.nose_base_z - hh * 0.012),
+                (m.nose_width * 0.13, 0.004, hh * 0.014))
+            _detail(ctx, nostril.name, nostril, "pupil", "head")
+            # Philtrum ridges nose->upper lip.
+            ridge, ridge_rings = tapered_tube(
+                ctx, f"Philtrum.{side}", [
+                    ((sign * m.mouth_width * 0.07,
+                      _face_front_y(m, 0.30) - 0.002,
+                      m.nose_base_z - hh * 0.03), 0.0016, 0.002),
+                    ((sign * m.mouth_width * 0.09,
+                      _face_front_y(m, 0.24) - 0.003,
+                      m.mouth_z + m.mouth_height * 0.62),
+                     0.0014, 0.002),
+                ], Vector((1, 0, 0)), Vector((0, 1, 0)))
+            _detail(ctx, ridge.name, ridge, "skin_shadow",
+                    ring_weights(ridge_rings, [{"jaw": 1.0}] * 2,
+                                 len(ridge.data.vertices)))
 
     # --- Mouth (G23): curved lip lofts following face curvature,
     # expression curve/open. Never a floating slab.
@@ -864,13 +1065,30 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
                         {f"forearm.{side}": 0.9, f"hand.{side}": 0.1},
                         {f"forearm.{side}": 0.8, f"hand.{side}": 0.2}]
     obj, ring_idx = make_loft(ctx, f"Sleeve.{side}",
-                              limb_sections(points), LIMB_SIDES,
+                              limb_sections(points),
+                              _density(ctx)["garment_sides"],
                               cap_start=False, cap_end=False)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(ring_idx, weights,
                                         len(obj.data.vertices)))
     apply_rig(ctx, obj)
     ctx["material_of"][obj.name] = material
+    if ctx["features"]["stitch_rows"]:
+        # Stitch ring just above the sleeve hem/cuff (v8).
+        end_pt, end_r = points[-1]
+        prev_pt = points[-2][0]
+        axis = (Vector(end_pt) - Vector(prev_pt)).normalized()
+        stitch_pts = [(tuple(Vector(end_pt) - axis * 0.012),
+                       end_r + 0.0015),
+                      (tuple(Vector(end_pt) - axis * 0.008),
+                       end_r + 0.0015)]
+        stitch, stitch_rings = make_loft(
+            ctx, f"SleeveStitch.{side}", limb_sections(stitch_pts),
+            _density(ctx)["garment_sides"],
+            cap_start=False, cap_end=False)
+        _detail(ctx, stitch.name, stitch, "stitch_light",
+                ring_weights(stitch_rings, [weights[-1]] * 2,
+                             len(stitch.data.vertices)))
     return obj
 
 
@@ -882,7 +1100,8 @@ def _outer_panel(ctx, outer, side, sign):
     pi = back centre, where both panels meet.
     """
     m = ctx["m"]
-    col_fracs = (0.0, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84, 0.93, 1.0)
+    cols = _density(ctx)["panel_cols"]
+    col_fracs = tuple(i / (cols - 1) for i in range(cols))
     verts, faces, rings = [], [], []
     for ring, opening in zip(outer.rings, outer.opening_half_widths):
         phi0 = math.asin(min(0.95, opening / ring.half_width))
@@ -940,6 +1159,27 @@ def _outer_panel(ctx, outer, side, sign):
     ctx["material_of"][strip.name] = "top"
 
 
+def _strip(ctx, name, points, radius, material, bone="chest"):
+    """Thin detail strip (stitch/seam/groove/drawstring) tube."""
+    sections = [(tuple(pt), radius, radius * 0.7) for pt in points]
+    obj, rings = tapered_tube(ctx, name, sections,
+                              Vector((1, 0, 0)), Vector((0, 0, 1)))
+    weights = bone if isinstance(bone, list) else [bone] * len(points)
+    per = []
+    for w in weights:
+        per.append(w if isinstance(w, dict) else {w: 1.0})
+    _detail(ctx, obj.name, obj, material,
+            ring_weights(rings, per, len(obj.data.vertices)))
+    return obj
+
+
+def _stitch_band(ctx, name, z, half_w, half_d, material="stitch"):
+    """Stitch row: thin band proud of a garment ring (v8)."""
+    off = ctx["features"]["stitch_offset"]
+    return _band(ctx, name, z, ctx["features"]["stitch_width"],
+                 half_w + off, half_d + off, material)
+
+
 def step_07_top(ctx):
     m, top = ctx["m"], ctx["wardrobe"].top
     tee = top.inner
@@ -950,7 +1190,7 @@ def step_07_top(ctx):
         rings = [hem, (hem[0] + tee.hem_band_height, hem[1], hem[2])] \
             + rings[1:]
     obj, ring_idx = make_loft(ctx, "Tee", vertical_sections(rings),
-                              GARMENT_SIDES, cap_start=False,
+                              _density(ctx)["garment_sides"], cap_start=False,
                               cap_end=False)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(
@@ -958,6 +1198,12 @@ def step_07_top(ctx):
         len(obj.data.vertices)))
     apply_rig(ctx, obj)
     ctx["material_of"]["Tee"] = "inner_top" if top.outer else "top"
+    if ctx["features"]["stitch_rows"] and not tee.tucked:
+        for row in range(ctx["features"]["stitch_rows"]):
+            _stitch_band(ctx, f"TeeHemStitch{row}",
+                         tee.hem_z + 0.006 + row * 0.007,
+                         tee.rings[0].half_width,
+                         tee.rings[0].half_depth, "stitch_light")
 
     if top.outer is None:
         for side, sign in (("L", 1), ("R", -1)):
@@ -975,6 +1221,81 @@ def step_07_top(ctx):
         _sleeve(ctx, side, sign, kind, outer.sleeve_radius_top,
                 outer.sleeve_radius_elbow, outer.sleeve_radius_cuff,
                 outer.cuff_band_height, "top")
+
+    # --- v8 outer detail: front-edge seam strips, zipper teeth
+    # (jacket), buttons (cardigan), chest pocket, drawstrings.
+    if ctx["features"]["stitch_rows"]:
+        for side, sign in (("L", 1), ("R", -1)):
+            edge_pts = []
+            for ring, opening in zip(outer.rings,
+                                     outer.opening_half_widths):
+                phi = math.asin(min(0.95, opening / ring.half_width))
+                edge_pts.append((
+                    sign * (ring.half_width + 0.003) * math.sin(phi),
+                    -(ring.half_depth + 0.003) * math.cos(phi),
+                    ring.z))
+            _strip(ctx, f"OuterSeam.{side}", edge_pts, 0.0018,
+                   "stitch_light",
+                   [_torso_weights(m, r.z) for r in outer.rings])
+            if outer.style == "jacket_tee" and side == "L":
+                # Zipper teeth: small metal boxes down the edge.
+                teeth = ctx["features"]["zipper_teeth"]
+                for i in range(teeth):
+                    t = i / max(1, teeth - 1)
+                    z = outer.hem_z + t * (m.z_chest - outer.hem_z)
+                    ring = min(outer.rings,
+                               key=lambda r: abs(r.z - z))
+                    opening = outer.opening_half_widths[
+                        list(outer.rings).index(ring)]
+                    tooth = make_box(
+                        ctx, f"ZipperTooth{i}",
+                        (opening + 0.004,
+                         -(ring.half_depth * 0.97), z),
+                        (0.006, 0.004, 0.007))
+                    _detail(ctx, tooth.name, tooth, "metal",
+                            _torso_weights(m, z) and "chest")
+                pocket = make_box(
+                    ctx, "ChestPocket",
+                    (m.chest_width * 0.30, -(m.chest_depth / 2 + 0.016),
+                     m.z_chest + 0.015), (0.075, 0.010, 0.085))
+                _detail(ctx, pocket.name, pocket, "top", "chest")
+                _strip(ctx, "ChestPocketStitch", [
+                    (m.chest_width * 0.30 - 0.034,
+                     -(m.chest_depth / 2 + 0.022), m.z_chest + 0.055),
+                    (m.chest_width * 0.30 + 0.034,
+                     -(m.chest_depth / 2 + 0.022), m.z_chest + 0.055)],
+                    0.0016, "stitch_light", "chest")
+            if outer.style == "cardigan":
+                for i in range(4):
+                    z = outer.hem_z + 0.05 + i * 0.085
+                    ring = min(outer.rings,
+                               key=lambda r: abs(r.z - z))
+                    opening = outer.opening_half_widths[
+                        list(outer.rings).index(ring)]
+                    button = make_ellipsoid(
+                        ctx, f"CardiganButton{i}.{side}",
+                        (sign * (opening + 0.010),
+                         -(ring.half_depth * 0.96), z),
+                        (ctx["features"]["button_radius"], 0.003,
+                         ctx["features"]["button_radius"]))
+                    _detail(ctx, button.name, button, "trim",
+                            "chest" if z > m.z_waist else "spine")
+            if outer.style == "hoodie":
+                # Drawstrings from neckline down the front edge.
+                top_ring = outer.rings[-1]
+                _strip(ctx, f"Drawstring.{side}", [
+                    (sign * 0.028, -(m.neck_radius + 0.030),
+                     m.z_neck_base - 0.005),
+                    (sign * 0.034, -(m.chest_depth / 2 + 0.024),
+                     m.z_chest + 0.01),
+                    (sign * 0.038, -(m.chest_depth / 2 + 0.028),
+                     m.z_chest - 0.075)], 0.0028, "stitch_light",
+                    "chest")
+                aglet = make_ellipsoid(
+                    ctx, f"DrawstringAglet.{side}",
+                    (sign * 0.038, -(m.chest_depth / 2 + 0.028),
+                     m.z_chest - 0.082), (0.004, 0.004, 0.009))
+                _detail(ctx, aglet.name, aglet, "metal", "chest")
 
     # Collar arc behind the neck (jacket/cardigan collar, hoodie
     # hood rim): tube from front-side around the back.
@@ -1027,7 +1348,7 @@ def _band(ctx, name, z_bottom, height, half_w, half_d, material,
     obj, ring_idx = make_loft(ctx, name, vertical_sections([
         (z_bottom, half_w, half_d),
         (z_bottom + height, half_w, half_d),
-    ]), GARMENT_SIDES, cap_start=False, cap_end=False)
+    ]), _density(ctx)["garment_sides"], cap_start=False, cap_end=False)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(
         ring_idx, [_torso_weights(m, z_bottom)] * 2,
@@ -1045,7 +1366,7 @@ def step_08_bottom(ctx):
                  for r in reversed(bottom.skirt_rings)]
         obj, ring_idx = make_loft(ctx, "Skirt",
                                   vertical_sections(rings),
-                                  GARMENT_SIDES, cap_start=False,
+                                  _density(ctx)["garment_sides"], cap_start=False,
                                   cap_end=False)
         obj.modifiers.new(name="Solidify",
                           type="SOLIDIFY").thickness = 0.003
@@ -1058,6 +1379,14 @@ def step_08_bottom(ctx):
               bottom.waistband_top_z - bottom.waistband_z,
               bottom.waist.half_width + 0.001,
               bottom.waist.half_depth + 0.001, "bottom")
+        if ctx["features"]["stitch_rows"]:
+            hem_ring = bottom.skirt_rings[-1]
+            _stitch_band(ctx, "SkirtHemStitch", bottom.hem_z + 0.010,
+                         hem_ring.half_width, hem_ring.half_depth)
+            _stitch_band(ctx, "SkirtWaistStitch",
+                         bottom.waistband_z + 0.004,
+                         bottom.waist.half_width,
+                         bottom.waist.half_depth)
         print(f"    bottom_style=skirt length={m.skirt_length} "
               f"hem_z={bottom.hem_z:.3f}")
         return
@@ -1075,7 +1404,7 @@ def step_08_bottom(ctx):
          bottom.waist.half_depth * 0.99),
     ]
     obj, ring_idx = make_loft(ctx, "Bottom", vertical_sections(rings),
-                              GARMENT_SIDES, cap_start=False,
+                              _density(ctx)["garment_sides"], cap_start=False,
                               cap_end=False)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(
@@ -1143,6 +1472,36 @@ def step_08_bottom(ctx):
             apply_rig(ctx, pocket)
             ctx["material_of"][pocket.name] = "trim"
 
+    if ctx["features"]["stitch_rows"]:
+        # Waistband stitch rows + belt loops + pocket rivets (v8).
+        for row in range(ctx["features"]["stitch_rows"]):
+            _stitch_band(ctx, f"WaistbandStitch{row}",
+                         bottom.waistband_z + 0.005 + row * 0.016,
+                         bottom.waist.half_width,
+                         bottom.waist.half_depth)
+        loops = ctx["features"]["belt_loops"]
+        for i in range(loops):
+            a = 2 * math.pi * i / loops + 0.35
+            loop = make_box(
+                ctx, f"BeltLoop{i}",
+                (math.sin(a) * (bottom.waist.half_width + 0.004),
+                 -math.cos(a) * (bottom.waist.half_depth + 0.004),
+                 bottom.waistband_z + 0.014), (0.016, 0.006, 0.034))
+            _detail(ctx, loop.name, loop, "bottom", "spine")
+        if bottom.style == "jeans":
+            for side, sign in (("L", 1), ("R", -1)):
+                for label, x, z in (
+                        ("Top", bottom.pocket_x * 0.55,
+                         bottom.pocket_top_z),
+                        ("Bottom", bottom.pocket_x + 0.018,
+                         bottom.pocket_top_z - bottom.pocket_length)):
+                    rivet = make_ellipsoid(
+                        ctx, f"PocketRivet{label}.{side}",
+                        (sign * x, -(bottom.hip.half_depth * 0.92), z),
+                        (ctx["features"]["rivet_radius"], 0.0025,
+                         ctx["features"]["rivet_radius"]))
+                    _detail(ctx, rivet.name, rivet, "metal", "hips")
+
     for side, sign in (("L", 1), ("R", -1)):
         hip = m.joint_hip if sign > 0 else mirror(m.joint_hip)
         knee = m.joint_knee if sign > 0 else mirror(m.joint_knee)
@@ -1183,7 +1542,8 @@ def step_08_bottom(ctx):
                        {f"shin.{side}": 1.0},
                        {f"shin.{side}": 1.0}]
         obj, ring_idx = make_loft(ctx, f"BottomLeg.{side}",
-                                  limb_sections(points), LIMB_SIDES,
+                                  limb_sections(points),
+                                  _density(ctx)["garment_sides"],
                                   cap_start=False, cap_end=False)
         obj.modifiers.new(name="Solidify",
                           type="SOLIDIFY").thickness = 0.003
@@ -1191,6 +1551,26 @@ def step_08_bottom(ctx):
                                             len(obj.data.vertices)))
         apply_rig(ctx, obj)
         ctx["material_of"][obj.name] = "bottom"
+        if ctx["features"]["stitch_rows"]:
+            # Outseam stitch down the outer leg + hem stitch ring.
+            seam_pts = [(pt[0] + sign * (r + 0.002), pt[1], pt[2])
+                        for pt, r in points]
+            _strip(ctx, f"OutseamStitch.{side}", seam_pts, 0.0016,
+                   "stitch",
+                   [w for w in weights])
+            hem_pt, hem_r = points[-1]
+            ring_pts = [(tuple(Vector(hem_pt) + Vector((0, 0, 0.010))),
+                         hem_r + 0.0015),
+                        (tuple(Vector(hem_pt) + Vector((0, 0, 0.014))),
+                         hem_r + 0.0015)]
+            hem_stitch, hs_rings = make_loft(
+                ctx, f"BottomHemStitch.{side}",
+                limb_sections(ring_pts),
+                _density(ctx)["garment_sides"],
+                cap_start=False, cap_end=False)
+            _detail(ctx, hem_stitch.name, hem_stitch, "stitch",
+                    ring_weights(hs_rings, [weights[-1]] * 2,
+                                 len(hem_stitch.data.vertices)))
     print(f"    bottom_style={bottom.style} hem_z={bottom.hem_z:.3f}")
 
 
@@ -1217,7 +1597,7 @@ def step_09_shoes(ctx):
             section(0.62, 0.96, 0.62),   # forefoot
             section(0.86, 0.80, 0.42),   # toe box taper
             section(1.0, 0.48, 0.24),    # toe tip
-        ], LIMB_SIDES)
+        ], _density(ctx)["garment_sides"])
         plan_weights(ctx, upper, uniform_weights(upper, f"foot.{side}"))
         apply_rig(ctx, upper)
         ctx["material_of"][upper.name] = "shoes"
@@ -1227,7 +1607,7 @@ def step_09_shoes(ctx):
             section(toe_frac, 0.94, 0.58, grow=0.0025),
             section(0.86, 0.80, 0.42, grow=0.0025),
             section(1.0, 0.48, 0.24, grow=0.0025),
-        ], LIMB_SIDES)
+        ], _density(ctx)["garment_sides"])
         plan_weights(ctx, toe, uniform_weights(toe, f"foot.{side}"))
         apply_rig(ctx, toe)
         ctx["material_of"][toe.name] = "sole"
@@ -1241,7 +1621,7 @@ def step_09_shoes(ctx):
                  shoe.width / 2 * w_scale, shoe.sole_thickness / 2,
                  u, v))
         sole, _ = make_loft(ctx, f"Sole.{side}", sole_sections,
-                            LIMB_SIDES)
+                            _density(ctx)["garment_sides"])
         plan_weights(ctx, sole, uniform_weights(sole, f"foot.{side}"))
         apply_rig(ctx, sole)
         ctx["material_of"][sole.name] = "sole"
@@ -1257,12 +1637,65 @@ def step_09_shoes(ctx):
                      + shoe.collar_height / 2)),
              shoe.collar_radius, shoe.collar_radius * 0.95,
              Vector((1, 0, 0)), Vector((0, 1, 0))),
-        ], LIMB_SIDES, cap_start=False, cap_end=False)
+        ], _density(ctx)["garment_sides"],
+            cap_start=False, cap_end=False)
         plan_weights(ctx, collar, ring_weights(
             collar_rings, [{f"foot.{side}": 0.6, f"shin.{side}": 0.4}] * 2,
             len(collar.data.vertices)))
         apply_rig(ctx, collar)
         ctx["material_of"][collar.name] = "trim"
+        if ctx["features"]["lace_pairs"]:
+            # Laces: cross strips over the tongue + eyelets (v8).
+            pairs = ctx["features"]["lace_pairs"]
+            for i in range(pairs):
+                frac = 0.18 + 0.44 * i / max(1, pairs - 1)
+                y = heel_y + (toe_y - heel_y) * frac
+                z = (shoe.sole_thickness
+                     + shoe.height * (0.92 - 0.38 * frac))
+                half = shoe.width * (0.34 - 0.05 * frac)
+                for flip in (1, -1):
+                    lace = make_box(
+                        ctx, f"Lace{i}{'A' if flip > 0 else 'B'}.{side}",
+                        (ankle[0], y, z),
+                        (half * 2, ctx["features"]["lace_width"],
+                         0.0035),
+                        axes=(Vector((1, flip * 0.35, -0.10)).normalized(),
+                              Vector((-flip * 0.35, 1, 0)).normalized(),
+                              Vector((0, 0, 1))))
+                    _detail(ctx, lace.name, lace, "stitch_light",
+                            f"foot.{side}")
+                for esign in (1, -1):
+                    eyelet = make_ellipsoid(
+                        ctx, f"Eyelet{i}{'L' if esign > 0 else 'R'}.{side}",
+                        (ankle[0] + esign * half, y, z - 0.002),
+                        (0.0035, 0.0035, 0.002))
+                    _detail(ctx, eyelet.name, eyelet, "metal",
+                            f"foot.{side}")
+            # Heel counter overlay + sole tread strip + toe stitch.
+            heel, _ = make_loft(ctx, f"HeelCounter.{side}", [
+                section(0.0, 0.84, 0.92, grow=0.0025),
+                section(0.16, 0.98, 0.80, grow=0.0025),
+            ], _density(ctx)["garment_sides"])
+            _detail(ctx, heel.name, heel, "trim", f"foot.{side}")
+            tread, _ = make_loft(ctx, f"SoleTread.{side}", [
+                (Vector((ankle[0], heel_y, shoe.sole_thickness * 0.30)),
+                 shoe.width * 0.46, shoe.sole_thickness * 0.30, u, v),
+                (Vector((ankle[0], (heel_y + toe_y) / 2,
+                         shoe.sole_thickness * 0.30)),
+                 shoe.width * 0.52, shoe.sole_thickness * 0.30, u, v),
+                (Vector((ankle[0], toe_y, shoe.sole_thickness * 0.30)),
+                 shoe.width * 0.32, shoe.sole_thickness * 0.30, u, v),
+            ], _density(ctx)["garment_sides"])
+            _detail(ctx, tread.name, tread, "trim", f"foot.{side}")
+            toe_y2 = heel_y + (toe_y - heel_y) * 0.68
+            _strip(ctx, f"ToeStitch.{side}", [
+                (ankle[0] - shoe.width * 0.36, toe_y2,
+                 shoe.sole_thickness + shoe.height * 0.30),
+                (ankle[0], toe_y2 - 0.012,
+                 shoe.sole_thickness + shoe.height * 0.52),
+                (ankle[0] + shoe.width * 0.36, toe_y2,
+                 shoe.sole_thickness + shoe.height * 0.30)],
+                0.0016, "stitch", f"foot.{side}")
 
 
 def _hair_continuous(ctx):
@@ -1278,8 +1711,10 @@ def _hair_continuous(ctx):
     differ per style. Front is -Y.
     """
     m, hair = ctx["m"], ctx["wardrobe"].hair
+    ring_count = _density(ctx)["hair_rings"]
+    rings_t = tuple(i / (ring_count - 1) for i in range(ring_count))
     rings_pts, top_center, underside_center = \
-        hair_surface_points(m, hair)
+        hair_surface_points(m, hair, rings_t=rings_t)
     verts, faces, rings = [], [], []
     for ring_pts in rings_pts:
         ring = []
@@ -1342,7 +1777,7 @@ def _facial_hair(ctx):
     if m.facial_hair in ("beard", "goatee"):
         # Jaw mass: angle grid from sideburn/cheek down to chin.
         # Beard wraps the jaw; goatee narrows to chin+mouth frame.
-        sides = 16
+        sides = _density(ctx)["head_sides"]
         wrap = 1.0 if m.facial_hair == "beard" else 0.55
         verts, faces, rings = [], [], []
         for frac, scale in ((0.0, 1.0), (0.55, 0.94), (1.0, 0.72)):
@@ -1419,7 +1854,7 @@ def _accessory(ctx):
         hair = ctx["wardrobe"].hair
         # Crown: cap shell in cap colour, sitting over the hairline.
         crown, rings = None, None
-        sides = 16
+        sides = _density(ctx)["head_sides"]
         verts, faces, ring_idx = [], [], []
         base_z = m.z_chin + m.head_height * 0.72
         top_z = m.z_crown + m.head_height * 0.10
@@ -1464,6 +1899,32 @@ def step_10_hair(ctx):
     style = m.hair_style
     if style != "bald":
         _hair_continuous(ctx)  # one continuous loft (v6 G36)
+        grooves = ctx["features"]["hair_grooves"]
+        if grooves:
+            # Strand grooves (v8): darker strips following the
+            # continuous surface from hairline over the crown,
+            # swept direction = angle drift toward the fringe side.
+            ring_count = _density(ctx)["hair_rings"]
+            rings_t = tuple(i / (ring_count - 1)
+                            for i in range(ring_count))
+            rings_pts, _, _ = hair_surface_points(
+                m, hair, rings_t=rings_t)
+            sides = hair.sides
+            for g in range(grooves):
+                # Spread across front/top angles (-100..+100deg).
+                base = int(sides * (0.5 + (g / max(1, grooves - 1)
+                                            - 0.5) * 0.55)) % sides
+                pts = []
+                for r, ring in enumerate(rings_pts[:-1]):
+                    idx = (base + (r // 3)) % sides  # sweep drift
+                    x, y, z = ring[idx]
+                    radial = math.hypot(x, y) or 1.0
+                    off = ctx["features"]["groove_offset"]
+                    pts.append((x + x / radial * off,
+                                y + y / radial * off, z + off * 0.6))
+                _strip(ctx, f"HairGroove{g}", pts,
+                       ctx["features"]["groove_radius"],
+                       "hair_dark", "head")
     if style == "ponytail":
         top = Vector((0, m.head_depth * 0.46,
                       m.z_chin + m.head_height * 0.86))
@@ -1484,6 +1945,19 @@ def step_10_hair(ctx):
             len(tail.data.vertices)))
         apply_rig(ctx, tail)
         ctx["material_of"]["Ponytail"] = "hair"
+        if ctx["features"]["hair_grooves"]:
+            for g, xoff in enumerate((-0.035, 0.0, 0.035)):
+                _strip(ctx, f"PonytailGroove{g}", [
+                    (xoff, m.head_depth * 0.60,
+                     m.z_chin + m.head_height * 0.82),
+                    (xoff * 1.2, m.head_depth * 0.68,
+                     m.z_chin + m.head_height * 0.82
+                     - hair.tail_length * 0.45),
+                    (xoff * 0.6, m.head_depth * 0.64,
+                     m.z_chin + m.head_height * 0.82
+                     - hair.tail_length * 0.92)],
+                    ctx["features"]["groove_radius"], "hair_dark",
+                    "head")
     elif style == "bun":
         bun = make_ellipsoid(
             ctx, "Bun",
@@ -1493,6 +1967,19 @@ def step_10_hair(ctx):
         plan_weights(ctx, bun, uniform_weights(bun, "head"))
         apply_rig(ctx, bun)
         ctx["material_of"]["Bun"] = "hair"
+        if ctx["features"]["hair_grooves"]:
+            # Bun twist hint: groove arc over the bun.
+            arc = []
+            for deg in range(-80, 101, 30):
+                a = math.radians(deg)
+                arc.append((math.sin(a) * hair.bun_radius * 0.95,
+                            m.head_depth * 0.44
+                            + hair.bun_radius * 0.55,
+                            m.z_chin + m.head_height * 0.98
+                            + math.cos(a) * hair.bun_radius * 0.85))
+            _strip(ctx, "BunTwist", arc,
+                   ctx["features"]["groove_radius"], "hair_dark",
+                   "head")
     _facial_hair(ctx)
     _accessory(ctx)
     print(f"    hair_style={style} facial_hair={m.facial_hair} "
@@ -1527,13 +2014,36 @@ def step_11_materials(ctx):
         mat.use_nodes = True
         bsdf = mat.node_tree.nodes["Principled BSDF"]
         bsdf.inputs["Base Color"].default_value = _hex_to_linear(hex_color)
-        bsdf.inputs["Roughness"].default_value = 0.85
+        # v8 material detail: skin subsurface, fabric roughness
+        # variation by garment, hair sheen, glossy eyes/metal.
+        roughness = {"skin": 0.62, "skin_shadow": 0.68,
+                     "lips": 0.45, "top": 0.82, "inner_top": 0.78,
+                     "bottom": 0.88, "belt": 0.55, "shoes": 0.70,
+                     "sole": 0.92, "trim": 0.60, "eyes": 0.12,
+                     "eye_white": 0.18, "pupil": 0.10,
+                     "highlight": 0.05, "metal": 0.32,
+                     "glasses": 0.25, "cap": 0.85,
+                     "stitch": 0.80, "stitch_light": 0.80,
+                     "hair_dark": 0.95}.get(key, 0.85)
+        bsdf.inputs["Roughness"].default_value = roughness
+        if key in ("metal",) and "Metallic" in bsdf.inputs:
+            bsdf.inputs["Metallic"].default_value = 0.85
+        if key in ("skin", "skin_shadow", "lips"):
+            for input_name, value in (
+                    ("Subsurface Weight", 0.22),
+                    ("Subsurface Radius", None)):
+                if input_name in bsdf.inputs and value is not None:
+                    bsdf.inputs[input_name].default_value = value
         if key == "hair":
             # v6 G37: front hair facets washed grey in v5 shots —
             # matte, low specular so dark hair stays dark.
-            bsdf.inputs["Roughness"].default_value = 0.95
+            # v8: sheen instead of flat matte (board hair has a
+            # soft highlight band) but keep dark colour reading.
+            bsdf.inputs["Roughness"].default_value = 0.72
             if "Specular IOR Level" in bsdf.inputs:
-                bsdf.inputs["Specular IOR Level"].default_value = 0.15
+                bsdf.inputs["Specular IOR Level"].default_value = 0.35
+            if "Sheen Weight" in bsdf.inputs:
+                bsdf.inputs["Sheen Weight"].default_value = 0.35
         # v2: Solid viewport shows diffuse/object colour, not the
         # Principled node — set both or inspection is all grey (G11).
         mat.diffuse_color = _hex_to_linear(hex_color)
@@ -1543,7 +2053,33 @@ def step_11_materials(ctx):
         obj.data.materials.clear()
         obj.data.materials.append(materials[key])
         obj.color = materials[key].diffuse_color
-    print(f"    materials applied to {len(ctx['material_of'])} objects")
+    # v8 smooth-by-angle: polygons are use_smooth; a
+    # WeightedNormal modifier splits normals past the angle
+    # threshold so hems/lapels/edges stay crisp while skin,
+    # hair and fabric shade smooth like the board. Defensive:
+    # modifier API differences must never fail the build.
+    angle = math.radians(ctx["density"]["smooth_angle_deg"])
+    smoothed = 0
+    for obj in ctx["objects"].values():
+        if obj.type != "MESH":
+            continue
+        try:
+            mod = obj.modifiers.new(name="SmoothByAngle",
+                                    type="WEIGHTED_NORMAL")
+            mod.keep_sharp = True
+            if hasattr(mod, "thresh"):
+                mod.thresh = angle
+            if hasattr(mod, "mode"):
+                try:
+                    mod.mode = "FACE_AREA_WITH_ANGLE"
+                except Exception:
+                    pass
+            smoothed += 1
+        except Exception:
+            pass
+    print(f"    materials applied to {len(ctx['material_of'])} objects; "
+          f"smooth-by-angle {ctx['density']['smooth_angle_deg']}deg "
+          f"on {smoothed} meshes")
 
 
 def step_12_validate(ctx):
@@ -1625,8 +2161,25 @@ def step_12_validate(ctx):
         "collar_height_m": top.inner.collar_z - top.inner.neckline_z,
         "neck_visible_m": m.z_chin - top.inner.collar_z,
         "collar_clearance_m": clearances["collar_clearance"],
+        # v8 detail report: density + actual poly counts.
+        "detail_level": m.detail_level,
+        "density": ctx["density"],
+        "detail_features": ctx["features"],
+        "poly_counts": {
+            name: {"verts": len(obj.data.vertices),
+                   "faces": len(obj.data.polygons)}
+            for name, obj in sorted(ctx["objects"].items())
+            if obj.type == "MESH"},
+        "total_verts": sum(len(o.data.vertices)
+                           for o in ctx["objects"].values()
+                           if o.type == "MESH"),
+        "total_faces": sum(len(o.data.polygons)
+                           for o in ctx["objects"].values()
+                           if o.type == "MESH"),
     }
     ctx["report"] = report
+    print(f"    detail={m.detail_level} verts={report['total_verts']} "
+          f"faces={report['total_faces']}")
     print(f"    height_error={height_error:.4f}m "
           f"clearance_ok={report['clearance_ok']} "
           f"bones={report['bone_count']} objects={report['object_count']}")
