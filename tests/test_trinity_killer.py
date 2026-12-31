@@ -7,6 +7,7 @@ available on this machine.
 """
 
 import ast
+import re
 import os
 import sys
 import unittest
@@ -19,6 +20,7 @@ for path in (ROOT, TK):
 
 import shot_plan as sp  # noqa: E402
 from character_factory.measurements import measure  # noqa: E402
+from character_factory.wardrobe import wardrobe_for  # noqa: E402
 
 
 class ShotPlanTests(unittest.TestCase):
@@ -110,6 +112,62 @@ class BuilderStructureTests(unittest.TestCase):
         self.assertIn("compositor glare skipped", self.source)
         # No sun light (sets must not light each other).
         self.assertNotIn('"SUN"', self.source)
+
+
+class ScreenshotPolishTests(unittest.TestCase):
+    """Bruk screenshot 2027-01-01: bone spikes, stiff arms,
+    hood lumps, grey tee/shorts tab."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(TK, "build_scenes.py")) as f:
+            cls.source = f.read()
+
+    def test_armatures_and_helpers_hidden(self):
+        # Every armature hidden at spawn + final sweep before save.
+        self.assertIn("hide_helper(armature)", self.source)
+        self.assertIn("hide_all_helpers()", self.source)
+        self.assertIn('obj.type in ("ARMATURE", "EMPTY", "CAMERA", "LIGHT")',
+                      self.source)
+        self.assertIn("obj.hide_viewport = True", self.source)
+        self.assertIn("obj.hide_render = True", self.source)
+        self.assertIn("obj.show_in_front = False", self.source)
+        self.assertNotIn("show_in_front = True", self.source)
+        # Sweep runs before the .blend is saved.
+        self.assertLess(self.source.index("hide_all_helpers()\n    os.makedirs"),
+                        self.source.index("save_as_mainfile"))
+
+    def test_stand_pose_elbow_bend_and_relaxed_hands(self):
+        def const(name):
+            m = re.search(rf"^{name} = ([0-9.]+)", self.source, re.M)
+            self.assertIsNotNone(m, name)
+            return float(m.group(1))
+        elbow = const("POSE_ELBOW_BEND_DEG")
+        hand = const("POSE_HAND_RELAX_DEG")
+        self.assertTrue(8 <= elbow <= 20, elbow)   # slight, not play pose
+        self.assertTrue(4 <= hand <= 15, hand)
+        self.assertIn('"forearm.L", "X", -POSE_ELBOW_BEND_DEG', self.source)
+        self.assertIn('"forearm.R", "X", -POSE_ELBOW_BEND_DEG', self.source)
+        self.assertIn('"hand.L", "X", -POSE_HAND_RELAX_DEG', self.source)
+        self.assertIn('"hand.R", "X", -POSE_HAND_RELAX_DEG', self.source)
+
+    def test_hood_reduced_and_tee_shorts_overlap(self):
+        m = measure(sp.CHARACTERS["boy_arcade"])
+        w = wardrobe_for(m)
+        outer = w.top.outer
+        # Hood no longer wider than the head / tall neck lumps.
+        self.assertLessEqual(outer.hood_half_width, m.head_width * 0.52)
+        self.assertLessEqual(outer.hood_height, m.head_height * 0.36)
+        # Inner tee hem overlaps shorts waistband top (no skin/grey
+        # gap) yet stays above the hoodie hem.
+        self.assertLess(w.top.inner.hem_z, w.bottom.waistband_top_z)
+        self.assertGreater(w.bottom.waistband_top_z - w.top.inner.hem_z,
+                           0.02)
+        self.assertGreater(w.top.inner.hem_z, outer.hem_z)
+        # Lower jacket opening wide enough that shorts front reads
+        # connected to the legs, not a narrow grey tab.
+        self.assertGreater(outer.opening_half_widths[0],
+                           m.chest_width * 0.16)
 
 
 if __name__ == "__main__":
