@@ -28,7 +28,7 @@ This factory inverts that:
    construction** (lofted elliptical rings, density by
    `detail_level`, smooth-by-angle shading) — no decimation.
 
-**Honest status: v9 — polish (shading crash fixed, board proportions).**
+**Honest status: v9.1 — deferred-rig crash fix (Blender 5.1 step-02 KeyError), board proportions.**
 v1–v7 built on Bruk's machine; each screenshot studied against a
 reference (`REFERENCE.md` G1–G56) before the next build. Bruk
 approved the hands/fingers (locked, unchanged) and v5's face

@@ -646,3 +646,46 @@ Left: shape keys, pose-space validation, nails (locked hands).
 | Wardrobe auto-built | Layered + micro-detail | Hem order/opening curve/collar ends/belt visibility/pocket ellipse all measured functions |
 | Stylized realism (board) | Base approved, detail unseen (build crash) | Board proportions (6.8 heads), rolled sleeves, straight jeans, chunky sneakers, angular face, substantial quiff |
 | Deterministic | 13 steps, poly report | Same; step 12 reports proportion/sleeve/belt_visible/hem_order/shading policy |
+
+---
+
+# v9.1 — builder crash fix (Blender 5.1.0 traceback)
+
+Bruk's build reached STEP 02 and crashed:
+`step_02_body -> _detail(Collarbone) -> apply_rig ->
+ctx["armature"] KeyError`. Root cause: v8 micro-detail objects
+(collarbones step 02; iris ring/pupil/highlight/crease/helix/
+nostril/philtrum step 03) call `_detail` -> `apply_rig`, but the
+armature is only created in step 05. Pre-v8, steps 02-04 only
+recorded weight plans and step 06 rigged them; `_detail` broke
+that contract. Audit of all `_detail`/`apply_rig` calls: steps
+02-03 pre-rig (crash), steps 07-10 post-rig (fine), step 06
+drains plans.
+
+Fix (deferred rigging, no silent unrigged objects):
+`apply_rig` consults pure `measurements.rig_queue_action` —
+no armature yet => queue in `ctx["pending_rig"]` with the weight
+plan PRESERVED (not popped); step 06 rigs queue then remaining
+plans and raises if anything is left; step 12 verifies every
+mesh has an Armature modifier pointing at the rig and raises
+listing any unrigged objects (`unrigged_objects` in report).
+Duplicate calls are no-ops (`already_queued`/`already_rigged`).
+
+Also fixed/audited for Blender 5.1:
+- Latent `LIMB_SIDES` NameError in step 04 (palm/foot) — would
+  have been the next crash; now `_density(ctx)["limb_sides"]`.
+- Materials: Principled node found by type (`BSDF_PRINCIPLED`),
+  inputs set via `_set_bsdf_input` trying current + legacy names
+  (Subsurface Weight/Subsurface, Specular IOR Level/Specular,
+  Sheen Weight/Sheen), `use_nodes` guarded, material assignment
+  guarded — cosmetic failures never crash the build.
+- `shade_smooth_by_angle` checked with `getattr` (absent <4.1)
+  with plain-smooth fallback; no WeightedNormal.
+- Armature/edit-bone/vertex-group/modifier/save APIs reviewed:
+  stable in 5.1, left as essential (fail loud, not cosmetic).
+
+Verification: 92 tests pass (3 new V91RigOrderTests: decision
+matrix, simulated step order 02->06 with weights preserved and
+queue drained, AST/source audit of apply_rig/step06/step12 +
+API hardening). py_compile clean. Blender not available here —
+Bruk's rebuild must show STEP 01-13 + BUILD OK.

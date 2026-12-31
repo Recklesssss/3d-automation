@@ -412,3 +412,17 @@ fly stitch. 5. Rolled sleeves + straight jeans + chunky sneakers.
 bottom/sleeve row subdiv, step-12 v9 report, V9 tests, docs.
 **Exit:** 89 tests pass; Bruk rebuilds (confirm BUILD OK) and
 screenshots full body + face in Material Preview.
+
+---
+
+## v9.1 — deferred-rig crash fix
+
+**Entry:** Blender 5.1.0 traceback at STEP 02 (KeyError
+'armature' via _detail/apply_rig; detail objects predate the
+step-05 rig). Ordered fix: 1. Audit all _detail/apply_rig calls
+vs step order. 2. rig_queue_action pure decision + pending_rig
+queue (weights preserved), step 06 drains, step 12 unrigged
+check. 3. Fix latent LIMB_SIDES NameError. 4. Blender 5.x API
+hardening (materials by node type, input-name fallbacks,
+shade_smooth_by_angle getattr). 5. V91 tests + docs.
+**Exit:** 92 tests pass; Bruk rebuild shows BUILD OK.
