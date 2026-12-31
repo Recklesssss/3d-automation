@@ -8,6 +8,10 @@
   "facial_hair": "none",
   "accessory": "none",
   "expression": "smile",
-  "colors": {"skin": "#d9a37e", "shirt": "#e0a83c", "pants": "#4a6e8a",
-             "shoes": "#b53a3a", "hair": "#3a2415"}
+  "top_style": "hoodie",
+  "bottom_style": "shorts",
+  "colors": {"skin": "#d9a37e", "top": "#b53a3a",
+             "inner_top": "#e8e6e0", "bottom": "#4a6e8a",
+             "shoes": "#3a5f9e", "sole": "#f0ede6",
+             "hair": "#3a2415"}
 }

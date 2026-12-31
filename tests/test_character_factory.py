@@ -15,9 +15,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from character_factory.measurements import (ACCESSORIES, EXPRESSIONS,
-                                            FACIAL_HAIR_STYLES, HAIR_STYLES,
-                                            measure)
+from character_factory.measurements import (ACCESSORIES, BOTTOM_STYLES,
+                                            EXPRESSIONS, FACIAL_HAIR_STYLES,
+                                            HAIR_STYLES, SKIRT_LENGTHS,
+                                            TOP_STYLES, measure)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
 from character_factory.wardrobe import (hair_edge_profile,
                                         hair_surface_points,
@@ -119,8 +120,9 @@ class WardrobeTests(unittest.TestCase):
         self.assertGreater(w.shirt.rings[4].half_width, m.chest_width / 2)  # v6 indices
         self.assertGreater(w.shirt.rings[4].half_depth, m.chest_depth / 2)  # v6 indices
         self.assertGreater(w.shirt.sleeve_radius_top, m.upper_arm_radius)
-        self.assertGreater(w.shirt.sleeve_radius_elbow, m.elbow_radius)
-        self.assertGreater(w.shirt.sleeve_radius_cuff, m.wrist_radius)
+        # v7: tee short sleeve hem radius over arm at sleeve end.
+        self.assertGreater(w.shirt.sleeve_radius_hem,
+                           m.upper_arm_radius * 0.92)
         self.assertGreater(w.shirt.neckline_radius, m.neck_radius)
         # Pants.
         self.assertGreater(w.pants.waist.half_width, m.waist_width / 2)
@@ -164,14 +166,14 @@ class PlanTests(unittest.TestCase):
         ids = [s.id for s in PLAN]
         self.assertEqual(ids, [
             "01_measure", "02_body", "03_head_face", "04_hands_feet",
-            "05_rig", "06_skin_weights", "07_shirt", "08_pants",
+            "05_rig", "06_skin_weights", "07_top", "08_bottom",
             "09_shoes", "10_hair", "11_materials", "12_validate",
             "13_save",
         ])
 
     def test_wardrobe_depends_on_measure_not_body_mesh(self):
         by_id = {s.id: s for s in PLAN}
-        for step_id in ("07_shirt", "08_pants", "09_shoes"):
+        for step_id in ("07_top", "08_bottom", "09_shoes"):
             self.assertIn("01_measure", by_id[step_id].depends_on)
             self.assertNotIn("02_body", by_id[step_id].depends_on)
 
@@ -208,14 +210,15 @@ class V2ProportionTests(unittest.TestCase):
         m = self.m
         self.assertGreater(m.upper_arm_radius, m.elbow_radius)
         self.assertGreater(m.forearm_radius, m.wrist_radius)
+        # v7: tee short sleeve tapers top -> hem.
         self.assertGreater(self.w.shirt.sleeve_radius_top,
-                           self.w.shirt.sleeve_radius_elbow)
-        self.assertGreater(self.w.shirt.sleeve_radius_elbow,
-                           self.w.shirt.sleeve_radius_cuff)
+                           self.w.shirt.sleeve_radius_hem)
 
     def test_sleeve_ease_bounded(self):  # G5
+        # v7: jacket sleeve elbow ease bounded (not a tube).
+        w = wardrobe_for(measure({**ADULT, "top_style": "jacket_tee"}))
         self.assertLessEqual(
-            self.w.shirt.sleeve_radius_elbow - self.m.elbow_radius, 0.006)
+            w.top.outer.sleeve_radius_elbow - self.m.elbow_radius, 0.010)
 
     def test_hand_vs_head(self):  # G6
         ratio = self.m.hand_length / self.m.head_height
@@ -246,7 +249,7 @@ class V2ProportionTests(unittest.TestCase):
 
     def test_shoe_height_ratio(self):  # G10
         total = self.w.shoes.height + self.w.shoes.sole_thickness
-        self.assertLessEqual(total / self.w.shoes.length, 0.24)
+        self.assertLessEqual(total / self.w.shoes.length, 0.27)  # v7 sneaker sole
 
     def test_hairline_shaped(self):  # G2
         h = self.w.hair
@@ -298,8 +301,9 @@ class V3ProportionTests(unittest.TestCase):
         m, w = self.m, self.w
         self.assertGreater(w.shirt.neckline_radius, m.neck_radius)
         self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius, 0.020)  # v5 crew
-        self.assertLess(w.shirt.collar_radius, w.shirt.neckline_radius)
+        # v7 G42: integrated collar band, outer radius neck+8mm.
         self.assertGreater(w.shirt.collar_radius, m.neck_radius)
+        self.assertLessEqual(w.shirt.collar_radius - m.neck_radius, 0.010)
         self.assertGreater(w.shirt.collar_z, w.shirt.neckline_z)
         # Slope ring depth covers torso trapezius ring (1.55x neck).
         # (v6: hip ring inserted, slope is rings[6].)
@@ -311,7 +315,7 @@ class V3ProportionTests(unittest.TestCase):
             w = wardrobe_for(m)
             self.assertLessEqual(w.shoes.width / w.shoes.length, 0.38)
             total = w.shoes.height + w.shoes.sole_thickness
-            self.assertLessEqual(total / w.shoes.length, 0.24)
+            self.assertLessEqual(total / w.shoes.length, 0.27)  # v7 sneaker
             self.assertGreater(w.shoes.width, m.foot_width)
             self.assertGreater(w.shoes.height, m.foot_height)
 
@@ -439,7 +443,7 @@ class V4FaceTests(unittest.TestCase):
     def test_examples_load_and_measure(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for name in ("example_spec", "example_female", "example_child",
-                     "example_elder"):
+                     "example_elder", "example_elder_female"):
             with open(os.path.join(root, "character_factory",
                                    name + ".json")) as f:
                 m = measure(json.load(f))
@@ -543,24 +547,23 @@ class V5StyleTests(unittest.TestCase):
     def test_crew_neck_collar(self):  # G34 turtleneck
         m, w = self.m, self.w
         collar_h = w.shirt.collar_z - w.shirt.neckline_z
-        self.assertLessEqual(collar_h, 0.012)
+        self.assertLessEqual(collar_h, 0.016)  # v7 crew band
         # Neckline low at neck base; most of the neck visible.
         self.assertLess(w.shirt.neckline_z,
                         m.z_neck_base + m.neck_length * 0.25)
         self.assertGreater(m.z_chin - w.shirt.collar_z,
                            m.neck_length * 0.6)
-        # v6 G38: opening CLOSE to neck (v5 wide opening showed a
-        # skin ring inside the collar), collar rib inside it.
+        # v7 G42: opening close to neck, band integrated in loft.
         self.assertGreaterEqual(w.shirt.neckline_radius - m.neck_radius,
                                 0.004)
         self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius,
                              0.009)
-        self.assertLess(w.shirt.collar_radius, w.shirt.neckline_radius)
         self.assertGreater(w.shirt.collar_radius, m.neck_radius)
+        self.assertLessEqual(w.shirt.collar_radius - m.neck_radius, 0.010)
 
     def test_straight_hem_band(self):  # G35 pointed flap
         m, w = self.m, self.w
-        self.assertGreaterEqual(w.shirt.hem_band_height, 0.02)
+        self.assertGreaterEqual(w.shirt.hem_band_height, 0.015)
         # Reduced flare, still outside pants in width and depth.
         self.assertLess(w.shirt.rings[0].half_width - w.pants.hip.half_width,
                         0.010)
@@ -674,20 +677,22 @@ class V6HairCoverageTests(unittest.TestCase):
             self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius,
                                  0.009, spec)
             self.assertLessEqual(w.shirt.collar_radius - m.neck_radius,
-                                 0.007, spec)
+                                 0.010, spec)
             self.assertGreater(w.shirt.collar_radius, m.neck_radius)
-            # Collar-base ring low, covering torso top ring (1.22x).
-            self.assertLess(w.shirt.collar_base_z, w.shirt.neckline_z)
-            self.assertGreater(w.shirt.collar_base_radius,
-                               m.neck_radius * 1.22)
-            self.assertGreater(w.shirt.collar_base_radius,
-                               w.shirt.neckline_radius)
+            # v7 G42: collar is the tee loft's last rings (neckline
+            # -> band top), radii neck+clearance, no separate ring.
+            self.assertAlmostEqual(w.shirt.rings[-2].half_width,
+                                   w.shirt.neckline_radius)
+            self.assertAlmostEqual(w.shirt.rings[-1].half_width,
+                                   w.shirt.collar_radius)
+            self.assertGreater(w.shirt.rings[-3].half_depth,
+                               m.neck_radius * 1.55)
             # Ring heights strictly ordered (child neck clamp).
             zs = [r.z for r in w.shirt.rings]
             self.assertEqual(zs, sorted(zs), spec)
             # Crew neck still: low rib, neck visible above.
             self.assertLessEqual(w.shirt.collar_z - w.shirt.neckline_z,
-                                 0.012)
+                                 0.016)
             self.assertGreater(m.z_chin - w.shirt.collar_z,
                                m.neck_length * 0.6)
 
@@ -724,6 +729,239 @@ class V6HairCoverageTests(unittest.TestCase):
             self.assertGreater(w.pants.waistband_top_z - w.shirt.hem_z,
                                0.05)
 
+
+
+class V7OutfitTests(unittest.TestCase):
+    """REFERENCE.md v7 gaps G41-G48 (board outfits vs v6 armor top
+    + tube pants; Bruk: "the top and pants are not it")."""
+
+    def test_outfit_styles_validated(self):  # G47
+        for style in TOP_STYLES:
+            m = measure({**ADULT, "top_style": style})
+            self.assertEqual(m.top_style, style)
+            w = wardrobe_for(m)
+            self.assertEqual(w.top.style, style)
+            self.assertEqual(w.top.outer is None, style == "tee")
+        for style in BOTTOM_STYLES:
+            m = measure({**ADULT, "bottom_style": style})
+            self.assertEqual(wardrobe_for(m).bottom.style, style)
+        for length in SKIRT_LENGTHS:
+            measure({**ADULT, "bottom_style": "skirt",
+                     "skirt_length": length})
+        for bad in ({"top_style": "suit"}, {"bottom_style": "tights"},
+                    {"skirt_length": "mini"}, {"tucked": "yes"}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                measure({**ADULT, **bad})
+        # Defaults preserve old specs: tee + jeans, untucked.
+        m = measure(ADULT)
+        self.assertEqual((m.top_style, m.bottom_style, m.tucked_top),
+                         ("tee", "jeans", False))
+
+    def test_tee_short_sleeve_and_hem(self):  # G41/G43
+        m = measure(ADULT)
+        w = wardrobe_for(m)
+        tee = w.top.inner
+        # Short sleeve ends mid-upper-arm: forearm skin visible.
+        self.assertAlmostEqual(tee.sleeve_length,
+                               m.upper_arm_length * 0.55, places=6)
+        self.assertLess(tee.sleeve_length, m.upper_arm_length)
+        # Hem at hip, no skirt flare: hem ~ hip ring, outside jeans.
+        self.assertLess(abs(tee.hem_z - m.z_hip), 0.03)
+        self.assertLess(abs(tee.rings[0].half_width
+                            - tee.rings[1].half_width), 0.004)
+        self.assertGreater(tee.rings[0].half_width,
+                           w.bottom.hip.half_width)
+        # No skin gap: hem overlaps waistband top.
+        self.assertGreater(w.bottom.waistband_top_z, tee.hem_z)
+
+    def test_outer_layer_offset_and_opening(self):  # G41
+        m = measure({**ADULT, "top_style": "jacket_tee"})
+        w = wardrobe_for(m)
+        outer, tee = w.top.outer, w.top.inner
+        # Panels measurably outside tee at aligned rings (no
+        # z-fight), opening leaves inner tee visible centre-front.
+        for o_ring, i_ring in zip(outer.rings, tee.rings):
+            self.assertGreaterEqual(o_ring.half_width
+                                    - i_ring.half_width, 0.008)
+            self.assertGreaterEqual(o_ring.half_depth
+                                    - i_ring.half_depth, 0.008)
+        for opening, ring in zip(outer.opening_half_widths,
+                                 outer.rings):
+            self.assertGreater(opening, 0.03)
+            self.assertLess(opening, ring.half_width * 0.6)
+        self.assertGreater(outer.lapel_width, 0.02)
+        # Long sleeve to wrist with cuff; hem at hip.
+        self.assertGreater(outer.sleeve_length,
+                           m.upper_arm_length + m.forearm_length * 0.9)
+        self.assertLess(abs(outer.hem_z - m.z_hip), 0.03)
+        self.assertGreater(outer.cuff_band_height, 0.02)
+
+    def test_hoodie_and_cardigan_variants(self):  # G41
+        child = measure({"gender": 0.5, "age_years": 7,
+                         "top_style": "hoodie",
+                         "bottom_style": "shorts"})
+        w = wardrobe_for(child)
+        self.assertGreater(w.top.outer.hood_half_width, 0.05)
+        self.assertGreater(w.top.outer.hood_height, 0.05)
+        self.assertGreater(w.top.outer.pocket_width, 0.0)
+        elder = measure({"gender": 0.0, "age_years": 74,
+                         "top_style": "cardigan",
+                         "bottom_style": "skirt"})
+        w = wardrobe_for(elder)
+        # 3/4 sleeve: past elbow, short of wrist.
+        self.assertGreater(w.top.sleeve_length, elder.upper_arm_length)
+        self.assertLess(w.top.sleeve_length,
+                        elder.upper_arm_length + elder.forearm_length)
+        self.assertEqual(w.top.outer.hood_half_width, 0.0)
+
+    def test_tucked_tee_belt_visible(self):  # G43/G44 board female
+        m = measure({**ADULT, "gender": 0.0, "tucked": True})
+        w = wardrobe_for(m)
+        tee = w.top.inner
+        self.assertTrue(tee.tucked)
+        # Hem inside waistband (narrower, below belt top): belt
+        # band is the outermost layer at the waist.
+        self.assertLess(tee.rings[0].half_width,
+                        w.bottom.waist.half_width)
+        self.assertLess(tee.hem_z, w.bottom.belt_z
+                        + w.bottom.belt_height)
+        self.assertGreater(w.bottom.belt_half_width,
+                           w.bottom.waist.half_width)
+
+    def test_jeans_details_and_taper(self):  # G44
+        m = measure(ADULT)
+        b = wardrobe_for(m).bottom
+        self.assertGreater(b.waistband_top_z, b.waistband_z)
+        self.assertGreater(b.belt_height, 0.015)
+        self.assertGreater(b.belt_half_width, b.waist.half_width)
+        self.assertGreater(b.buckle_width, 0.03)
+        self.assertGreater(b.fly_length, 0.08)
+        self.assertGreater(b.pocket_length, 0.07)
+        self.assertGreater(b.pocket_x, m.hip_width * 0.2)
+        # Taper ordering + cuff, hem above ankle.
+        self.assertGreater(b.thigh_radius, b.calf_radius)
+        self.assertGreater(b.calf_radius, b.knee_radius)
+        self.assertGreater(b.knee_radius, b.ankle_radius)
+        self.assertGreater(b.cuff_radius, b.ankle_radius)
+        self.assertGreater(b.hem_z, m.z_ankle)
+        self.assertLess(b.hem_z, m.z_ankle + 0.04)
+        # Leg clears skin at every station.
+        self.assertGreater(b.thigh_radius, m.thigh_radius * 1.04)
+        self.assertGreater(b.knee_radius, m.knee_radius)
+        self.assertGreater(b.calf_radius, m.shin_radius)
+        self.assertGreater(b.ankle_radius, m.ankle_radius)
+
+    def test_shorts_and_skirt_lengths(self):  # G44
+        child = measure({"gender": 0.5, "age_years": 7,
+                         "bottom_style": "shorts"})
+        b = wardrobe_for(child).bottom
+        self.assertGreater(b.hem_z, child.z_knee)      # above knee
+        self.assertLess(b.hem_z, child.z_hip)
+        self.assertGreater(b.cuff_height, 0.015)       # hem band
+        hems = {}
+        for length in SKIRT_LENGTHS:
+            m = measure({**ADULT, "gender": 0.0,
+                         "bottom_style": "skirt",
+                         "skirt_length": length})
+            b = wardrobe_for(m).bottom
+            hems[length] = b.skirt_hem_z
+            self.assertLess(b.skirt_hem_z, m.z_knee + 0.01)
+            # A-line: hem wider than waist/hip rings.
+            self.assertGreater(b.skirt_rings[-1].half_width,
+                               b.skirt_rings[0].half_width)
+            self.assertGreater(b.skirt_rings[-1].half_width,
+                               b.hip.half_width)
+        self.assertGreater(hems["knee"], hems["midi"])
+        self.assertGreater(hems["midi"], hems["long"])
+
+    def test_sneaker_details(self):  # G45
+        m = measure(ADULT)
+        s = wardrobe_for(m).shoes
+        self.assertGreaterEqual(s.sole_thickness, 0.012)
+        self.assertGreater(s.toe_cap_length, s.length * 0.2)
+        self.assertLess(s.toe_cap_length, s.length * 0.45)
+        self.assertGreater(s.collar_height, 0.01)
+        self.assertGreater(s.collar_radius, m.ankle_radius)
+
+    def test_collar_integrated_no_choker(self):  # G42
+        for spec in (ADULT,
+                     {"gender": 0.0, "age_years": 28, "tucked": True},
+                     {"gender": 0.5, "age_years": 7,
+                      "top_style": "hoodie"}):
+            m = measure(spec)
+            tee = wardrobe_for(m).top.inner
+            # Clearance bounded both ways; band is loft's last ring.
+            self.assertGreaterEqual(tee.neckline_radius
+                                    - m.neck_radius, 0.004)
+            self.assertLessEqual(tee.collar_radius - m.neck_radius,
+                                 0.010)
+            self.assertAlmostEqual(tee.rings[-1].z, tee.collar_z)
+            self.assertAlmostEqual(tee.rings[-2].z, tee.neckline_z)
+            # Slope ring covers torso trapezius skin ring.
+            self.assertGreater(tee.rings[-3].half_depth,
+                               m.neck_radius * 1.55)
+            self.assertGreater(tee.rings[-3].half_width,
+                               m.neck_radius * 1.9)
+            zs = [r.z for r in tee.rings]
+            self.assertEqual(zs, sorted(zs), spec)
+
+    def test_hair_back_coverage(self):  # G46 skin through hair back
+        # Head back extent (half-depth factor + y-shift) from the
+        # head loft profile in blender_build._head_mesh levels.
+        head_levels = [(0.53, 0.96, -0.02), (0.605, 0.99, -0.07),
+                       (0.74, 1.00, -0.03), (0.86, 0.94, 0.02),
+                       (0.95, 0.72, 0.05), (1.00, 0.22, 0.06)]
+
+        def head_back(z_frac):
+            for (z0, d0, s0), (z1, d1, s1) in zip(head_levels,
+                                                  head_levels[1:]):
+                if z_frac <= z1:
+                    t = (z_frac - z0) / (z1 - z0)
+                    return (d0 + (d1 - d0) * t) + (s0 + (s1 - s0) * t)
+            return head_levels[-1][1] + head_levels[-1][2]
+
+        for spec in (ADULT,
+                     {"gender": 0.0, "age_years": 28,
+                      "hair_style": "ponytail"},
+                     {"gender": 0.5, "age_years": 7,
+                      "hair_style": "short"}):
+            m = measure(spec)
+            w = wardrobe_for(m)
+            rings, _top, _under = hair_surface_points(m, w.hair)
+            hd = m.head_depth / 2
+            # Back point (theta=180, index 8) of every loft ring
+            # must sit outside the skull back extent at its height,
+            # and so must interpolated points between rings (the
+            # v6 patch was between rings t=0.55 and t=0.78).
+            back = [(r[8][1] / hd, (r[8][2] - m.z_chin)
+                     / m.head_height) for r in rings[:-1]]
+            samples = []
+            for (y0, z0), (y1, z1) in zip(back, back[1:]):
+                for t in (0.0, 0.25, 0.5, 0.75):
+                    samples.append((y0 + (y1 - y0) * t,
+                                    z0 + (z1 - z0) * t))
+            for y_frac, z_frac in samples:
+                if 0.53 <= z_frac <= 1.0:
+                    self.assertGreater(y_frac, head_back(z_frac),
+                                       (spec, y_frac, z_frac))
+
+    def test_board_examples_outfits(self):  # G47
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        expected = {
+            "example_spec": ("jacket_tee", "jeans"),
+            "example_female": ("tee", "jeans"),
+            "example_child": ("hoodie", "shorts"),
+            "example_elder": ("jacket_tee", "jeans"),
+            "example_elder_female": ("cardigan", "skirt"),
+        }
+        for name, (top_style, bottom_style) in expected.items():
+            with open(os.path.join(root, "character_factory",
+                                   name + ".json")) as f:
+                spec = json.load(f)
+            m = measure(spec)
+            self.assertEqual((m.top_style, m.bottom_style),
+                             (top_style, bottom_style), name)
+            json.dumps(wardrobe_for(m).to_dict())
 
 
 if __name__ == "__main__":

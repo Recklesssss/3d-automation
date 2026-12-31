@@ -1,0 +1,19 @@
+{
+  "name": "elder_female_example",
+  "gender": 0.0,
+  "age_years": 74,
+  "muscle": 0.3,
+  "weight": 0.5,
+  "hair_style": "bun",
+  "facial_hair": "none",
+  "accessory": "glasses",
+  "expression": "neutral",
+  "top_style": "cardigan",
+  "bottom_style": "skirt",
+  "skirt_length": "long",
+  "tucked": true,
+  "colors": {"skin": "#d9a37e", "top": "#7a4a9e",
+             "inner_top": "#333038", "bottom": "#333038",
+             "shoes": "#2a2019", "sole": "#171310",
+             "hair": "#b8b4ac"}
+}

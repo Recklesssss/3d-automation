@@ -8,6 +8,10 @@
   "facial_hair": "beard",
   "accessory": "glasses",
   "expression": "neutral",
-  "colors": {"skin": "#d9a37e", "shirt": "#6e5136", "pants": "#3a3230",
-             "shoes": "#2a2019", "hair": "#b8b4ac"}
+  "top_style": "jacket_tee",
+  "bottom_style": "jeans",
+  "colors": {"skin": "#d9a37e", "top": "#6e5136",
+             "inner_top": "#2e2a26", "bottom": "#4a3a2c",
+             "belt": "#2a2019", "shoes": "#2a2019",
+             "sole": "#171310", "hair": "#b8b4ac"}
 }

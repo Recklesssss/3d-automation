@@ -9,6 +9,10 @@
   "facial_hair": "none",
   "accessory": "none",
   "expression": "neutral",
-  "colors": {"skin": "#c98e6a", "shirt": "#3f6fb5", "pants": "#333a45",
-             "shoes": "#222222", "hair": "#1f140d"}
+  "top_style": "jacket_tee",
+  "bottom_style": "jeans",
+  "colors": {"skin": "#c98e6a", "top": "#2e3138",
+             "inner_top": "#e8e6e0", "bottom": "#33527e",
+             "belt": "#4a3421", "shoes": "#f0ede6",
+             "sole": "#c9c4ba", "hair": "#1f140d"}
 }
