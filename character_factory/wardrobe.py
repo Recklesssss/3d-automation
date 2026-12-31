@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 from dataclasses import asdict, dataclass
 
-from character_factory.measurements import Measurements
+from character_factory.measurements import Measurements, detail_density
 
 # ---------------------------------------------------------------------------
 # Ease allowances (metres of extra room over the body, per side)
@@ -59,6 +59,46 @@ SHOE_WIDTH_EASE = 0.004
 SHOE_HEIGHT_EASE = 0.005
 SOLE_THICKNESS = 0.013    # v7 sneaker sole (contrasting, G45)
 HAIR_OFFSET = 0.005
+
+# v8 detail-feature sizes (G49+): micro-detail is measured too.
+# Stitch strips sit this far proud of the garment surface; groove
+# strips follow the hair surface offset outward by GROOVE_OFFSET.
+STITCH_OFFSET = 0.0025
+STITCH_WIDTH = 0.0035
+GROOVE_OFFSET = 0.0018
+GROOVE_RADIUS = 0.0016
+BUTTON_RADIUS = 0.0075
+RIVET_RADIUS = 0.004
+LACE_WIDTH = 0.006
+
+
+def detail_features(m: Measurements) -> dict:
+    """Micro-detail counts/sizes for the spec's detail level.
+
+    Pure Python so tests can prove e.g. high has more grooves,
+    laces and stitch rows than medium, and sizes scale with the
+    body (child buttons smaller than adult buttons).
+    """
+    d = detail_density(m.detail_level)
+    scale = m.height_m / 1.75
+    return {
+        "level": m.detail_level,
+        "hair_grooves": d["hair_grooves"],
+        "stitch_rows": d["stitch_strips"],
+        "lace_pairs": d["lace_pairs"],
+        "face_detail": d["face_detail"],
+        "smooth_angle_deg": d["smooth_angle_deg"],
+        "stitch_offset": STITCH_OFFSET,
+        "stitch_width": STITCH_WIDTH * scale,
+        "groove_offset": GROOVE_OFFSET,
+        "groove_radius": GROOVE_RADIUS * scale,
+        "button_radius": BUTTON_RADIUS * scale,
+        "rivet_radius": RIVET_RADIUS * scale,
+        "lace_width": LACE_WIDTH * scale,
+        "zipper_teeth": 14 if d["face_detail"] else 0,
+        "belt_loops": 5 if d["face_detail"] else 0,
+    }
+
 
 
 @dataclass(frozen=True)
@@ -697,7 +737,7 @@ def hair_spec(m: Measurements) -> HairSpec:
         sideburn_length=hh * max(0.0, side_z - burn_z),
         back_drop=hh * max(0.0, side_z - back_z),
         width_ratio=params["width"],
-        sides=16,
+        sides=detail_density(m.detail_level)["hair_sides"],
     )
 
 

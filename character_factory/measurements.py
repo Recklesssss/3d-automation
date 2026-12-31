@@ -196,6 +196,52 @@ ACCESSORIES = ("none", "glasses", "cap")
 # shorts, long skirt. Styles are validated enums; garment dims are
 # calculated in wardrobe.py from these selections + measurements.
 TOP_STYLES = ("tee", "jacket_tee", "hoodie", "cardigan")
+
+# Detail pass (v8, REFERENCE.md G49+): Bruk approved the base and
+# asked to "increase the poly and details, use the reference".
+# The board is smooth-shaded stylized realism, not flat facets:
+# denser lofts + smooth-by-angle shading + modelled micro-detail
+# (strand grooves, nostrils, stitching, laces). detail_level is a
+# validated spec field; every density number lives in this table
+# so poly budget is a formula, not a builder guess. low ~= v7
+# density (fast iteration), medium default, high = board detail
+# (all examples). Hand/finger SHAPE is locked at every level.
+DETAIL_LEVELS = ("low", "medium", "high")
+DETAIL_DENSITY = {
+    "low":    dict(torso_sides=16, garment_sides=16, head_sides=16,
+                   limb_sides=10, hair_sides=16, hair_rings=6,
+                   panel_cols=9, tube_sides=8, ellipsoid_segments=12,
+                   ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
+                   smooth_angle_deg=50.0, hair_grooves=0,
+                   stitch_strips=0, lace_pairs=0, face_detail=0),
+    "medium": dict(torso_sides=24, garment_sides=24, head_sides=24,
+                   limb_sides=16, hair_sides=24, hair_rings=9,
+                   panel_cols=13, tube_sides=10, ellipsoid_segments=18,
+                   ellipsoid_rings=12, ring_subdiv=2, head_subdiv=2,
+                   smooth_angle_deg=42.0, hair_grooves=5,
+                   stitch_strips=1, lace_pairs=3, face_detail=1),
+    "high":   dict(torso_sides=32, garment_sides=32, head_sides=32,
+                   limb_sides=20, hair_sides=32, hair_rings=12,
+                   panel_cols=17, tube_sides=12, ellipsoid_segments=24,
+                   ellipsoid_rings=16, ring_subdiv=3, head_subdiv=3,
+                   smooth_angle_deg=38.0, hair_grooves=7,
+                   stitch_strips=2, lace_pairs=4, face_detail=2),
+}
+
+
+def detail_density(level: str) -> dict:
+    """Density table for a detail level (copy; loud on typos)."""
+    if level not in DETAIL_DENSITY:
+        raise ValueError(
+            f"detail_level must be one of {', '.join(DETAIL_LEVELS)}, "
+            f"got {level!r}")
+    return dict(DETAIL_DENSITY[level])
+
+
+def estimated_loft_faces(sides: int, rings: int) -> int:
+    """Quad faces in an open loft (caps excluded) — poly budgeting."""
+    return sides * max(0, rings - 1)
+
 BOTTOM_STYLES = ("jeans", "shorts", "skirt")
 SKIRT_LENGTHS = ("knee", "midi", "long")
 
@@ -335,6 +381,7 @@ class Measurements:
     bottom_style: str           # v7: jeans/shorts/skirt
     tucked_top: bool            # v7: tee ends inside waistband
     skirt_length: str           # v7: knee/midi/long (skirt only)
+    detail_level: str           # v8: low/medium/high density+detail
     brow_angle_deg: float
     brow_height_offset: float   # fraction of head height
     eyelid_openness: float
@@ -450,6 +497,7 @@ def measure(spec: dict) -> Measurements:
     top_style = _choice("top_style", "tee", TOP_STYLES)
     bottom_style = _choice("bottom_style", "jeans", BOTTOM_STYLES)
     skirt_length = _choice("skirt_length", "midi", SKIRT_LENGTHS)
+    detail_level = _choice("detail_level", "medium", DETAIL_LEVELS)
     tucked_top = spec.get("tucked", False)
     if not isinstance(tucked_top, bool):
         raise ValueError(f"tucked must be true/false, got {tucked_top!r}")
@@ -581,6 +629,7 @@ def measure(spec: dict) -> Measurements:
         accessory=accessory, expression=expression,
         top_style=top_style, bottom_style=bottom_style,
         tucked_top=tucked_top, skirt_length=skirt_length,
+        detail_level=detail_level,
         brow_angle_deg=expr["brow_angle_deg"],
         brow_height_offset=expr["brow_height"],
         eyelid_openness=expr["eyelid_openness"],
