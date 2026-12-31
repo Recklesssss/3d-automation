@@ -28,20 +28,22 @@ This factory inverts that:
    construction** (lofted elliptical rings, 10–12 sides, flat
    shading) — the decimated look, without decimating anyone's mesh.
 
-**Honest status: v3 foundation, not a finished character.**
-v1 and v2 built successfully on Bruk's machine; each screenshot was
-studied against a reference (`REFERENCE.md` gaps G1–G12, then
-G13–G19) before the next build. v3 fixes what v2's screenshot
-showed: proportionate tapered hands (not blocks), shirt hem
-overlapping the pants waistband with the pants front covering the
-pelvis (no skin triangle), collar closing the neckline shelf, feet
-inside tapered shoes (no discs), slight elbow bend, and a rib ring
-so the shirt taper curves. Landmarks verified against reference
-and unchanged (hip 0.53H, waist 0.60H). Real rig (clavicles, fingers, toes, jaw),
-fitted shirt/pants/shoes/hair with proven clearance, flat colours.
-Face identity, expressions, real garment patterns, hairstyles and
-animation are Phases 2–4 — see `PLAN.md`. Nothing is skipped between
-phases; each phase lists entry/exit criteria.
+**Honest status: v4 — head/face/hair rebuilt from Bruk's design
+board, still a foundation.** v1–v3 built on Bruk's machine; each
+screenshot studied against a reference (`REFERENCE.md` G1–G19)
+before the next build. v3's close-up read as "muppet" (ball eyes,
+floating brows/mouth, block nose, hair cap), so v4 reconstructs
+the head: plane-built skull (forehead/brow ridge/cheek/jaw),
+inset eyes with iris + eyelid, tapered brows, integrated nose,
+curved lips, shaped ears, hair as sculpted volume
+(swept/short/ponytail/bun/bald), facial hair
+(moustache/beard/goatee), glasses/cap accessories, and expression
+presets (neutral/smile/angry/sad/surprised, construction-time —
+shape keys are a later phase). Shoulder sleeve cap now overlaps
+the torso so no skin patch shows. Real rig (clavicles, fingers,
+toes, jaw), fitted garments with proven clearance, flat colours.
+Layered outfits, more hairstyles, shape-key expressions and
+animation remain Phases 2–4 — see `PLAN.md`.
 
 ## The measurement model (summary)
 
@@ -53,7 +55,11 @@ phases; each phase lists entry/exit criteria.
 | `muscle` | 0 … 1 | chest, shoulders, limb radii |
 | `weight` | 0 … 1 | waist, hips, torso depth, limb radii |
 | `overrides` | 0.70 … 1.40 | `head_scale`, `shoulder_scale`, `hip_scale`, `arm_length_scale`, `leg_length_scale` |
-| `colors` | hex strings | `skin`, `shirt`, `pants`, `shoes`, `hair`, `eyes`, `lips` |
+| `colors` | hex strings | `skin`, `shirt`, `pants`, `shoes`, `hair`, `eyes`, `eye_white`, `lips`, `glasses`, `cap` |
+| `hair_style` | `swept`/`short`/`ponytail`/`bun`/`bald` | hair volume mass (v4) |
+| `facial_hair` | `none`/`moustache`/`beard`/`goatee` | jaw-following facial hair (v4) |
+| `accessory` | `none`/`glasses`/`cap` | modular accessory (v4) |
+| `expression` | `neutral`/`smile`/`angry`/`sad`/`surprised` | brow/eyelid/mouth preset (v4) |
 
 Proportions use the classical **head-unit system**: height ÷ head
 height is ~5.0 at age 4, ~5.75 at 7, ~7.5 for an adult — so a child
@@ -98,8 +104,11 @@ blender build_output/hero/character.blend
 ```
 
 Try the other examples the same way:
-`character_factory/example_female.json`,
-`character_factory/example_child.json` (change `--out` too).
+`character_factory/example_female.json` (ponytail, smile),
+`character_factory/example_child.json` (short hair, smile),
+`character_factory/example_elder.json` (beard, glasses, grey hair)
+— change `--out` too. Edit `hair_style`/`facial_hair`/`accessory`/
+`expression` in any spec to mix modular options.
 
 **If `blender` is not on your PATH**, use the full path instead, e.g.:
 
@@ -139,7 +148,7 @@ If Blender isn't on PATH on macOS:
 | `plan.py` | The 13-step ordered build plan + validator |
 | `wardrobe.py` | Garment specs = body dims + named ease |
 | `blender_build.py` | Blender executor for the plan |
-| `example_*.json` | Adult male / adult female / child specs |
+| `example_*.json` | Adult male / female / child / elder specs |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
-| `REFERENCE.md` | Reference study, gap tables G1–G19, verification + purpose checks |
+| `REFERENCE.md` | Reference study, gap tables G1–G27, verification + purpose checks |

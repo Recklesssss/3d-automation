@@ -215,3 +215,91 @@ touching the verified landmarks or architecture. Remaining distance
 is unchanged in kind: face identity/expressions (Phase 2), garment
 patterns/hairstyles (Phase 3), animation/engine integration
 (Phase 4), and Bruk's visual approval of this silhouette.
+
+---
+
+# v4 — design board vs "muppet" close-up (head/face/hair)
+
+Reference: Bruk's Low-Poly Character Design Board — stylized realism
+between Zack D Films and low-poly story YouTubers. Current: v3
+close-up screenshot. Bruk's verdict: "like muppet". Process:
+reference traits -> gap table -> plan (`PLAN.md` Phase 2 start) ->
+build -> verify -> purpose.
+
+## Reference traits extracted (with ratios)
+
+- **Face is planes, not an ellipsoid:** forehead slope, brow shelf,
+  temple, cheekbone, cheek hollow, jaw angle, chin — large flat
+  facets, features set INTO the planes.
+- **Eyes inset and angular:** eye width ~0.19x head width, centre
+  offset ~0.215x head width, eye line ~0.53 of head height; dark
+  iris inside a pale eye shape, upper lid line, brow ridge above.
+  Nothing protrudes like a ball.
+- **Brows are thick tapered wedges** on the ridge (~0.24x head
+  width long), angled per expression: inner-down angry, inner-up sad.
+- **Nose integrated:** bridge from between brows (0.60), tip 0.39,
+  base 0.33 of head height; base width ~0.21x head width, wider
+  than bridge; projection ~0.16x head depth.
+- **Mouth is a curved line with lips:** width ~0.36x head width at
+  0.20 of head height; smile/angry/sad change corner curve + open.
+- **Jaw/cheek:** cheek half-width > jaw half-width (adult jaw
+  ~0.83x cheek); child jaw much narrower, eyes bigger.
+- **Ears** ~0.30x head height, centre ~0.50, flat against skull
+  with inner shadow shape.
+- **Hair is sculpted volume:** swept mass rises ~0.16x head height
+  above crown with raised front, sides taper above ears, nape
+  coverage; ponytail/bun are masses, facial hair wraps the jaw.
+- **Modular:** hair styles, moustache/beard/goatee, glasses/cap,
+  age progression child->elderly (grey, beard, glasses, bun),
+  body types slim/average/muscular, layered outfits.
+
+## Gap table G20–G27 (v3 close-up vs board)
+
+| # | Flaw | Root cause | v4 fix |
+|---|---|---|---|
+| G20 | Head is smooth ellipsoid, no face planes | Elliptical loft rings, uniform profile | Superellipse sections (flattened front/sides), 11 levels: chin/jaw/hollow/cheekbone/eye/brow-ridge/forehead/skull, widths from measured cheek/jaw |
+| G21 | Protruding black ball eyes, floating bar brows | Eye ellipsoid centred ON face plane, all-dark; brow = box | Inset eye white + iris <=2mm proud (`eye_protrusion`, tested <=4mm), eyelid wedge; brow tapered tube on ridge, expression angle/height |
+| G22 | Block nose stuck on face | Single box, uniform width | Integrated wedge loft bridge->tip->base, base wider, root sunk flush |
+| G23 | Floating mouth slab below nose | Single box at fixed y, no curve | Curved upper/lower lip lofts following face curvature + mouth line; expression curve/width/open + interior |
+| G24 | Disc ears | Plain ellipsoid, no inner form | Shaped ear + inner shadow form at measured z/size |
+| G25 | Hair cap/helmet, one style | Offset cap shell, +5mm | Hair VOLUME per style: swept quiff (+0.16 HH), short crop, ponytail tail, bun, bald; facial hair moustache/beard/goatee; glasses/cap accessories |
+| G26 | No expressions / modularity in spec | Spec had no face/style fields | Validated spec enums `hair_style/facial_hair/accessory/expression`; 5 expression presets as named parameters (construction-time) |
+| G27 | Skin deltoid patch exposed at shoulder | Sleeve started at shoulder joint, torso slope showed beside it | Sleeve cap section starts inside torso slope, medial+above joint, overlapping shirt body |
+
+Adult male numbers now: head 0.237 high x 0.186 wide; eye 0.035
+wide (0.19 HW) inset with 2mm iris protrusion; mouth 0.067
+(0.36 HW); nose base 0.039, projection 0.033; cheek half 0.087 >
+jaw half 0.077; ear 0.071 high; swept hair volume 0.038 above crown.
+
+## v4 verification — what is left
+
+"Fixed" = formula/construction changed + pure-Python test passes;
+visual confirmation requires Bruk's Blender rebuild (no Blender
+here). 44 tests pass (7 new V4FaceTests), py_compile clean.
+
+| Gap | Status | What remains |
+|---|---|---|
+| G20 head planes | Fixed by construction, visual pending | Facet layout is ours, not board-identical; identity variation (face shape sliders) still to come |
+| G21 eyes/brows | Fixed (numbers), visual pending | No gaze/blink animation; eyelid is static wedge |
+| G22 nose | Fixed by construction, visual pending | No nostril detail (style-appropriate at this poly level) |
+| G23 mouth | Fixed (numbers), visual pending | No teeth/tongue; open mouth is dark interior shape |
+| G24 ears | Fixed, visual pending | Inner ear is shadow shape, not carved |
+| G25 hair/facial/accessories | Fixed for 5 hair + 3 facial + glasses/cap | More styles (long, buzz, hat, headphones), hair dynamics later |
+| G26 expressions/modularity | Partial: construction-time presets | Shape-key/blink/lip-sync animation is Phase 4; layered jacket outfit Phase 3 |
+| G27 shoulder patch | Fixed by construction, visual pending | Pose-space shoulder coverage test still Phase 3 |
+
+## v4 purpose comparison
+
+| Purpose | v3 | v4 |
+|---|---|---|
+| Own measurements | Body only; face implicit in builder | Face landmarks, expression params, style enums are named measured fields |
+| Wardrobe auto-built | Garments from measurements | Hair volume/tail/bun also calculated from head dims |
+| Stylized realism (board) | Muppet close-up | Plane head, inset features, hair volume — board language, own construction |
+| Deterministic / AI-callable | 13-step plan | Same contract; spec gains validated style/expression fields |
+| Inspectable | Gap checklist | G20–G27 checklist + elder example (beard+glasses+grey) |
+
+Verdict: v4 attacks the muppet problem at its root — features were
+stuck ON an ellipsoid; now the head has planes and features sit IN
+them, with hair as volume and modular options from the board.
+Remaining: shape-key expressions, layered outfits, more hairstyles,
+age skin/posture, animation (Phases 2–4), and Bruk's visual gate.

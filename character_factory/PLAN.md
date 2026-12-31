@@ -157,9 +157,50 @@ Ordered fixes (measurement/formula first, construction second):
 - [ ] `REFERENCE.md` v3 verification + purpose sections honest.
 
 
+## Phase 2 STARTED — v4 head/face/hair reconstruction (this iteration)
+
+**Entry:** Bruk's design board (stylized realism, expressive faces,
+modular features) vs v3 close-up ("muppet"). Gaps G20–G27 in
+`REFERENCE.md`.
+
+Ordered fixes (reference -> measurements -> construction -> verify):
+1. **Face measurements (G26):** landmark fields (eye/brow/nose/
+   mouth/cheek/jaw/ear) from head dims + age/gender; expression
+   presets (neutral/smile/angry/sad/surprised) as named parameters;
+   validated spec enums hair_style/facial_hair/accessory/expression.
+2. **Head planes (G20):** superellipse sections, 11 levels
+   chin->crown, cheek/jaw measured widths, brow ridge level.
+3. **Eyes/brows (G21):** inset eye white + iris (protrusion <=2mm,
+   tested <=4mm), eyelid wedge, tapered brow on ridge angled by
+   expression.
+4. **Nose/mouth/ears (G22–G24):** integrated nose wedge, curved
+   lip lofts + mouth line + open interior, shaped ear + inner form.
+5. **Hair volume + modular (G25):** swept/short/ponytail/bun/bald
+   masses from measured volume; moustache/beard/goatee; glasses/cap.
+6. **Shoulder coverage (G27):** sleeve cap overlaps torso slope.
+7. **Examples + tests:** male swept/neutral, female ponytail/smile,
+   child short/smile, elder beard+glasses+grey; V4FaceTests.
+
+**Coverage checklist:**
+- [x] G20 head -> 2 · G21 eyes/brows -> 3 · G22 nose -> 4
+- [x] G23 mouth -> 4 · G24 ears -> 4 · G25 hair/modular -> 5
+- [x] G26 expressions/spec -> 1 · G27 shoulder -> 6
+
+**Exit criteria (v4 slice):**
+- [ ] Pure-Python tests pass incl. V4FaceTests; py_compile clean.
+- [ ] Bruk rebuilds + close-up screenshot: no ball eyes/floating
+      features, hair reads as volume, no shoulder skin patch.
+- [ ] REFERENCE.md v4 verification + purpose honest.
+
+**Phase 2 remaining after v4:** shape-key expressions (blink,
+smile, jaw) instead of construction-time only; face identity
+sliders (eye spacing, jaw angle, cheek depth as spec overrides);
+gaze; teeth/tongue for open mouth; age skin/posture cues.
+
+
 ---
 
-## Phase 2 — Face identity + expressions
+## Phase 2 (remaining) — Face identity + expressions
 
 **Entry:** Phase 1 exit criteria all pass; canonical base approved.
 
@@ -191,8 +232,9 @@ Steps, in order:
 2. Pants pattern upgrade: waistband, fly/seam suggestion, shorts/
    joggers variants, dress/skirt silhouette from hip/waist measures.
 3. Shoes: toe box, heel, ankle collar from foot measurements.
-4. Hair styles (crop, quiff, ponytail, long, buzz, bald) built from
-   hair-cap measurements + style parameters; facial hair.
+4. More hair styles (long, buzz, hat, headphones) + layered jacket
+   outfit (board: jacket over shirt, belt, rolled sleeves);
+   v4 already delivered swept/short/ponytail/bun/bald + facial hair.
 5. Pose-space garment validation: bend elbow/knee/shoulder/hip to
    defined angles, check garment-body intersection numerically.
 6. Tests: ease/clearance for every new garment parameter.
