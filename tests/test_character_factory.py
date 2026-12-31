@@ -114,13 +114,16 @@ class WardrobeTests(unittest.TestCase):
         self.assertGreater(w.shirt.rings[2].half_width, m.chest_width / 2)
         self.assertGreater(w.shirt.rings[2].half_depth, m.chest_depth / 2)
         self.assertGreater(w.shirt.sleeve_radius_top, m.upper_arm_radius)
-        self.assertGreater(w.shirt.sleeve_radius_cuff, m.forearm_radius)
+        self.assertGreater(w.shirt.sleeve_radius_elbow, m.elbow_radius)
+        self.assertGreater(w.shirt.sleeve_radius_cuff, m.wrist_radius)
         self.assertGreater(w.shirt.neckline_radius, m.neck_radius)
         # Pants.
         self.assertGreater(w.pants.waist.half_width, m.waist_width / 2)
         self.assertGreater(w.pants.hip.half_width, m.hip_width / 2)
         self.assertGreater(w.pants.thigh_radius, m.thigh_radius)
-        self.assertGreater(w.pants.ankle_radius, m.shin_radius * 0.8)
+        self.assertGreater(w.pants.knee_radius, m.knee_radius)
+        self.assertGreater(w.pants.calf_radius, m.shin_radius)
+        self.assertGreater(w.pants.ankle_radius, m.ankle_radius)
         # Shoes and hair.
         self.assertGreater(w.shoes.length, m.foot_length)
         self.assertGreater(w.shoes.width, m.foot_width)
@@ -177,6 +180,73 @@ class PlanTests(unittest.TestCase):
         text = plan_as_text()
         self.assertIn("01_measure", text)
         self.assertIn("13_save", text)
+
+
+class V2ProportionTests(unittest.TestCase):
+    """REFERENCE.md gap-table ratios (v1 screenshot -> v2 targets)."""
+
+    def setUp(self):
+        self.m = measure(ADULT)
+        self.w = wardrobe_for(self.m)
+
+    def test_head_width_height_ratio(self):  # G1
+        ratio = self.m.head_width / self.m.head_height
+        self.assertGreaterEqual(ratio, 0.74)
+        self.assertLessEqual(ratio, 0.82)
+
+    def test_shoulder_drop_below_neck(self):  # G4
+        drop = (self.m.z_neck_base - self.m.z_shoulder) / self.m.height_m
+        self.assertGreaterEqual(drop, 0.030)
+        self.assertLessEqual(drop, 0.045)
+
+    def test_arm_taper_ordering(self):  # G5
+        m = self.m
+        self.assertGreater(m.upper_arm_radius, m.elbow_radius)
+        self.assertGreater(m.forearm_radius, m.wrist_radius)
+        self.assertGreater(self.w.shirt.sleeve_radius_top,
+                           self.w.shirt.sleeve_radius_elbow)
+        self.assertGreater(self.w.shirt.sleeve_radius_elbow,
+                           self.w.shirt.sleeve_radius_cuff)
+
+    def test_sleeve_ease_bounded(self):  # G5
+        self.assertLessEqual(
+            self.w.shirt.sleeve_radius_elbow - self.m.elbow_radius, 0.006)
+
+    def test_hand_vs_head(self):  # G6
+        ratio = self.m.hand_length / self.m.head_height
+        self.assertGreaterEqual(ratio, 0.82)
+        self.assertLessEqual(ratio, 0.92)
+
+    def test_chest_waist_taper(self):  # G7
+        self.assertGreaterEqual(self.m.chest_width / self.m.waist_width, 1.28)
+        female = measure({**ADULT, "gender": 0.0})
+        self.assertGreaterEqual(female.chest_width / female.waist_width, 1.22)
+        self.assertLess(female.waist_width / female.hip_width, 0.85)
+
+    def test_leg_taper_ordering(self):  # G9: thigh > calf > knee > ankle
+        m, w = self.m, self.w
+        self.assertGreater(m.thigh_radius, m.shin_radius)
+        self.assertGreater(m.shin_radius, m.knee_radius)
+        self.assertGreater(m.knee_radius, m.ankle_radius)
+        self.assertGreater(w.pants.thigh_radius, w.pants.calf_radius)
+        self.assertGreater(w.pants.calf_radius, w.pants.knee_radius)
+        self.assertGreater(w.pants.knee_radius, w.pants.ankle_radius)
+
+    def test_crotch_shaped_not_block(self):  # G8
+        w = self.w
+        self.assertLess(w.pants.crotch.half_width, w.pants.hip.half_width)
+        self.assertLess(w.pants.crotch.half_depth, w.pants.hip.half_depth)
+        self.assertLess(w.pants.crotch_z, self.m.z_hip)
+        self.assertGreater(w.pants.rise, 0)
+
+    def test_shoe_height_ratio(self):  # G10
+        total = self.w.shoes.height + self.w.shoes.sole_thickness
+        self.assertLessEqual(total / self.w.shoes.length, 0.24)
+
+    def test_hairline_shaped(self):  # G2
+        h = self.w.hair
+        self.assertGreater(h.hairline_z, h.hairline_side_z)
+        self.assertGreater(h.hairline_side_z, h.hairline_back_z)
 
 
 if __name__ == "__main__":

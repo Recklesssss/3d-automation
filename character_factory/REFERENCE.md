@@ -1,0 +1,159 @@
+# Character reference study — v2
+
+Bruk's required process, applied literally:
+
+1. **See a reference first** (this document).
+2. **Plan how to build** (`PLAN.md`, v2 section).
+3. **Verify the plan** — what is left, what can be added from the
+   reference (final section of this document).
+4. **Compare with the purpose** (final section).
+5. Only then done.
+
+## Reference sources studied
+
+- The v1 build screenshot from Bruk's machine (adult male example,
+  A-pose, Solid viewport) — the evidence for the gap table below.
+- Project reference docs (read as text only):
+  `assets/reference/README.md` (MakeHuman base, CC0, -Y forward,
+  +Z up, whole-body faceting), `assets/reference/ASSET_SOURCES.md`
+  (faceted storybook style, 0.06 faceting target, fit before rig
+  binding, deformation checks at shoulder/elbow/hip/knee/ankle/neck),
+  `character_templates/README.md` (separate rig-bound body/shirt/
+  trousers/shoes, garment fit + intersection review),
+  `character_foundation/PLAN.md` (shaped skull sections: forehead,
+  orbital, cheek, jaw, chin; tapered upper arms/elbows/forearms/
+  wrists; thighs/knees/calves/ankles; heel/arch/forefoot; scalp-
+  following hair), `character_foundation/REUSABLE_PLAN.md`
+  (symmetrical A-pose, ground origin, joint sections, flat shading,
+  face/hand/foot/joint close inspection).
+- Standard anthropometric proportion reference (head-unit system and
+  segment ratios, as already encoded in `measurements.py`).
+
+## (a) Reference traits we adopt, with target numbers
+
+All targets are ratios so they hold for child/female/male specs, not
+just the adult male example (height 1.78 m, muscle 0.6, weight 0.45).
+
+### Proportions and silhouette breaks
+
+| Trait | Reference target | Why it reads correctly |
+|---|---|---|
+| Adult head units | 7.5 heads (child ~5–6) | Already correct in v1; keep |
+| Head width / head height | **0.74–0.80** adult | Real head breadth ≈ 0.75× head height; below 0.70 reads as a long narrow skull |
+| Head depth / head height | 0.85–0.90 | Skull is deeper than wide, but not by 20%+ |
+| Jaw width / cheek width | 0.68–0.78 | Jaw tapers in from cheekbones; a near-parallel jaw reads as a long face |
+| Chin-to-mouth / head height | mouth at ~0.18, nose base ~0.32, eyes ~0.55 | Classical face thirds; features clustered low = long forehead/jaw |
+| Neck radius / head width | ≥ 0.36 (diameter ≥ 0.72× head width is too much; radius target ≈ 0.20× head height) | Neck must visibly support the head; thin neck = bobblehead |
+| Shoulder joint below neck base | **0.030–0.045 × height** | Trapezius slope; level shoulders = square shelf |
+| Shoulder width / height | 0.25–0.27 adult male incl. deltoids | v1 outer width was fine; the *joint height* was the problem |
+| Chest width / waist width | ≥ 1.28 male, ≥ 1.22 female | Visible waist taper even under a shirt |
+| Waist width / hip width | ≤ 0.95 male, ≤ 0.82 female | Shirt hem and pants waistband must not be the widest torso line |
+| Upper-arm radius / height | ~0.026 (diameter ≈ 9.3 cm at 1.78 m) | Deltoid/biceps mass without tube arms |
+| Elbow radius / upper-arm radius | 0.72–0.80 | Joint narrowing is the main "not a tube" cue |
+| Wrist radius / forearm radius | 0.58–0.68 | Same cue at the cuff |
+| Sleeve radius − arm radius (ease) | ≤ 0.006 m | A fitted sleeve follows taper; 1 cm ease on a 5 cm radius = +20% tube |
+| Hand length / head height | **0.82–0.92** | Hand ≈ face length (chin to hairline+); tiny hands read doll-like |
+| Thigh radius / height | ~0.047 | Thigh mass without trouser tubes |
+| Knee radius / thigh radius | 0.62–0.72 | Knee is a joint, narrower than both muscle bellies |
+| Calf radius vs knee/ankle | calf > knee > ankle, calf/knee ≈ 1.10–1.20 | Calf belly below knee, then taper to ankle |
+| Ankle radius / shin(calf) radius | 0.55–0.65 | Trouser hem must narrow visibly |
+| Pants crotch | No garment surface hanging below the leg-loft junction at centre front; rise shaped, leg tubes meet pelvis | The v1 rectangular block is the single worst artefact |
+| Shoe height / foot length | ≤ 0.24 incl. sole; toe lower than heel/ankle collar | Tall uniform box = boot block, not shoe |
+| Hair cap offset | ≤ 0.006 m, hairline front ~0.78 of head height, lower at sides/back | Helmet = uniform offset + straight horizontal edge |
+
+### Style conventions adopted
+
+- Faceted low-poly by construction (10–12 ring sides, flat shading),
+  matching the project's accepted faceted storybook style — but
+  generated from our measurements, not decimated from a source mesh.
+- Separate rig-bound components (body, shirt, pants, shoes, hair),
+  fitted from measurements before rig binding.
+- Joint sections at shoulder/elbow/wrist/hip/knee/ankle with
+  narrowing, per the foundation plans' "joint sections" rule.
+- A-pose, ground origin, -Y forward, +Z up, symmetrical.
+- Colours must be visible in Solid viewport (material diffuse +
+  object colour), because inspection happens there.
+
+## (b) Gap table — v1 screenshot vs reference
+
+Measured on the adult male example spec. "Root cause" names the exact
+constant/formula/construction that produced the flaw.
+
+| # | Flaw in v1 screenshot | v1 number | Reference target | Root cause |
+|---|---|---|---|---|
+| G1 | Head too long/narrow, long jaw | head w/h = 0.70; jaw ring 0.78× head width at 0.18 height, chin ring 0.60 | w/h 0.74–0.80; jaw/cheek 0.68–0.78 | `HEAD_WIDTH_RATIO=0.68`; head profile rings in `blender_build.step_03` too parallel-sided |
+| G2 | Hair helmet cap | offset 0.008 m, straight ring edge at 0.72 head height, full-width lower ring | offset ≤0.006, shaped hairline front high / back low | `HAIR_OFFSET=0.008`; 3 horizontal loft rings, no hairline shaping |
+| G3 | Neck thin | neck radius 0.054 m vs head width 0.166 (diameter 0.65× head width, visually pinched by jaw) | radius ≈0.20× head height | `_RADIUS_FRACTIONS["neck"]=0.030` of height, no relation to head size |
+| G4 | Shoulders square shelf | shoulder joint only 0.020×height below neck base; torso top ring at shoulder height, 0.92× shoulder width | drop 0.030–0.045×height, trapezius slope ring | `_LANDMARK_FRACTIONS shoulder 0.815 / neck_base 0.835`; torso loft top rings level and wide; no deltoid cap |
+| G5 | Arms/sleeves huge uniform tubes, no elbow | upper-arm radius 0.055, sleeve 0.065 (13 cm diameter); sleeve only 3 rings shoulder/elbow/wrist with averaged elbow | upper-arm r ≈0.026×height; elbow 0.72–0.80×; sleeve ease ≤0.006 | `_RADIUS_FRACTIONS upper_arm 0.030, forearm 0.024`; `SLEEVE_EASE=0.010`; sleeve elbow radius = average of top/cuff, erasing the joint |
+| G6 | Hands tiny | hand length 0.187 = 0.79× head height, thin box palm/fingers | 0.82–0.92× head height | `HAND_FRACTION=0.105` of height, unrelated to head; palm thickness 0.18× length |
+| G7 | Torso shirt boxy, weak waist taper | chest/waist width = 0.342/0.272 = 1.26 body, shirt rings same ratio but shoulder ring = chest ring (vertical wall chest→shoulder) | chest/waist ≥1.28 and shoulder slope breaks the wall | waist fraction male 0.155 too wide; shirt ring 4 duplicates chest ring at shoulder height |
+| G8 | Rectangular crotch block between legs | pelvis loft bottom ring at z_hip−0.05×height, 0.88× hip width, flat front panel; leg tubes start at hip joint, leaving centre panel exposed | shaped rise, leg lofts overlap pelvis, no hanging panel | `step_08` pelvis rings + leg tube start point; `PantsSpec` has no crotch/rise shape fields |
+| G9 | Legs uniform wide tubes, no knee/calf/ankle | thigh r 0.094, pants thigh 0.106, knee 0.089 (average), ankle 0.061; only 3 leg rings | thigh r ≈0.047×height; knee 0.62–0.72×thigh; calf>knee>ankle | `_RADIUS_FRACTIONS thigh 0.052, shin 0.034`; pants knee = average(thigh, shin); no calf/ankle/knee radii in measurements; 3-ring leg lofts |
+| G10 | Shoes tall boxes | shoe height 0.076 + sole 0.018 = 0.094 (0.33× shoe length), uniform box | ≤0.24× length, toe slope | `foot_height = z_ankle×0.9`; `SHOE_HEIGHT_EASE=0.012`, `SOLE_THICKNESS=0.018`; box construction |
+| G11 | Everything grey in Solid view | materials set Principled base colour only | diffuse + object colour set | `step_11` never sets `mat.diffuse_color` or `obj.color` |
+| G12 | Face features small/high, no ears | eyes at 0.58, mouth 0.20, nose box long; no ear geometry | eyes ~0.55, mouth ~0.18, ears at eye–nose band | `step_03` placement fractions; ears absent (foundation plan requires them) |
+
+## (c) What the reference has that we will NOT copy
+
+- **MakeHuman base mesh / morph targets** — copying them reintroduces
+  exactly the rigidity Bruk rejected: proportions hidden in topology,
+  wardrobe forced into face-copying. We adopt the *idea* (sliders →
+  proportions) and the *style* (faceted), not the geometry.
+- **MakeHuman Community garment/hair meshes** — audited in
+  `ASSET_SOURCES.md`, but importing them binds fit to a foreign
+  topology. Our wardrobe stays calculated from measurements; external
+  assets remain a possible later phase only through the intake gate.
+- **19-bone reference rig** — ours is already 33 bones with clavicles,
+  fingers, toes, jaw; going backwards to 19 loses deformation quality.
+- **Decimation as a style step** — low-poly by construction gives the
+  same faceted read with authored joint rings, which decimation
+  destroys.
+
+## (d) Plan verification — what is left, what was added
+
+Checked after implementing `PLAN.md` Phase 1.5 fixes 1–11.
+"Fixed" = formula/construction changed and a pure-Python ratio test
+passes; visual confirmation still requires Bruk's Blender rebuild
+(no Blender on the build machine — tests + py_compile only).
+
+| Gap | Status | Evidence / what remains |
+|---|---|---|
+| G1 head long/narrow | Fixed (numbers) | head w/h 0.70 -> 0.78 adult male, 0.74 female; jaw/chin profile taper strengthened. Visual check pending. |
+| G2 hair helmet | Partially fixed | Offset 0.008 -> 0.005, shaped angle-dependent hairline (front 0.78 / side 0.62 / back 0.48). Still ONE cap style; real hairstyles remain Phase 3. |
+| G3 neck thin | Fixed (numbers) | Neck radius now max(height fraction, 0.20 x head height): 0.054 -> 0.061 m adult male. |
+| G4 square shoulders | Fixed (numbers) | Shoulder drop 0.020 -> 0.038 x height; trapezius slope ring + deltoid cap section added. Pose deformation at shoulder still untested visually. |
+| G5 arm/sleeve tubes | Fixed (numbers) | Upper-arm r 0.055 -> 0.048, elbow 0.036, wrist 0.023; sleeve ease 0.010 -> 0.005 with measured elbow radius; 5-section sleeve. |
+| G6 hands tiny | Fixed adult, partial child | Hand/head-height 0.79 -> 0.86 adult. Child 0.66 (bigger head is correct for age; revisit if screenshot disagrees). Fingers still boxes — Phase 2/4. |
+| G7 boxy shirt | Fixed (numbers) | Chest/waist 1.26 -> 1.33 male; shirt ease 0.012 -> 0.008; shoulder ring sloped/narrowed. No collar/cuffs yet — Phase 3. |
+| G8 crotch block | Fixed by construction, visual pending | Shaped seat/crotch rings + leg lofts starting inside pelvis. This is the fix most needing Bruk's screenshot: overlap seams could still show at some angles. |
+| G9 leg tubes | Fixed (numbers) | Thigh/knee/calf/ankle radii 0.085/0.054/0.058/0.035 (was thigh 0.094, knee averaged 0.089 pants); ordering thigh > calf > knee > ankle tested. |
+| G10 shoe boxes | Fixed (numbers) | Height+sole / length 0.33 -> 0.22; tapered heel->toe loft. Still no toe-box/heel/ankle-collar detail — Phase 3. |
+| G11 grey viewport | Fixed by construction | Material diffuse_color + object color set in step 11. Bruk to confirm colours show in Solid view. |
+| G12 face/ears | Partially fixed | Eyes 0.58 -> 0.55, mouth 0.20 -> 0.18, nose shortened, ears added. Face identity/expressions remain Phase 2. |
+
+Left for later phases (not jumped over, explicitly queued):
+face identity + expressions (Phase 2); garment patterns, collars/
+cuffs, hairstyles, pose-space clearance (Phase 3); IK/twist/
+correctives, animation, engine integration (Phase 4).
+
+## (e) Purpose comparison
+
+Purpose: a deterministic, AI-callable character factory on Bruk's
+own terms — own measurements, wardrobe auto-built from them,
+low-poly faceted style, inspectable in Blender.
+
+| Purpose | v1 | v2 |
+|---|---|---|
+| Own measurements, no MakeHuman rigidity | Yes, but several ratios were wrong vs reference | Same model, ratios now reference-checked and test-locked |
+| Wardrobe auto-built step by step | Yes, but ease/radii made tubes and a crotch block | Ease bounded by tests; every garment radius traces to a named body radius + ease |
+| Low-poly faceted style | Yes, but silhouette breaks missing (tubes, shelf, block) | Joint narrowing + slope + taper restore silhouette breaks within the same ring budget |
+| Deterministic / AI-callable | 13-step plan, JSON spec | Unchanged contract; new fields are additive in measurements.json |
+| Inspectable in Blender | Grey in Solid view; flaws visible but colours not | Colours in Solid view; gap table gives Bruk a checklist to inspect against |
+
+Verdict: v2 serves the purpose better on every axis without changing
+the architecture. It is still a foundation, not a hero character:
+the remaining distance is face identity, garment pattern detail,
+hairstyles, and animation (Phases 2–4), plus Bruk's visual approval
+of this silhouette — which is the Phase 1 exit gate.
+

@@ -88,16 +88,16 @@ _LANDMARK_FRACTIONS = {
     "hip": (0.450, 0.530),        # hip joint / pelvis centre
     "waist": (0.560, 0.600),
     "chest": (0.690, 0.720),
-    "shoulder": (0.790, 0.815),   # shoulder joint
-    "neck_base": (0.815, 0.835),
+    "shoulder": (0.782, 0.800),   # shoulder joint (v2: sloped, below neck)
+    "neck_base": (0.822, 0.838),  # drop neck->shoulder = 0.038H adult
 }
 
 # Torso widths as fractions of height: (female, male) at muscle=weight=0.5
 # reference build. Shoulders/chest wider on males, hips wider on females.
 _WIDTH_FRACTIONS = {
-    "shoulder": (0.245, 0.270),
+    "shoulder": (0.238, 0.262),  # deltoid cap adds the rest (v2)
     "chest": (0.170, 0.190),
-    "waist": (0.145, 0.155),
+    "waist": (0.134, 0.146),    # v2: stronger chest->waist taper
     "hip": (0.185, 0.170),
 }
 # Torso depths (front-to-back) as fractions of height: (female, male).
@@ -119,26 +119,33 @@ _DEPTH_WEIGHT_COEF = {"chest": 0.14, "waist": 0.40, "hip": 0.28}
 # roughly age-stable, leg length follows the hip landmark instead).
 UPPER_ARM_FRACTION = 0.170
 FOREARM_FRACTION = 0.145
-HAND_FRACTION = 0.105
+HAND_FRACTION = 0.114   # v2: hand ~= 0.86 x head height (adult)
 FOOT_LENGTH_FRACTION = 0.150   # adult; children slightly larger (see code)
 FOOT_WIDTH_FRACTION = 0.055
 
 # Limb radii as fractions of height at reference build.
 _RADIUS_FRACTIONS = {
-    "upper_arm": 0.030,
-    "forearm": 0.024,
-    "thigh": 0.052,
-    "shin": 0.034,
-    "neck": 0.030,
+    "upper_arm": 0.026,   # v2: was 0.030 (tube arms in screenshot)
+    "forearm": 0.020,     # v2: was 0.024
+    "thigh": 0.047,       # v2: was 0.052 (trouser tubes)
+    "shin": 0.032,        # calf belly; v2: was 0.034
+    "neck": 0.034,        # floor; actual neck also tied to head (below)
 }
+# Joint narrowing ratios (v2, REFERENCE.md): joints are narrower than
+# the muscle bellies either side — the main anti-tube silhouette cue.
+ELBOW_RATIO = 0.76        # elbow radius / upper-arm radius
+WRIST_RATIO = 0.62        # wrist radius / forearm radius
+KNEE_RATIO = 0.64         # knee radius / thigh radius
+ANKLE_RATIO = 0.60        # ankle radius / calf (shin) radius
+NECK_HEAD_RATIO = 0.20    # neck radius / head height
 _RADIUS_MUSCLE_COEF = {"upper_arm": 0.45, "forearm": 0.35, "thigh": 0.30,
                        "shin": 0.25, "neck": 0.25}
 _RADIUS_WEIGHT_COEF = {"upper_arm": 0.30, "forearm": 0.20, "thigh": 0.35,
                        "shin": 0.25, "neck": 0.20}
 
 # Head shape: width/depth as fractions of head height.
-HEAD_WIDTH_RATIO = 0.68        # slightly wider for males (see code)
-HEAD_DEPTH_RATIO = 0.82
+HEAD_WIDTH_RATIO = 0.76   # v2: was 0.68 (long narrow head)        # slightly wider for males (see code)
+HEAD_DEPTH_RATIO = 0.87
 
 # Valid input bounds. Outside these the model is not meaningful, so we
 # refuse loudly instead of producing a broken character.
@@ -238,7 +245,9 @@ class Measurements:
     forearm_length: float
     hand_length: float
     upper_arm_radius: float
+    elbow_radius: float
     forearm_radius: float
+    wrist_radius: float
     hand_width: float
     hand_thickness: float
 
@@ -249,7 +258,9 @@ class Measurements:
     foot_width: float
     foot_height: float
     thigh_radius: float
-    shin_radius: float
+    knee_radius: float
+    shin_radius: float          # calf belly radius
+    ankle_radius: float
 
     # Joint positions in A-pose. Left side (+X); mirror x for right.
     joint_shoulder: Vec3
@@ -359,7 +370,7 @@ def measure(spec: dict) -> Measurements:
     # Children's feet are relatively longer; blend to the adult ratio.
     foot_length = height * _lerp(0.165, FOOT_LENGTH_FRACTION, adult)
     foot_width = FOOT_WIDTH_FRACTION * height * (1.0 + 0.15 * w_adj)
-    foot_height = z["ankle"] * 0.9
+    foot_height = z["ankle"] * 0.62  # v2: was 0.9 (tall shoe boxes)
 
     # --- Radii. ------------------------------------------------------------
     def radius(name: str) -> float:
@@ -368,6 +379,11 @@ def measure(spec: dict) -> Measurements:
                  + _RADIUS_WEIGHT_COEF[name] * w_adj)
         # Children's limbs are slimmer relative to height.
         return base * scale * _lerp(0.85, 1.0, adult)
+
+    # Neck must support the head visually: radius tied to head height,
+    # with the height-fraction radius as a floor for small heads.
+    neck_radius = max(radius("neck"), head_height * NECK_HEAD_RATIO
+                      * (1.0 + 0.25 * m_adj + 0.20 * w_adj))
 
     # --- Joint positions (left side, A-pose). ------------------------------
     # Shoulder joint sits slightly inside the outer shoulder width.
@@ -392,7 +408,7 @@ def measure(spec: dict) -> Measurements:
         gender=gender, age_years=age, muscle=muscle, weight=weight,
         height_m=height, head_units=head_units,
         head_height=head_height, head_width=head_width, head_depth=head_depth,
-        neck_length=neck_length, neck_radius=radius("neck"),
+        neck_length=neck_length, neck_radius=neck_radius,
         shoulder_width=shoulder_width,
         chest_width=torso_width("chest"), chest_depth=torso_depth("chest"),
         waist_width=torso_width("waist"), waist_depth=torso_depth("waist"),
@@ -403,12 +419,17 @@ def measure(spec: dict) -> Measurements:
         upper_arm_length=upper_arm_length, forearm_length=forearm_length,
         hand_length=hand_length,
         upper_arm_radius=radius("upper_arm"),
+        elbow_radius=radius("upper_arm") * ELBOW_RATIO,
         forearm_radius=radius("forearm"),
-        hand_width=hand_length * 0.45, hand_thickness=hand_length * 0.18,
+        wrist_radius=radius("forearm") * WRIST_RATIO,
+        hand_width=hand_length * 0.48, hand_thickness=hand_length * 0.20,
         thigh_length=thigh_length, shin_length=shin_length,
         foot_length=foot_length, foot_width=foot_width,
         foot_height=foot_height,
-        thigh_radius=radius("thigh"), shin_radius=radius("shin"),
+        thigh_radius=radius("thigh"),
+        knee_radius=radius("thigh") * KNEE_RATIO,
+        shin_radius=radius("shin"),
+        ankle_radius=radius("shin") * ANKLE_RATIO,
         joint_shoulder=joint_shoulder, joint_elbow=joint_elbow,
         joint_wrist=joint_wrist, joint_hip=joint_hip,
         joint_knee=joint_knee, joint_ankle=joint_ankle,

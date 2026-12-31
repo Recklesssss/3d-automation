@@ -38,6 +38,81 @@ Steps, in order:
 - [ ] Pose smoke test: rotate shoulder/hip/head in Pose Mode;
       garments follow without exploding or detaching.
 
+## Phase 1.5 — v2 reference-driven proportion fix (this iteration)
+
+**Entry:** v1 built on Bruk's machine; screenshot reviewed against
+reference (`REFERENCE.md` gap table G1–G12). Bruk's process:
+reference → plan → verify plan/what is left → compare with purpose.
+
+Ordered fixes (measurement/formula first, construction second,
+wardrobe follows from measurements — nothing jumped over):
+
+1. **Head/neck (G1, G3, G12):** `HEAD_WIDTH_RATIO 0.68 -> 0.76`,
+   `HEAD_DEPTH_RATIO 0.82 -> 0.87`; neck radius tied to head height
+   (`0.20 x head_height`, blended with height fraction); head loft
+   profile with stronger chin/jaw taper; face fractions eyes 0.55,
+   mouth 0.18, shorter nose, add ears.
+2. **Shoulder slope (G4):** landmark fractions shoulder
+   `0.815 -> 0.800`, neck_base `0.835 -> 0.838` (adult drop
+   0.038 x height); torso loft gains trapezius slope ring; deltoid
+   cap section at shoulder joint; shoulder width fraction
+   male `0.270 -> 0.262` (deltoid supplies the rest).
+3. **Arm taper + sleeve fit (G5):** radii upper_arm `0.030 -> 0.026`,
+   forearm `0.024 -> 0.020` (fractions of height); new measured
+   `elbow_radius` (0.76 x upper-arm) and `wrist_radius`
+   (0.62 x forearm); arm lofts gain mid/elbow/wrist sections;
+   `SLEEVE_EASE 0.010 -> 0.005`; sleeve gets its own elbow radius
+   from measurements instead of an average.
+4. **Hands (G6):** `HAND_FRACTION 0.105 -> 0.114` of height
+   (hand/head-height ≈ 0.86 adult); palm width 0.48 x length,
+   thicker fingers.
+5. **Torso taper (G7):** waist width fraction male `0.155 -> 0.146`,
+   female `0.145 -> 0.134`; `SHIRT_EASE 0.012 -> 0.008`; shirt
+   shoulder ring narrows and drops with the shoulder slope instead
+   of duplicating the chest ring.
+6. **Leg taper (G9):** radii thigh `0.052 -> 0.047`,
+   shin/calf `0.034 -> 0.032`; new measured `knee_radius`
+   (0.64 x thigh) and `ankle_radius` (0.60 x calf); leg lofts gain
+   above-knee/knee/calf-belly/ankle sections; pants knee/calf/ankle
+   radii from those measurements; `PANTS_LEG_EASE 0.012 -> 0.007`.
+7. **Pants crotch (G8):** `PantsSpec` gains `crotch_z` and shaped
+   seat/crotch rings (narrower, shallower); leg lofts start inside
+   the pelvis above the hip joint and overlap it, so no centre
+   panel hangs between the legs.
+8. **Shoes (G10):** `foot_height = 0.62 x z_ankle`;
+   `SHOE_HEIGHT_EASE 0.012 -> 0.006`, `SOLE_THICKNESS 0.018 -> 0.012`;
+   shoe built as tapered loft (heel collar -> mid -> low toe)
+   instead of a uniform box.
+9. **Hair (G2):** `HAIR_OFFSET 0.008 -> 0.005`; hairline front
+   0.78 of head height; cap generated with angle-dependent edge
+   (front high, sides mid, back low) instead of a horizontal ring.
+10. **Viewport colour (G11):** step 11 sets material
+    `diffuse_color` and object `color` from the same hex, so Solid
+    view inspection shows skin/shirt/pants/shoes/hair colours.
+11. **Tests:** head w/h range, arm taper ordering
+    (upper > elbow, forearm > wrist), leg taper ordering
+    (thigh > calf > knee > ankle), sleeve ease bound, hand/head
+    ratio, shoulder drop range, chest/waist taper, shoe height
+    ratio. Pure-Python tests + py_compile; Blender run is Bruk's.
+
+**Coverage checklist (every gap row has a planned fix):**
+- [x] G1 head -> fix 1 · G2 hair -> fix 9 · G3 neck -> fix 1
+- [x] G4 shoulders -> fix 2 · G5 arms/sleeves -> fix 3
+- [x] G6 hands -> fix 4 · G7 torso/shirt -> fix 5
+- [x] G8 crotch block -> fix 7 · G9 legs -> fix 6
+- [x] G10 shoes -> fix 8 · G11 grey viewport -> fix 10
+- [x] G12 face/ears -> fix 1
+
+**Exit criteria:**
+- [ ] Pure-Python tests pass incl. new ratio tests; py_compile clean.
+- [ ] Bruk pulls branch, rebuilds, screenshots: head wider/shorter,
+      sloped shoulders, tapered arms/legs with visible elbow/knee,
+      no crotch block, lower shoes, colours visible in Solid view.
+- [ ] `REFERENCE.md` verification + purpose sections completed
+      honestly (fixed / partial / left for later phase).
+
+---
+
 ## Phase 2 — Face identity + expressions
 
 **Entry:** Phase 1 exit criteria all pass; canonical base approved.

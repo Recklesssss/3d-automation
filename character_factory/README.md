@@ -28,8 +28,13 @@ This factory inverts that:
    construction** (lofted elliptical rings, 10–12 sides, flat
    shading) — the decimated look, without decimating anyone's mesh.
 
-**Honest status: this is a v1 foundation, not a finished character.**
-Readable silhouette, real rig (clavicles, fingers, toes, jaw),
+**Honest status: v2 foundation, not a finished character.**
+v1 built successfully on Bruk's machine; his screenshot was studied
+against a reference (`REFERENCE.md` gap table G1–G12) and v2 fixes
+the proportions: wider/shorter head, sloped shoulders, tapered
+arms/legs with elbow/knee narrowing, shaped pants crotch (no block),
+lower tapered shoes, shaped hairline, bigger hands, and colours
+visible in Solid viewport. Real rig (clavicles, fingers, toes, jaw),
 fitted shirt/pants/shoes/hair with proven clearance, flat colours.
 Face identity, expressions, real garment patterns, hairstyles and
 animation are Phases 2–4 — see `PLAN.md`. Nothing is skipped between
@@ -74,9 +79,10 @@ Open your repo folder in VS Code, open the integrated terminal
 (`` Ctrl+` ``), then:
 
 ```powershell
-# 1. Get this branch
+# 1. Get this branch (or update it if you already have it)
 git fetch origin
 git checkout jeff/parametric-character-factory
+git pull
 
 # 2. Run the pure-Python tests (no Blender needed)
 python -m unittest discover -s tests -v
@@ -133,3 +139,4 @@ If Blender isn't on PATH on macOS:
 | `example_*.json` | Adult male / adult female / child specs |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
+| `REFERENCE.md` | Reference study, v1 gap table, v2 verification + purpose check |
