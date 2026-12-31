@@ -294,7 +294,7 @@ class V3ProportionTests(unittest.TestCase):
     def test_neckline_and_collar_close_to_neck(self):  # G15
         m, w = self.m, self.w
         self.assertGreater(w.shirt.neckline_radius, m.neck_radius)
-        self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius, 0.012)
+        self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius, 0.020)  # v5 crew
         self.assertLess(w.shirt.collar_radius, w.shirt.neckline_radius)
         self.assertGreater(w.shirt.collar_radius, m.neck_radius)
         self.assertGreater(w.shirt.collar_z, w.shirt.neckline_z)
@@ -354,18 +354,18 @@ class V4FaceTests(unittest.TestCase):
                        m.nose_tip_z, m.cheek_z, m.eye_z, m.brow_z,
                        m.z_crown]
             self.assertEqual(heights, sorted(heights), spec)
-            self.assertGreaterEqual(m.eye_width / m.head_width, 0.16)
-            self.assertLessEqual(m.eye_width / m.head_width, 0.24)
+            self.assertGreaterEqual(m.eye_width / m.head_width, 0.20)
+            self.assertLessEqual(m.eye_width / m.head_width, 0.28)  # v5
             # Eyes inside the head silhouette, gap between them.
             self.assertLess(m.eye_center_x + m.eye_width / 2,
                             m.head_width / 2)
             self.assertGreater(m.eye_center_x - m.eye_width / 2, 0.01)
-            self.assertGreaterEqual(m.mouth_width / m.head_width, 0.30)
-            self.assertLessEqual(m.mouth_width / m.head_width, 0.40)
+            self.assertGreaterEqual(m.mouth_width / m.head_width, 0.36)
+            self.assertLessEqual(m.mouth_width / m.head_width, 0.46)  # v5
             self.assertGreater(m.nose_width, m.head_width * 0.15)
             self.assertGreater(m.cheek_half_width, m.jaw_half_width)
-            self.assertGreaterEqual(m.ear_height / m.head_height, 0.26)
-            self.assertLessEqual(m.ear_height / m.head_height, 0.36)
+            self.assertGreaterEqual(m.ear_height / m.head_height, 0.22)
+            self.assertLessEqual(m.ear_height / m.head_height, 0.32)  # v5
 
     def test_eyes_inset_not_protruding(self):  # G21 ball eyes
         for spec in self.SPECS:
@@ -423,7 +423,7 @@ class V4FaceTests(unittest.TestCase):
             self.assertAlmostEqual(w.hair.cap_top_z,
                                    m.z_crown + m.hair_volume_height)
         self.assertGreater(volumes["swept"], volumes["short"])
-        self.assertGreaterEqual(volumes["swept"], 0.12)
+        self.assertGreaterEqual(volumes["swept"], 0.16)  # v5 quiff
         self.assertEqual(volumes["bald"], 0.0)
         pony = wardrobe_for(measure({**ADULT, "hair_style": "ponytail"}))
         self.assertGreater(pony.hair.tail_length, 0.2)
@@ -439,6 +439,125 @@ class V4FaceTests(unittest.TestCase):
                 m = measure(json.load(f))
             json.dumps(m.to_dict())
             json.dumps(wardrobe_for(m).to_dict())
+
+
+class V5StyleTests(unittest.TestCase):
+    """REFERENCE.md v5 gaps G28-G35 (Bruk's v4 side/front screenshots;
+    hands approved — hand ratios locked by V3 tests, unchanged)."""
+
+    def setUp(self):
+        self.m = measure(ADULT)
+        self.w = wardrobe_for(self.m)
+
+    def test_hair_sculpted_mass_params(self):  # G28 cap -> masses
+        h, m = self.w.hair, self.m
+        # Diagonal fringe: measurable hairline asymmetry.
+        self.assertGreaterEqual(h.fringe_asymmetry / m.head_height, 0.08)
+        # Quiff rises and pushes forward of the skull silhouette.
+        self.assertGreaterEqual(h.quiff_height / m.head_height, 0.16)
+        self.assertGreaterEqual(h.quiff_forward / m.head_depth, 0.12)
+        self.assertGreater(h.cap_half_width, m.head_width / 2 + 0.006)
+        self.assertGreater(h.side_taper, 0.3)
+        self.assertGreater(h.sideburn_length, 0.015)
+        self.assertGreater(h.back_drop, 0)
+        # Every non-bald style shares the sculpted base parameters;
+        # swept is the most dramatic, bald has none.
+        for style in ("short", "ponytail", "bun"):
+            w = wardrobe_for(measure({**ADULT, "hair_style": style}))
+            self.assertGreater(w.hair.quiff_height, 0, style)
+            self.assertGreater(w.hair.fringe_asymmetry, 0, style)
+            self.assertLess(w.hair.fringe_asymmetry,
+                            h.fringe_asymmetry, style)
+        bald = wardrobe_for(measure({**ADULT, "hair_style": "bald"}))
+        self.assertEqual(bald.hair.quiff_height, 0.0)
+        self.assertEqual(bald.hair.fringe_asymmetry, 0.0)
+
+    def test_eyes_bigger_alert(self):  # G29 small droopy eyes
+        m = self.m
+        self.assertGreaterEqual(m.eye_width / m.head_width, 0.21)
+        self.assertGreaterEqual(m.eye_height / m.head_height, 0.075)
+        self.assertGreaterEqual(m.iris_width / m.eye_width, 0.5)
+        self.assertGreaterEqual(m.iris_height / m.eye_height, 0.75)
+        neutral = measure(ADULT)
+        self.assertGreaterEqual(neutral.eyelid_openness, 0.90)
+        self.assertLessEqual(neutral.eyelid_openness, 1.0)
+        # Expressions still distinct around the alert neutral.
+        angry = measure({**ADULT, "expression": "angry"})
+        surprised = measure({**ADULT, "expression": "surprised"})
+        self.assertLess(angry.eyelid_openness, neutral.eyelid_openness)
+        self.assertGreater(surprised.eyelid_openness,
+                           neutral.eyelid_openness)
+
+    def test_brows_thick_angled_close(self):  # G29
+        m = self.m
+        self.assertGreaterEqual(m.brow_thickness / m.head_height, 0.045)
+        self.assertGreaterEqual(m.brow_width / m.head_width, 0.25)
+        # Brow line close above eye line.
+        gap = (m.brow_z - m.eye_z) / m.head_height
+        self.assertGreaterEqual(gap, 0.05)
+        self.assertLessEqual(gap, 0.09)
+        self.assertGreater(m.brow_base_angle_deg, 0)  # resting slope
+
+    def test_nose_shorter_wider(self):  # G30 long narrow wedge
+        m = self.m
+        length = (m.nose_bridge_z - m.nose_base_z) / m.head_height
+        self.assertLessEqual(length, 0.24)
+        self.assertGreaterEqual(m.nose_width / m.head_width, 0.23)
+        # Nose base clear of the mouth.
+        self.assertGreater((m.nose_base_z - m.mouth_z) / m.head_height,
+                           0.10)
+
+    def test_mouth_wider_fuller(self):  # G31
+        m = self.m
+        self.assertGreaterEqual(m.mouth_width / m.head_width, 0.40)
+        self.assertGreaterEqual(m.mouth_height / m.head_height, 0.055)
+        female = measure({**ADULT, "gender": 0.0})
+        self.assertGreater(female.mouth_height, m.mouth_height)
+
+    def test_jaw_cheek_chin_stronger(self):  # G32 long rectangle face
+        m = self.m
+        self.assertGreaterEqual(m.jaw_half_width / m.cheek_half_width,
+                                0.88)
+        self.assertLess(m.jaw_half_width, m.cheek_half_width)
+        self.assertGreaterEqual(m.head_width / m.head_height, 0.78)
+        self.assertGreater(m.chin_half_width, m.jaw_half_width * 0.5)
+        self.assertGreater(m.chin_projection, 0.01)
+        child = measure({"gender": 0.5, "age_years": 7})
+        self.assertLess(child.jaw_half_width / child.cheek_half_width,
+                        m.jaw_half_width / m.cheek_half_width)
+
+    def test_ears_smaller_tucked(self):  # G33 oval discs
+        m = self.m
+        self.assertLessEqual(m.ear_height / m.head_height, 0.28)
+        self.assertLessEqual(m.ear_width / m.head_depth, 0.18)
+
+    def test_crew_neck_collar(self):  # G34 turtleneck
+        m, w = self.m, self.w
+        collar_h = w.shirt.collar_z - w.shirt.neckline_z
+        self.assertLessEqual(collar_h, 0.012)
+        # Neckline low at neck base; most of the neck visible.
+        self.assertLess(w.shirt.neckline_z,
+                        m.z_neck_base + m.neck_length * 0.25)
+        self.assertGreater(m.z_chin - w.shirt.collar_z,
+                           m.neck_length * 0.6)
+        # Crew opening wider than v4, collar rib inside it.
+        self.assertGreaterEqual(w.shirt.neckline_radius - m.neck_radius,
+                                0.013)
+        self.assertLess(w.shirt.collar_radius, w.shirt.neckline_radius)
+        self.assertGreater(w.shirt.collar_radius, m.neck_radius)
+
+    def test_straight_hem_band(self):  # G35 pointed flap
+        m, w = self.m, self.w
+        self.assertGreaterEqual(w.shirt.hem_band_height, 0.02)
+        # Reduced flare, still outside pants in width and depth.
+        self.assertLess(w.shirt.rings[0].half_width - w.pants.hip.half_width,
+                        0.010)
+        self.assertGreater(w.shirt.rings[0].half_width,
+                           w.pants.hip.half_width)
+        self.assertGreater(w.shirt.rings[0].half_depth,
+                           w.pants.hip.half_depth)
+        # Overlap validation from v3 still holds.
+        self.assertGreater(w.pants.waistband_top_z - w.shirt.hem_z, 0.05)
 
 
 if __name__ == "__main__":
