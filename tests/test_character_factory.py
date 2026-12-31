@@ -111,8 +111,8 @@ class WardrobeTests(unittest.TestCase):
         # Shirt rings vs torso at matching landmarks (hem/waist/chest).
         self.assertGreater(w.shirt.rings[0].half_width, m.hip_width / 2)
         self.assertGreater(w.shirt.rings[1].half_width, m.waist_width / 2)
-        self.assertGreater(w.shirt.rings[2].half_width, m.chest_width / 2)
-        self.assertGreater(w.shirt.rings[2].half_depth, m.chest_depth / 2)
+        self.assertGreater(w.shirt.rings[3].half_width, m.chest_width / 2)
+        self.assertGreater(w.shirt.rings[3].half_depth, m.chest_depth / 2)
         self.assertGreater(w.shirt.sleeve_radius_top, m.upper_arm_radius)
         self.assertGreater(w.shirt.sleeve_radius_elbow, m.elbow_radius)
         self.assertGreater(w.shirt.sleeve_radius_cuff, m.wrist_radius)
@@ -144,7 +144,7 @@ class WardrobeTests(unittest.TestCase):
     def test_child_wardrobe_scales(self):
         child_m = measure({"gender": 0.5, "age_years": 7})
         child_w = wardrobe_for(child_m)
-        self.assertLess(child_w.shirt.rings[2].z, self.w.shirt.rings[2].z)
+        self.assertLess(child_w.shirt.rings[3].z, self.w.shirt.rings[3].z)
         self.assertLess(child_w.shoes.length, self.w.shoes.length)
 
     def test_to_dict_is_json(self):
@@ -247,6 +247,92 @@ class V2ProportionTests(unittest.TestCase):
         h = self.w.hair
         self.assertGreater(h.hairline_z, h.hairline_side_z)
         self.assertGreater(h.hairline_side_z, h.hairline_back_z)
+
+
+class V3ProportionTests(unittest.TestCase):
+    """REFERENCE.md v3 gaps G13-G19 (Bruk's v2 screenshot)."""
+
+    SPECS = (ADULT,
+             {"gender": 0.0, "age_years": 28, "muscle": 0.4, "weight": 0.5},
+             {"gender": 0.5, "age_years": 7, "muscle": 0.3, "weight": 0.45})
+
+    def setUp(self):
+        self.m = measure(ADULT)
+        self.w = wardrobe_for(self.m)
+
+    def test_hand_proportions_not_blocks(self):  # G13
+        for spec in self.SPECS:
+            m = measure(spec)
+            self.assertGreaterEqual(m.hand_width / m.hand_length, 0.40)
+            self.assertLessEqual(m.hand_width / m.hand_length, 0.48)
+            self.assertLessEqual(m.hand_thickness / m.hand_length, 0.15)
+            self.assertGreaterEqual(m.hand_thickness / m.hand_length, 0.10)
+
+    def test_shirt_hem_overlaps_pants_waistband(self):  # G14
+        for spec in self.SPECS:
+            m, w = measure(spec), wardrobe_for(measure(spec))
+            self.assertLess(w.shirt.hem_z, w.pants.waistband_top_z)
+            self.assertGreater(w.pants.waistband_top_z - w.shirt.hem_z, 0.05)
+            # Hem outside pants hip in width and depth.
+            self.assertGreater(w.shirt.rings[0].half_width,
+                               w.pants.hip.half_width)
+            self.assertGreater(w.shirt.rings[0].half_depth,
+                               w.pants.hip.half_depth)
+
+    def test_pants_front_covers_pelvis(self):  # G14 skin triangle
+        for spec in self.SPECS:
+            m = measure(spec)
+            w = wardrobe_for(m)
+            self.assertGreater(w.pants.crotch.half_depth,
+                               m.pelvis_bottom_half_depth)
+            self.assertGreater(w.pants.seat.half_depth,
+                               m.pelvis_bottom_half_depth)
+            self.assertLess(m.pelvis_bottom_z, m.z_hip)
+
+    def test_neckline_and_collar_close_to_neck(self):  # G15
+        m, w = self.m, self.w
+        self.assertGreater(w.shirt.neckline_radius, m.neck_radius)
+        self.assertLessEqual(w.shirt.neckline_radius - m.neck_radius, 0.012)
+        self.assertLess(w.shirt.collar_radius, w.shirt.neckline_radius)
+        self.assertGreater(w.shirt.collar_radius, m.neck_radius)
+        self.assertGreater(w.shirt.collar_z, w.shirt.neckline_z)
+        # Slope ring depth covers torso trapezius ring (1.55x neck).
+        self.assertGreater(w.shirt.rings[5].half_depth, m.neck_radius * 1.55)
+
+    def test_shoe_shape_ratios(self):  # G16
+        for spec in self.SPECS:
+            m = measure(spec)
+            w = wardrobe_for(m)
+            self.assertLessEqual(w.shoes.width / w.shoes.length, 0.38)
+            total = w.shoes.height + w.shoes.sole_thickness
+            self.assertLessEqual(total / w.shoes.length, 0.24)
+            self.assertGreater(w.shoes.width, m.foot_width)
+            self.assertGreater(w.shoes.height, m.foot_height)
+
+    def test_elbow_bend_and_arm_landmarks(self):  # G17
+        m = self.m
+        # Segment lengths unchanged, forearm steeper than upper arm:
+        # wrist drops more per metre than elbow did.
+        upper_drop = (m.joint_shoulder[2] - m.joint_elbow[2]) / m.upper_arm_length
+        fore_drop = (m.joint_elbow[2] - m.joint_wrist[2]) / m.forearm_length
+        self.assertGreater(fore_drop, upper_drop)
+        # Fingertip (wrist + hand along forearm dir, approx) near hip.
+        self.assertGreater(m.joint_wrist[2], m.z_hip)
+        self.assertLess(m.joint_wrist[2] - m.hand_length * 0.67, m.z_hip + 0.05)
+
+    def test_torso_leg_landmarks_unchanged_reference(self):  # G18
+        m = self.m
+        self.assertAlmostEqual(m.z_hip / m.height_m, 0.53, places=2)
+        self.assertAlmostEqual(m.z_waist / m.height_m, 0.60, places=2)
+        # Shirt taper is monotonic waist -> rib -> chest.
+        widths = [r.half_width for r in self.w.shirt.rings[1:4]]
+        self.assertEqual(widths, sorted(widths))
+
+    def test_hairline_front_lowered(self):  # G19
+        m, w = self.m, self.w
+        frac = (w.hair.hairline_z - m.z_chin) / m.head_height
+        self.assertGreaterEqual(frac, 0.70)
+        self.assertLessEqual(frac, 0.76)
 
 
 if __name__ == "__main__":

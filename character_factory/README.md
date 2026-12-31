@@ -28,13 +28,16 @@ This factory inverts that:
    construction** (lofted elliptical rings, 10–12 sides, flat
    shading) — the decimated look, without decimating anyone's mesh.
 
-**Honest status: v2 foundation, not a finished character.**
-v1 built successfully on Bruk's machine; his screenshot was studied
-against a reference (`REFERENCE.md` gap table G1–G12) and v2 fixes
-the proportions: wider/shorter head, sloped shoulders, tapered
-arms/legs with elbow/knee narrowing, shaped pants crotch (no block),
-lower tapered shoes, shaped hairline, bigger hands, and colours
-visible in Solid viewport. Real rig (clavicles, fingers, toes, jaw),
+**Honest status: v3 foundation, not a finished character.**
+v1 and v2 built successfully on Bruk's machine; each screenshot was
+studied against a reference (`REFERENCE.md` gaps G1–G12, then
+G13–G19) before the next build. v3 fixes what v2's screenshot
+showed: proportionate tapered hands (not blocks), shirt hem
+overlapping the pants waistband with the pants front covering the
+pelvis (no skin triangle), collar closing the neckline shelf, feet
+inside tapered shoes (no discs), slight elbow bend, and a rib ring
+so the shirt taper curves. Landmarks verified against reference
+and unchanged (hip 0.53H, waist 0.60H). Real rig (clavicles, fingers, toes, jaw),
 fitted shirt/pants/shoes/hair with proven clearance, flat colours.
 Face identity, expressions, real garment patterns, hairstyles and
 animation are Phases 2–4 — see `PLAN.md`. Nothing is skipped between
@@ -139,4 +142,4 @@ If Blender isn't on PATH on macOS:
 | `example_*.json` | Adult male / adult female / child specs |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
-| `REFERENCE.md` | Reference study, v1 gap table, v2 verification + purpose check |
+| `REFERENCE.md` | Reference study, gap tables G1–G19, verification + purpose checks |

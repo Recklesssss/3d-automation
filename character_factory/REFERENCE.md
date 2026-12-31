@@ -157,3 +157,61 @@ the remaining distance is face identity, garment pattern detail,
 hairstyles, and animation (Phases 2–4), plus Bruk's visual approval
 of this silhouette — which is the Phase 1 exit gate.
 
+
+---
+
+# v3 — reference check against Bruk's v2 screenshot
+
+Process repeated: reference (v2 wins kept: colours, head shape,
+shoulder slope, arm/leg taper, ears, crotch block gone) -> gap
+table -> plan (`PLAN.md` Phase 1.6) -> build -> verify -> purpose.
+
+## Gap table G13–G19 (adult male example unless noted)
+
+| # | Flaw in v2 screenshot | v2 number | Reference target | Root cause |
+|---|---|---|---|---|
+| G13 | Hands oversized brown blocks, chunky slab fingers | hand 0.203 long (0.86x head, correct) but width 0.097 (0.48x length), thickness 0.041 (0.20x); finger thickness 0.033, gaps ~0.006 | width ~0.44x length, palm thickness ~0.13x, fingers tapered/separated, varied lengths | `hand_width=0.48x`, `hand_thickness=0.20x` length; palm/fingers were uniform boxes |
+| G14 | Skin triangle at front crotch between shirt hem and pants | Shirt hem z 0.903 already overlapped waistband z 1.068 by 0.165 — NOT a z gap. Torso bottom ring half-depth 0.079 vs pants crotch ring 0.064: skin poked through pants front in depth | Hem overlaps waistband AND pants front depth > pelvis depth at every height | Torso bottom ring (0.42x hip_depth) deeper than pants crotch ring (0.30x hip_depth); shirt hem no flare over pants |
+| G15 | Wide skin shelf at neckline/chest | Neckline clearance 0.018; torso slope ring half-depth 0.110 vs shirt shoulder ring 0.094 — skin poked through shirt slope | Neckline clearance <=0.012, collar band hugging neck, shirt depth > torso slope depth | `NECKLINE_CLEARANCE=0.018`; shirt shoulder ring depth 0.44x chest_depth; no slope/collar rings |
+| G16 | Shoes brown boxes with dark discs on top | Shoe width/length 0.40; skin foot box top z 0.044 vs shoe forefoot top ~0.041 — foot poked through upper; sole 2-section loft flat caps read as discs | Width/length <=0.38, foot fully inside shoe, sole tapered heel->toe | Foot was a full-size box; `FOOT_WIDTH_FRACTION=0.055`, `SHOE_WIDTH_EASE=0.008`/side; sole loft 2 sections |
+| G17 | Arms long straight sticks | Verified: upper 0.170H + forearm 0.145H + hand 0.114H; fingertip z ~0.55H vs hip 0.53H — lengths are reference-correct. Straightness was the flaw | Slight natural elbow bend in A-pose; lengths unchanged | Upper arm and forearm collinear at 35 degrees |
+| G18 | Legs look long vs torso; shirt torso straight | Verified: hip 0.53H, waist 0.60H, chest 0.72H, shoulder 0.80H — landmarks reference-correct, unchanged. Shirt had only waist/chest rings (straight walls) | Keep landmarks; add rib ring so taper curves | Perception from dark pants + hem overlap; shirt ring count |
+| G19 | Forehead tall under hair cap | Front hairline 0.78 of head height | ~0.74 | `hairline_z` fraction 0.78 (cheap fix, not Phase 2 scope creep) |
+
+## v3 verification — what is left
+
+"Fixed" = formula/construction changed + pure-Python test passes;
+visual confirmation still requires Bruk's Blender rebuild
+(no Blender on the build machine).
+
+| Gap | Status | Evidence / what remains |
+|---|---|---|
+| G13 hands | Fixed (numbers), visual pending | Hand 0.203 x 0.089 x 0.026 (width 0.44x, thickness 0.13x length); tapered palm loft, tapered fingers with gaps, varied lengths, angled thumb. Finger articulation still Phase 4. |
+| G14 waist gap | Fixed (numbers), visual pending | Hem overlaps waistband top by 0.190 m; hem flares outside pants hip; pants crotch depth exceeds pelvis-bottom depth by 0.017 m; waistband band added; step 12 now validates overlap + front coverage. |
+| G15 neckline shelf | Fixed (numbers), visual pending | Clearance 0.018 -> 0.010; slope + collar rings added; shirt slope depth > torso slope depth (tested). Real collar styles remain Phase 3. |
+| G16 shoes/discs | Fixed by construction, visual pending | Foot is now a tapered loft inside shoe dims; shoe width/length 0.40 -> 0.354; sole 4-section taper, toe tip closes small. Toe-box/heel detail Phase 3. |
+| G17 straight arms | Fixed (numbers) | Forearm 7 degrees steeper (`FOREARM_EXTRA_ANGLE_DEG`); segment lengths and landmarks unchanged. |
+| G18 torso/legs | Verified, no landmark change | Hip 0.53H / waist 0.60H locked by test; rib ring added, shirt taper monotonic waist->rib->chest. |
+| G19 hairline | Fixed (numbers) | Front hairline 0.78 -> 0.74 of head height. Hairstyles still Phase 3; face identity Phase 2. |
+
+Tests: 37 pure-Python tests pass (8 new V3ProportionTests, all three
+example specs checked for hand/overlap/coverage/shoe ratios);
+py_compile clean. Blender build NOT run here — Bruk's screenshot is
+the visual gate, especially hands, front crotch coverage, neckline
+collar, and shoe/foot containment.
+
+## v3 purpose comparison
+
+| Purpose | v2 | v3 |
+|---|---|---|
+| Own measurements | Yes; hand/pelvis dims implicit in builder | Hand ratios + pelvis-bottom are named measured fields; wardrobe coverage proven from them |
+| Wardrobe auto-built | Yes; but hem/neckline/front coverage unproven | Overlap, front coverage, neckline clearance are spec fields + step-12 validation + tests |
+| Low-poly faceted | Silhouette breaks restored | Hands/feet/shoes join the tapered-loft language; no boxes left except face features |
+| Deterministic / AI-callable | 13-step plan | Unchanged contract; new spec fields additive |
+| Inspectable | Colours in Solid view | Same, plus gap table G13-G19 as inspection checklist |
+
+Verdict: v3 closes the garment-coverage and extremity flaws without
+touching the verified landmarks or architecture. Remaining distance
+is unchanged in kind: face identity/expressions (Phase 2), garment
+patterns/hairstyles (Phase 3), animation/engine integration
+(Phase 4), and Bruk's visual approval of this silhouette.

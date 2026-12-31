@@ -15,7 +15,7 @@ Design rules honoured here:
 * Steps run in plan.PLAN order and print "STEP nn <id>" so the build
   log can be audited against the plan.
 
-v2: reference-driven proportion fix (see REFERENCE.md). Still a foundation character — readable silhouette,
+v3: reference-driven fixes from Bruk v2 screenshot (see REFERENCE.md). Still a foundation character — readable silhouette,
 working rig, fitted garment shells with real clearance. It is not a
 hero close-up character yet (see PLAN.md phases 2-4).
 """
@@ -244,13 +244,16 @@ def step_02_body(ctx):
     # v2: trapezius slope — shoulder ring low/narrow, then a slope
     # ring rising to the neck. No square shelf (gap G4).
     rings = [
-        (m.z_hip - m.height_m * 0.045, m.hip_width * 0.40, m.hip_depth * 0.42),
+        # v3: pelvis bottom is a measured field; pants crotch/seat
+        # depth is calculated to stay outside it (gap G14).
+        (m.pelvis_bottom_z, m.pelvis_bottom_half_width,
+         m.pelvis_bottom_half_depth),
         (m.z_hip, m.hip_width / 2, m.hip_depth / 2),
         (m.z_waist, m.waist_width / 2, m.waist_depth / 2),
         (m.z_chest, m.chest_width / 2, m.chest_depth / 2),
         (m.z_shoulder, m.shoulder_width * 0.42, m.chest_depth * 0.44),
         ((m.z_shoulder + m.z_neck_base) / 2,
-         m.neck_radius * 2.1, m.neck_radius * 1.8),
+         m.neck_radius * 1.9, m.neck_radius * 1.55),  # v3: under shirt slope
         (m.z_neck_base, m.neck_radius * 1.45, m.neck_radius * 1.45),
     ]
     obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings), TORSO_SIDES)
@@ -403,49 +406,92 @@ def step_03_head_face(ctx):
 
 def step_04_hands_feet(ctx):
     m = ctx["m"]
+    # Finger length fractions of hand length (index..pinky): middle
+    # longest, pinky shortest — uniform fingers read as slabs (G13).
+    finger_fracs = (0.38, 0.44, 0.42, 0.32)
     for side, sign in (("L", 1), ("R", -1)):
         wr = Vector(m.joint_wrist if sign > 0 else mirror(m.joint_wrist))
         el = Vector(m.joint_elbow if sign > 0 else mirror(m.joint_elbow))
         arm_dir = (wr - el).normalized()
         width_axis = Vector((0, 1, 0))                    # palm width: front-back
         thick_axis = arm_dir.cross(width_axis).normalized()
-        axes = (arm_dir, width_axis, thick_axis)
 
-        palm_center = wr + arm_dir * (m.hand_length * 0.30)
-        palm = make_box(ctx, f"Palm.{side}", palm_center,
-                        (m.hand_length * 0.60, m.hand_width, m.hand_thickness),
-                        axes=axes)
-        plan_weights(ctx, palm, uniform_weights(palm, f"hand.{side}"))
+        # v3: tapered palm loft (wrist -> palm -> knuckles), thin
+        # measured thickness, instead of one wide/thick box (G13).
+        palm_sections = []
+        for frac, w_scale, t_scale in ((0.0, 0.72, 0.85),
+                                       (0.30, 1.00, 1.00),
+                                       (0.58, 0.94, 0.88)):
+            center = wr + arm_dir * (m.hand_length * frac)
+            palm_sections.append((center,
+                                  m.hand_width / 2 * w_scale,
+                                  m.hand_thickness / 2 * t_scale,
+                                  width_axis, thick_axis))
+        palm, ring_idx = make_loft(ctx, f"Palm.{side}", palm_sections,
+                                   LIMB_SIDES)
+        plan_weights(ctx, palm, ring_weights(
+            ring_idx, [{f"hand.{side}": 1.0}] * len(ring_idx),
+            len(palm.data.vertices)))
         ctx["material_of"][palm.name] = "skin"
 
-        # Four fingers + thumb: simplified boxes, but present and
-        # individually boned so Phase 4 animation has something to move.
-        finger_len = m.hand_length * 0.42
-        for i in range(4):
+        # Four fingers: tapered lofts, thinner than the palm, with
+        # real gaps (spacing 0.25x hand width, finger 0.17x).
+        finger_width = m.hand_width * 0.17
+        finger_thick = m.hand_thickness * 0.62
+        for i, frac in enumerate(finger_fracs):
             y_off = (i - 1.5) * (m.hand_width / 4)
-            center = (wr + arm_dir * (m.hand_length * 0.60 + finger_len / 2)
-                      + width_axis * y_off)
-            finger = make_box(
-                ctx, f"Finger{i + 1}.{side}", center,
-                (finger_len, m.hand_width * 0.19, m.hand_thickness * 0.8),
-                axes=axes)
-            plan_weights(ctx, finger,
-                         uniform_weights(finger, f"finger{i + 1}.{side}"))
+            base = (wr + arm_dir * (m.hand_length * 0.58)
+                    + width_axis * y_off)
+            sections = []
+            for t, scale in ((0.0, 1.0), (0.55, 0.88), (1.0, 0.62)):
+                center = base + arm_dir * (m.hand_length * frac * t)
+                sections.append((center, finger_width / 2 * scale,
+                                 finger_thick / 2 * scale,
+                                 width_axis, thick_axis))
+            finger, ring_idx = make_loft(
+                ctx, f"Finger{i + 1}.{side}", sections, 8)
+            plan_weights(ctx, finger, ring_weights(
+                ring_idx, [{f"finger{i + 1}.{side}": 1.0}] * len(ring_idx),
+                len(finger.data.vertices)))
             ctx["material_of"][finger.name] = "skin"
-        thumb_center = (wr + arm_dir * (m.hand_length * 0.42)
-                        + width_axis * (-m.hand_width * 0.55))
-        thumb = make_box(ctx, f"Thumb.{side}", thumb_center,
-                         (m.hand_length * 0.34, m.hand_width * 0.20,
-                          m.hand_thickness * 0.85), axes=axes)
-        plan_weights(ctx, thumb, uniform_weights(thumb, f"thumb.{side}"))
+
+        # Thumb: angled toward the front (-Y), tapered like fingers.
+        thumb_dir = (arm_dir * 0.82 - width_axis * 0.45).normalized()
+        thumb_base = (wr + arm_dir * (m.hand_length * 0.22)
+                      - width_axis * (m.hand_width * 0.42))
+        sections = []
+        for t, scale in ((0.0, 1.05), (0.55, 0.9), (1.0, 0.65)):
+            center = thumb_base + thumb_dir * (m.hand_length * 0.34 * t)
+            sections.append((center, finger_width * 0.58 * scale,
+                             finger_thick * 0.58 * scale,
+                             width_axis, thick_axis))
+        thumb, ring_idx = make_loft(ctx, f"Thumb.{side}", sections, 8)
+        plan_weights(ctx, thumb, ring_weights(
+            ring_idx, [{f"thumb.{side}": 1.0}] * len(ring_idx),
+            len(thumb.data.vertices)))
         ctx["material_of"][thumb.name] = "skin"
 
+        # v3: foot is a tapered loft INSIDE the shoe dimensions.
+        # The v2 foot box poked through the tapered shoe upper and
+        # read as a brown box with dark discs (gap G16).
         ankle = m.joint_ankle if sign > 0 else mirror(m.joint_ankle)
-        foot = make_box(
-            ctx, f"Foot.{side}",
-            (ankle[0], -m.foot_length * 0.25, m.foot_height / 2),
-            (m.foot_width, m.foot_length, m.foot_height))
-        plan_weights(ctx, foot, uniform_weights(foot, f"foot.{side}"))
+        u, v = Vector((1, 0, 0)), Vector((0, 0, 1))
+        heel_y = m.foot_length * 0.24
+        toe_y = -m.foot_length * 0.68
+        sections = []
+        for frac, w_scale, h_scale in ((0.0, 0.80, 0.92),
+                                       (0.35, 0.92, 0.78),
+                                       (0.72, 0.88, 0.52),
+                                       (1.0, 0.60, 0.30)):
+            y = heel_y + (toe_y - heel_y) * frac
+            cz = m.foot_height * h_scale / 2 + 0.004
+            sections.append((Vector((ankle[0], y, cz)),
+                             m.foot_width / 2 * w_scale,
+                             m.foot_height / 2 * h_scale, u, v))
+        foot, ring_idx = make_loft(ctx, f"Foot.{side}", sections, LIMB_SIDES)
+        plan_weights(ctx, foot, ring_weights(
+            ring_idx, [{f"foot.{side}": 1.0}] * len(ring_idx),
+            len(foot.data.vertices)))
         ctx["material_of"][foot.name] = "skin"
 
 
@@ -489,11 +535,11 @@ def step_05_rig(ctx):
         add(f"upper_arm.{side}", sh, el, f"clavicle.{side}")
         add(f"forearm.{side}", el, wr, f"upper_arm.{side}")
         add(f"hand.{side}", wr, tuple(fingertip), f"forearm.{side}")
-        for i in range(4):
+        for i, frac in enumerate((0.38, 0.44, 0.42, 0.32)):
             y_off = (i - 1.5) * (m.hand_width / 4)
-            base = Vector(wr) + arm_dir * (m.hand_length * 0.60)
+            base = Vector(wr) + arm_dir * (m.hand_length * 0.58)
             base.y += y_off
-            tip = base + arm_dir * (m.hand_length * 0.42)
+            tip = base + arm_dir * (m.hand_length * frac)
             add(f"finger{i + 1}.{side}", tuple(base), tuple(tip),
                 f"hand.{side}")
         thumb_base = Vector(wr) + arm_dir * (m.hand_length * 0.25)
@@ -536,8 +582,10 @@ def step_07_shirt(ctx):
                               GARMENT_SIDES, cap_start=False, cap_end=False)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(ring_idx, [
-        {"hips": 0.7, "spine": 0.3}, {"spine": 1.0}, {"chest": 1.0},
-        {"chest": 1.0}, {"neck": 0.6, "chest": 0.4},
+        {"hips": 0.7, "spine": 0.3}, {"spine": 1.0},
+        {"spine": 0.5, "chest": 0.5}, {"chest": 1.0},
+        {"chest": 1.0}, {"chest": 0.7, "neck": 0.3},
+        {"neck": 0.7, "chest": 0.3}, {"neck": 1.0},
     ], len(obj.data.vertices)))
     apply_rig(ctx, obj)
     ctx["material_of"]["Shirt"] = "shirt"
@@ -577,6 +625,10 @@ def step_08_pants(ctx):
         (pants.seat.z, pants.seat.half_width, pants.seat.half_depth),
         (pants.hip.z, pants.hip.half_width, pants.hip.half_depth),
         (pants.waist.z, pants.waist.half_width, pants.waist.half_depth),
+        # v3: waistband band above the waist landmark, under the
+        # shirt hem (gap G14).
+        (pants.waistband_top_z, pants.waist.half_width * 0.98,
+         pants.waist.half_depth * 0.98),
     ]
     obj, ring_idx = make_loft(ctx, "Pants", vertical_sections(rings),
                               GARMENT_SIDES, cap_start=False, cap_end=False)
@@ -584,6 +636,7 @@ def step_08_pants(ctx):
     plan_weights(ctx, obj, ring_weights(ring_idx, [
         {"hips": 1.0}, {"hips": 1.0},
         {"hips": 0.85, "spine": 0.15}, {"spine": 0.7, "hips": 0.3},
+        {"spine": 0.8, "hips": 0.2},
     ], len(obj.data.vertices)))
     apply_rig(ctx, obj)
     ctx["material_of"]["Pants"] = "pants"
@@ -633,21 +686,26 @@ def step_09_shoes(ctx):
                     shoe.width / 2 * width_scale,
                     shoe.height / 2 * height_scale, u, v)
         upper, _ = make_loft(ctx, f"Shoe.{side}", [
-            section(0.0, 0.88, 1.00),    # heel / ankle collar
-            section(0.35, 1.00, 0.82),   # midfoot
-            section(0.72, 0.96, 0.58),   # forefoot
-            section(1.0, 0.72, 0.38),    # toe, low and narrow
+            section(0.0, 0.82, 1.00),    # heel / ankle collar
+            section(0.30, 1.00, 0.84),   # midfoot
+            section(0.62, 0.96, 0.62),   # forefoot
+            section(0.86, 0.80, 0.42),   # toe box taper
+            section(1.0, 0.48, 0.24),    # toe tip, closes small (G16)
         ], LIMB_SIDES)
         plan_weights(ctx, upper, uniform_weights(upper, f"foot.{side}"))
         apply_rig(ctx, upper)
         ctx["material_of"][upper.name] = "shoes"
 
-        sole, _ = make_loft(ctx, f"Sole.{side}", [
-            (Vector((ankle[0], heel_y, shoe.sole_thickness / 2)),
-             shoe.width / 2 * 0.94, shoe.sole_thickness / 2, u, v),
-            (Vector((ankle[0], toe_y, shoe.sole_thickness / 2)),
-             shoe.width / 2 * 0.78, shoe.sole_thickness / 2, u, v),
-        ], LIMB_SIDES)
+        # v3: sole follows the upper taper in 4 sections, widest at
+        # midfoot, narrow at toe — no flat disc caps (gap G16).
+        sole_sections = []
+        for frac, w_scale in ((0.0, 0.86), (0.35, 1.0),
+                              (0.72, 0.94), (1.0, 0.55)):
+            y = heel_y + (toe_y - heel_y) * frac
+            sole_sections.append(
+                (Vector((ankle[0], y, shoe.sole_thickness / 2)),
+                 shoe.width / 2 * w_scale, shoe.sole_thickness / 2, u, v))
+        sole, _ = make_loft(ctx, f"Sole.{side}", sole_sections, LIMB_SIDES)
         plan_weights(ctx, sole, uniform_weights(sole, f"foot.{side}"))
         apply_rig(ctx, sole)
         ctx["material_of"][sole.name] = "shoes"
@@ -744,7 +802,7 @@ def step_12_validate(ctx):
     # Garment clearance proven from specs: every garment radius/ring
     # must exceed the body dimension it covers.
     clearances = {
-        "shirt_chest": w.shirt.rings[2].half_width - m.chest_width / 2,
+        "shirt_chest": w.shirt.rings[3].half_width - m.chest_width / 2,
         "shirt_waist": w.shirt.rings[1].half_width - m.waist_width / 2,
         "sleeve": w.shirt.sleeve_radius_top - m.upper_arm_radius,
         "pants_hip": w.pants.hip.half_width - m.hip_width / 2,
@@ -753,6 +811,14 @@ def step_12_validate(ctx):
         "pants_calf": w.pants.calf_radius - m.shin_radius,
         "sleeve_elbow": w.shirt.sleeve_radius_elbow - m.elbow_radius,
         "shoe_length": w.shoes.length - m.foot_length,
+        # v3: shirt hem must overlap pants waistband (G14), pants
+        # front must cover the pelvis bottom in depth (G14), and
+        # neckline clearance must stay small (G15, checked as >0
+        # here and bounded above in pure-Python tests).
+        "shirt_pants_overlap": w.pants.waistband_top_z - w.shirt.hem_z,
+        "pants_front_coverage": (w.pants.crotch.half_depth
+                                 - m.pelvis_bottom_half_depth),
+        "neckline_clearance": w.shirt.neckline_radius - m.neck_radius,
         "hair_cap": w.hair.cap_half_width - m.head_width / 2,
     }
     report = {

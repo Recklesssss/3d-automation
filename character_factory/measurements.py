@@ -46,7 +46,8 @@ from dataclasses import asdict, dataclass, field
 # Named model constants (the "knobs" of the measurement model)
 # ---------------------------------------------------------------------------
 
-ARM_ANGLE_DEG = 35.0          # A-pose: arms this far below horizontal
+ARM_ANGLE_DEG = 35.0          # A-pose: upper arms this far below horizontal
+FOREARM_EXTRA_ANGLE_DEG = 7.0  # v3: natural slight elbow bend (forearm steeper)
 ADULT_AGE = 18.0              # age at which adult proportions fully apply
 CHILD_REF_AGE = 4.0           # age at which child proportions fully apply
 
@@ -121,7 +122,7 @@ UPPER_ARM_FRACTION = 0.170
 FOREARM_FRACTION = 0.145
 HAND_FRACTION = 0.114   # v2: hand ~= 0.86 x head height (adult)
 FOOT_LENGTH_FRACTION = 0.150   # adult; children slightly larger (see code)
-FOOT_WIDTH_FRACTION = 0.055
+FOOT_WIDTH_FRACTION = 0.052   # v3: was 0.055 (shoe width/length 0.40)
 
 # Limb radii as fractions of height at reference build.
 _RADIUS_FRACTIONS = {
@@ -144,7 +145,12 @@ _RADIUS_WEIGHT_COEF = {"upper_arm": 0.30, "forearm": 0.20, "thigh": 0.35,
                        "shin": 0.25, "neck": 0.20}
 
 # Head shape: width/depth as fractions of head height.
-HEAD_WIDTH_RATIO = 0.76   # v2: was 0.68 (long narrow head)        # slightly wider for males (see code)
+HEAD_WIDTH_RATIO = 0.76   # v2: was 0.68 (long narrow head)
+# Hand shape ratios (v3, REFERENCE.md G13): length was right in v2,
+# but width/thickness made brown blocks. Real hand: width ~0.44x
+# length, palm thickness ~0.13x length (2.6 cm on a 20 cm hand).
+HAND_WIDTH_RATIO = 0.44
+HAND_THICKNESS_RATIO = 0.13
 HEAD_DEPTH_RATIO = 0.87
 
 # Valid input bounds. Outside these the model is not meaningful, so we
@@ -261,6 +267,12 @@ class Measurements:
     knee_radius: float
     shin_radius: float          # calf belly radius
     ankle_radius: float
+
+    # Pelvis bottom (lowest torso ring) — wardrobe must cover this
+    # in depth or skin pokes through the pants front (v3, gap G14).
+    pelvis_bottom_z: float
+    pelvis_bottom_half_width: float
+    pelvis_bottom_half_depth: float
 
     # Joint positions in A-pose. Left side (+X); mirror x for right.
     joint_shoulder: Vec3
@@ -394,7 +406,12 @@ def measure(spec: dict) -> Measurements:
     joint_shoulder = (shoulder_x, 0.0, z["shoulder"])
     joint_elbow = tuple(joint_shoulder[i] + arm_dir[i] * upper_arm_length
                         for i in range(3))
-    joint_wrist = tuple(joint_elbow[i] + arm_dir[i] * forearm_length
+    # v3: forearm angled a few degrees steeper than the upper arm —
+    # a perfectly straight arm reads as a stick (gap G17). Segment
+    # lengths unchanged; only the elbow angle opens slightly.
+    fore_angle = math.radians(ARM_ANGLE_DEG + FOREARM_EXTRA_ANGLE_DEG)
+    fore_dir = (math.cos(fore_angle), 0.0, -math.sin(fore_angle))
+    joint_wrist = tuple(joint_elbow[i] + fore_dir[i] * forearm_length
                         for i in range(3))
 
     # Hip joints sit at ~28% of hip width from centre (pelvis anatomy:
@@ -422,7 +439,8 @@ def measure(spec: dict) -> Measurements:
         elbow_radius=radius("upper_arm") * ELBOW_RATIO,
         forearm_radius=radius("forearm"),
         wrist_radius=radius("forearm") * WRIST_RATIO,
-        hand_width=hand_length * 0.48, hand_thickness=hand_length * 0.20,
+        hand_width=hand_length * HAND_WIDTH_RATIO,
+        hand_thickness=hand_length * HAND_THICKNESS_RATIO,
         thigh_length=thigh_length, shin_length=shin_length,
         foot_length=foot_length, foot_width=foot_width,
         foot_height=foot_height,
@@ -430,6 +448,9 @@ def measure(spec: dict) -> Measurements:
         knee_radius=radius("thigh") * KNEE_RATIO,
         shin_radius=radius("shin"),
         ankle_radius=radius("shin") * ANKLE_RATIO,
+        pelvis_bottom_z=z["hip"] - height * 0.028,
+        pelvis_bottom_half_width=hip_width * 0.36,
+        pelvis_bottom_half_depth=torso_depth("hip") * 0.36,
         joint_shoulder=joint_shoulder, joint_elbow=joint_elbow,
         joint_wrist=joint_wrist, joint_hip=joint_hip,
         joint_knee=joint_knee, joint_ankle=joint_ankle,

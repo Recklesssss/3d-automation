@@ -111,6 +111,52 @@ wardrobe follows from measurements — nothing jumped over):
 - [ ] `REFERENCE.md` verification + purpose sections completed
       honestly (fixed / partial / left for later phase).
 
+## Phase 1.6 — v3 fixes from Bruk's v2 screenshot (this iteration)
+
+**Entry:** v2 built on Bruk's machine; screenshot reviewed against
+reference (`REFERENCE.md` gaps G13–G19). V2 wins kept: colours, head
+shape, shoulder slope, arm/leg taper, ears, crotch block gone.
+
+Ordered fixes (measurement/formula first, construction second):
+
+1. **Hands (G13):** `HAND_WIDTH_RATIO 0.48 -> 0.44`,
+   `HAND_THICKNESS_RATIO 0.20 -> 0.13` (named constants); palm
+   becomes tapered loft (wrist/palm/knuckle), fingers tapered lofts
+   with gaps and varied lengths (0.38/0.44/0.42/0.32), angled thumb.
+2. **Waist coverage (G14):** pelvis bottom becomes measured fields;
+   pants seat/crotch depth factors raised so front depth covers
+   pelvis bottom; shirt hem flare (`SHIRT_HEM_FLARE`) outside pants;
+   waistband band (`PANTS_WAISTBAND_HEIGHT`); `PANTS_EASE 0.008 ->
+   0.006`; step 12 validates hem overlap + front coverage.
+3. **Neckline (G15):** `NECKLINE_CLEARANCE 0.018 -> 0.010`; shirt
+   gains slope + collar rings (`COLLAR_CLEARANCE/HEIGHT`); torso
+   slope ring depth reduced under shirt slope depth.
+4. **Shoes/feet (G16):** foot becomes tapered loft inside shoe
+   dims; `FOOT_WIDTH_FRACTION 0.055 -> 0.052`,
+   `SHOE_WIDTH_EASE 0.008 -> 0.004`/side, sole 4-section taper,
+   toe tip closes small.
+5. **Elbow bend (G17):** `FOREARM_EXTRA_ANGLE_DEG = 7`; arm segment
+   lengths verified reference-correct and unchanged.
+6. **Torso curve (G18):** landmarks verified (hip 0.53H, waist
+   0.60H) and locked by test, unchanged; shirt gains rib ring.
+7. **Hairline (G19):** front 0.78 -> 0.74 of head height.
+8. **Tests:** hand ratios, hem/waistband overlap, pants front
+   coverage, neckline/collar bounds, shoe ratios (all 3 examples),
+   elbow bend, landmark lock, hairline fraction.
+
+**Coverage checklist:**
+- [x] G13 hands -> fix 1 · G14 waist gap -> fix 2
+- [x] G15 neckline -> fix 3 · G16 shoes -> fix 4
+- [x] G17 arms -> fix 5 · G18 torso/legs -> fix 6 · G19 hair -> fix 7
+
+**Exit criteria:**
+- [ ] Pure-Python tests pass incl. V3ProportionTests; py_compile clean.
+- [ ] Bruk pulls, rebuilds, screenshots: hands proportionate, no
+      skin at waist/crotch front, collar closes neckline shelf,
+      shoes contain feet with no discs.
+- [ ] `REFERENCE.md` v3 verification + purpose sections honest.
+
+
 ---
 
 ## Phase 2 — Face identity + expressions
