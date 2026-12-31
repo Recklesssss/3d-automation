@@ -375,3 +375,22 @@ public capability; tests + determinism gate pass.
   build logs must always match the plan.
 - Pure-Python logic gets pure-Python tests; Blender steps get a
   validation check in step 12 or its successor.
+
+---
+
+## Phase 3 continued — v8 detail pass (this iteration)
+
+**Entry:** Bruk approved the v7 base: "now you have done the base
+increase the poly and details, use the reference!" Gaps G49-G56.
+Hands LOCKED (nails skipped deliberately, documented).
+
+Ordered build: 1. detail_level spec + DETAIL_DENSITY table
+(measurements) + detail_features sizes (wardrobe). 2. Density
+through builder (torso/head/limbs/garments/hair/panels/tubes/
+ellipsoids, ring subdiv, shaping sections). 3. Smooth-by-angle
+shading + material detail (subsurface/sheen/gloss). 4. Face
+micro-detail. 5. Hair grooves on the continuous surface.
+6. Clothing seams/stitch/hardware. 7. Shoe laces/detail.
+8. Examples detail_level=high, step-12 poly report, V8 tests,
+docs. **Exit:** 78 tests pass; Bruk rebuilds high examples and
+screenshots face/hair/outfit close-ups.

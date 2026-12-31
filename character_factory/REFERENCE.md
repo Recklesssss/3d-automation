@@ -548,3 +548,52 @@ and fixes the three v6 screenshot leaks (hair back patch, choker
 collar, skirt hem). Remaining: Bruk's visual gate (all 5 example
 outfits), shape-key expressions, pose-space garment validation,
 more garment/hair variants, age skin/posture, animation.
+
+---
+
+# v8 — detail pass (Bruk: "increase the poly and details, use the reference!")
+
+Evidence: v7 base approved as the base; design board zoomed:
+smooth-shaded stylized realism (not flat facets), hair with strand
+groove flow, modelled eyes (iris/pupil/highlight, eyelid crease),
+nose/lips/ears with inner detail, clothing with seams, stitching,
+buttons/zipper, belt loops, pockets, shoe laces/eyelets/sole
+detail. Hands/fingers LOCKED — shape unchanged at every level;
+nails deliberately SKIPPED (surface detail on the locked shape
+risks reading as a shape change; revisit only with Bruk's OK).
+
+## Gap table G49-G56 (v7 base vs board detail)
+
+| # | Flaw | Root cause | v8 fix |
+|---|---|---|---|
+| G49 | Flat-shaded facets everywhere; board is smooth | use_smooth=False on every mesh | Smooth polygons + WeightedNormal smooth-by-angle (38-50deg by level, defensive try/except); hems/lapels stay crisp |
+| G50 | Low ring/side counts (16/10) silhouette steps | Fixed TORSO/GARMENT/LIMB constants | detail_level low/medium/high -> DETAIL_DENSITY table: torso/garment/head/hair 16->24/32 sides, limbs 10->16/20, hair rings 6->9/12, panel cols 9->13/17, ring subdiv 1/2/3; examples high, default medium |
+| G51 | Face features plain (iris disc, no nostrils/crease) | v5 bold shapes, no micro-detail | Iris ring+pupil+highlight, eyelid crease, nostrils, philtrum ridges, ear helix (high), collarbones; extra head levels chin/jaw/cheek |
+| G52 | Hair one smooth cap surface, no strand flow | Continuous loft, no surface detail | 5-7 darker groove strips following hair_surface_points with sweep drift; ponytail grooves, bun twist; hair sheen material |
+| G53 | Clothing flat colour shells | Panels/jeans without seams/hardware | Jacket zipper teeth+chest pocket+seam strips, tee hem/sleeve stitch, jeans orange stitch (waistband/outseam/hem)+belt loops+rivets, hoodie drawstrings+aglets, cardigan buttons, skirt/shorts stitch |
+| G54 | Shoes plain upper/sole | No laces/eyelets/tread | Cross laces+eyelets, heel counter, tread strip, toe stitch |
+| G55 | Limbs/torso sparse rings, joint shaping weak | 4 sections per limb | 6 shaping sections per limb (deltoid/biceps/elbow, forearm belly/wrist, thigh/knee, calf/ankle) + subdiv; torso rib/upper-chest rings; neck taper rings |
+| G56 | Materials one roughness; no poly budget | Single 0.85 roughness, no counts | Per-material roughness, skin subsurface, hair sheen, glossy eyes/metal; step 12 reports detail_level, density, per-object verts/faces + totals |
+
+## v8 verification — what is left
+
+78 tests pass (7 new V8DetailTests: validation/default, density
+monotonic + board targets, poly estimate growth, feature counts/
+scale, hair density flow, examples high, measurements unchanged
+by detail level incl. locked hand dims). py_compile clean.
+Estimated main-loft faces (pure-Python estimate): low ~1,280 ->
+medium ~3,624 -> high ~6,896 (~5.4x low->high) before micro-detail
+objects (grooves/stitch/laces/buttons add ~100 small objects at
+high); step 12 reports ACTUAL per-object counts in build_report.
+Visual pending Bruk's rebuild: smooth-by-angle quality, groove/
+stitch placement, lace fit. Left: nails (skipped, locked hands),
+texture-level stitching, shape keys, pose-space validation.
+
+## v8 purpose comparison
+
+| Purpose | v7 | v8 |
+|---|---|---|
+| Own measurements | Body/face/outfit | + detail_level as validated spec field; density table is the poly budget formula |
+| Wardrobe auto-built | Layered garment specs | + measured micro-detail (stitch/groove/button/lace sizes scale with body) |
+| Stylized realism (board) | Correct base, flat facets | Smooth-shaded, denser, strand/seam/hardware detail like the board |
+| Deterministic | 13 steps | Same; step 12 poly report makes density auditable |

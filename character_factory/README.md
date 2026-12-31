@@ -24,13 +24,13 @@ This factory inverts that:
    not copied from the body. If the waist grows, the shirt grows,
    by a formula you can read.
 4. **`blender_build.py`** — executes the plan step by step in Blender,
-   printing `STEP nn <id>` as it goes. Low-poly faceted style **by
-   construction** (lofted elliptical rings, 10–12 sides, flat
-   shading) — the decimated look, without decimating anyone's mesh.
+   printing `STEP nn <id>` as it goes. Stylized-realism style **by
+   construction** (lofted elliptical rings, density by
+   `detail_level`, smooth-by-angle shading) — no decimation.
 
-**Honest status: v7 — outfit system, still a foundation.**
-v1–v6 built on Bruk's machine; each screenshot studied against a
-reference (`REFERENCE.md` G1–G48) before the next build. Bruk
+**Honest status: v8 — detail pass on the approved base.**
+v1–v7 built on Bruk's machine; each screenshot studied against a
+reference (`REFERENCE.md` G1–G56) before the next build. Bruk
 approved the hands/fingers (locked, unchanged) and v5's face
 (kept); v6 hair is one continuous loft. Bruk then said "the top
 and pants are not it" — v7 rebuilds clothing as the board's
@@ -44,7 +44,15 @@ knee/midi/long), and sneakers (contrasting sole, toe cap, ankle
 collar). Colours: `top`/`inner_top`/`bottom`/`belt`/`shoes`/
 `sole`/`trim` (legacy `shirt`/`pants` still map). Also fixed:
 skin patch poking through the back of the hair, floating choker
-collar + skin ring, flared skirt hem. Shape-key expressions,
+collar + skin ring, flared skirt hem. Bruk approved that base and
+asked to increase poly/details from the reference — v8 adds
+`detail_level` (low/medium/high; examples high, default medium):
+denser lofts (32-side torso/head/hair at high), smooth-by-angle
+shading, hair strand grooves, face micro-detail (nostrils, iris
+ring/pupil/highlight, eyelid crease), clothing stitch/seams/
+zipper/buttons/belt loops/rivets/drawstrings, shoe laces/eyelets,
+and a step-12 poly-count report. Hand shape locked; nails skipped
+deliberately. Shape-key expressions,
 pose-space garment validation, more variants and animation remain
 Phases 2–4 — see `PLAN.md`.
 
@@ -67,6 +75,7 @@ Phases 2–4 — see `PLAN.md`.
 | `bottom_style` | `jeans`/`shorts`/`skirt` | bottom outfit (v7) |
 | `tucked` | true/false | tee ends inside waistband, belt shows (v7) |
 | `skirt_length` | `knee`/`midi`/`long` | skirt hem (v7) |
+| `detail_level` | `low`/`medium`/`high` | poly density + micro-detail (v8; default medium, examples high) |
 
 Proportions use the classical **head-unit system**: height ÷ head
 height is ~5.0 at age 4, ~5.75 at 7, ~7.5 for an adult — so a child
