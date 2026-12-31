@@ -14,7 +14,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from character_factory.measurements import measure
+from character_factory.measurements import (ACCESSORIES, EXPRESSIONS,
+                                            FACIAL_HAIR_STYLES, HAIR_STYLES,
+                                            measure)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
 from character_factory.wardrobe import wardrobe_for
 
@@ -333,6 +335,110 @@ class V3ProportionTests(unittest.TestCase):
         frac = (w.hair.hairline_z - m.z_chin) / m.head_height
         self.assertGreaterEqual(frac, 0.70)
         self.assertLessEqual(frac, 0.76)
+
+
+class V4FaceTests(unittest.TestCase):
+    """REFERENCE.md v4 gaps G20-G27 (design board vs muppet close-up)."""
+
+    SPECS = (ADULT,
+             {"gender": 0.0, "age_years": 28, "hair_style": "ponytail"},
+             {"gender": 0.5, "age_years": 7, "hair_style": "short",
+              "expression": "smile"},
+             {"gender": 1.0, "age_years": 72, "facial_hair": "beard",
+              "accessory": "glasses"})
+
+    def test_face_landmark_order_and_ratios(self):  # G20-G24
+        for spec in self.SPECS:
+            m = measure(spec)
+            heights = [m.z_chin, m.jaw_z, m.mouth_z, m.nose_base_z,
+                       m.nose_tip_z, m.cheek_z, m.eye_z, m.brow_z,
+                       m.z_crown]
+            self.assertEqual(heights, sorted(heights), spec)
+            self.assertGreaterEqual(m.eye_width / m.head_width, 0.16)
+            self.assertLessEqual(m.eye_width / m.head_width, 0.24)
+            # Eyes inside the head silhouette, gap between them.
+            self.assertLess(m.eye_center_x + m.eye_width / 2,
+                            m.head_width / 2)
+            self.assertGreater(m.eye_center_x - m.eye_width / 2, 0.01)
+            self.assertGreaterEqual(m.mouth_width / m.head_width, 0.30)
+            self.assertLessEqual(m.mouth_width / m.head_width, 0.40)
+            self.assertGreater(m.nose_width, m.head_width * 0.15)
+            self.assertGreater(m.cheek_half_width, m.jaw_half_width)
+            self.assertGreaterEqual(m.ear_height / m.head_height, 0.26)
+            self.assertLessEqual(m.ear_height / m.head_height, 0.36)
+
+    def test_eyes_inset_not_protruding(self):  # G21 ball eyes
+        for spec in self.SPECS:
+            m = measure(spec)
+            self.assertLessEqual(m.eye_protrusion, 0.004)
+            self.assertGreater(m.eye_inset_depth, m.eye_protrusion * 2)
+
+    def test_child_face_differs_from_adult(self):
+        child = measure({"gender": 0.5, "age_years": 7})
+        adult = measure(ADULT)
+        self.assertGreater(child.eye_width / child.head_width,
+                           adult.eye_width / adult.head_width)
+        self.assertLess(child.jaw_half_width / child.head_width,
+                        adult.jaw_half_width / adult.head_width)
+
+    def test_expression_presets_valid_and_distinct(self):
+        self.assertEqual(set(EXPRESSIONS), {"neutral", "smile", "angry",
+                                            "sad", "surprised"})
+        for name, preset in EXPRESSIONS.items():
+            m = measure({**ADULT, "expression": name})
+            self.assertEqual(m.expression, name)
+            self.assertEqual(m.brow_angle_deg, preset["brow_angle_deg"])
+            self.assertGreater(m.eyelid_openness, 0.5)
+            self.assertLessEqual(m.eyelid_openness, 1.2)
+            self.assertGreaterEqual(m.mouth_open, 0.0)
+            self.assertLessEqual(m.mouth_open, 1.0)
+        angry = measure({**ADULT, "expression": "angry"})
+        sad = measure({**ADULT, "expression": "sad"})
+        smile = measure({**ADULT, "expression": "smile"})
+        self.assertLess(angry.brow_angle_deg, 0)
+        self.assertGreater(sad.brow_angle_deg, 0)
+        self.assertGreater(smile.mouth_curve, 0)
+        self.assertLess(sad.mouth_curve, 0)
+
+    def test_style_options_validated(self):
+        for style in HAIR_STYLES:
+            self.assertEqual(measure({**ADULT, "hair_style": style}).hair_style,
+                             style)
+        for style in FACIAL_HAIR_STYLES:
+            measure({**ADULT, "facial_hair": style})
+        for acc in ACCESSORIES:
+            measure({**ADULT, "accessory": acc})
+        for bad in ({"hair_style": "mohawk"}, {"facial_hair": "soul_patch"},
+                    {"accessory": "hat"}, {"expression": "meh"}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                measure({**ADULT, **bad})
+
+    def test_hair_volume_by_style(self):  # G25 cap -> volume
+        volumes = {}
+        for style in HAIR_STYLES:
+            m = measure({**ADULT, "hair_style": style})
+            volumes[style] = m.hair_volume_height / m.head_height
+            w = wardrobe_for(m)
+            self.assertEqual(w.hair.style, style)
+            self.assertAlmostEqual(w.hair.cap_top_z,
+                                   m.z_crown + m.hair_volume_height)
+        self.assertGreater(volumes["swept"], volumes["short"])
+        self.assertGreaterEqual(volumes["swept"], 0.12)
+        self.assertEqual(volumes["bald"], 0.0)
+        pony = wardrobe_for(measure({**ADULT, "hair_style": "ponytail"}))
+        self.assertGreater(pony.hair.tail_length, 0.2)
+        bun = wardrobe_for(measure({**ADULT, "hair_style": "bun"}))
+        self.assertGreater(bun.hair.bun_radius, 0.03)
+
+    def test_examples_load_and_measure(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for name in ("example_spec", "example_female", "example_child",
+                     "example_elder"):
+            with open(os.path.join(root, "character_factory",
+                                   name + ".json")) as f:
+                m = measure(json.load(f))
+            json.dumps(m.to_dict())
+            json.dumps(wardrobe_for(m).to_dict())
 
 
 if __name__ == "__main__":

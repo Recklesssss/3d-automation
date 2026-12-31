@@ -1,1 +1,13 @@
-{"age_years":7,"colors":{"hair":"#3a2415","pants":"#4a6e8a","shirt":"#e0a83c","shoes":"#b53a3a","skin":"#d9a37e"},"gender":0.5,"muscle":0.3,"name":"child_example","weight":0.45}
+{
+  "name": "child_example",
+  "gender": 0.5,
+  "age_years": 7,
+  "muscle": 0.3,
+  "weight": 0.45,
+  "hair_style": "short",
+  "facial_hair": "none",
+  "accessory": "none",
+  "expression": "smile",
+  "colors": {"skin": "#d9a37e", "shirt": "#e0a83c", "pants": "#4a6e8a",
+             "shoes": "#b53a3a", "hair": "#3a2415"}
+}

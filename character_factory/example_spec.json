@@ -1,1 +1,14 @@
-{"age_years":30,"colors":{"hair":"#2b1d12","pants":"#333a45","shirt":"#3f6fb5","shoes":"#222222","skin":"#c98e6a"},"gender":1.0,"height_m":1.78,"muscle":0.6,"name":"adult_male_example","weight":0.45}
+{
+  "name": "adult_male_example",
+  "gender": 1.0,
+  "age_years": 30,
+  "height_m": 1.78,
+  "muscle": 0.6,
+  "weight": 0.45,
+  "hair_style": "swept",
+  "facial_hair": "none",
+  "accessory": "none",
+  "expression": "neutral",
+  "colors": {"skin": "#c98e6a", "shirt": "#3f6fb5", "pants": "#333a45",
+             "shoes": "#222222", "hair": "#2b1d12"}
+}
