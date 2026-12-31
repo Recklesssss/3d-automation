@@ -270,6 +270,22 @@ def shading_policy(level: str) -> dict:
     return dict(SHADING_POLICY[level])
 
 
+def rig_queue_action(has_armature: bool, already_pending: bool,
+                     already_rigged: bool) -> str:
+    """v9.1 deferred-rig decision (pure; builder applies it).
+
+    Objects created in steps 02-04 exist before the step-05 rig.
+    They must QUEUE (weights preserved) and be rigged in step 06,
+    never crash on a missing armature and never stay unrigged.
+    Returns 'rig_now', 'queue', 'already_queued' or 'already_rigged'.
+    """
+    if already_rigged:
+        return "already_rigged"
+    if has_armature:
+        return "rig_now"
+    return "already_queued" if already_pending else "queue"
+
+
 def estimated_loft_faces(sides: int, rings: int) -> int:
     """Quad faces in an open loft (caps excluded) — poly budgeting."""
     return sides * max(0, rings - 1)
