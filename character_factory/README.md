@@ -28,22 +28,21 @@ This factory inverts that:
    construction** (lofted elliptical rings, 10–12 sides, flat
    shading) — the decimated look, without decimating anyone's mesh.
 
-**Honest status: v4 — head/face/hair rebuilt from Bruk's design
-board, still a foundation.** v1–v3 built on Bruk's machine; each
-screenshot studied against a reference (`REFERENCE.md` G1–G19)
-before the next build. v3's close-up read as "muppet" (ball eyes,
-floating brows/mouth, block nose, hair cap), so v4 reconstructs
-the head: plane-built skull (forehead/brow ridge/cheek/jaw),
-inset eyes with iris + eyelid, tapered brows, integrated nose,
-curved lips, shaped ears, hair as sculpted volume
-(swept/short/ponytail/bun/bald), facial hair
-(moustache/beard/goatee), glasses/cap accessories, and expression
-presets (neutral/smile/angry/sad/surprised, construction-time —
-shape keys are a later phase). Shoulder sleeve cap now overlaps
-the torso so no skin patch shows. Real rig (clavicles, fingers,
-toes, jaw), fitted garments with proven clearance, flat colours.
-Layered outfits, more hairstyles, shape-key expressions and
-animation remain Phases 2–4 — see `PLAN.md`.
+**Honest status: v5 — sculpted hair masses + bolder face, still a
+foundation.** v1–v4 built on Bruk's machine; each screenshot
+studied against a reference (`REFERENCE.md` G1–G35) before the
+next build. Bruk approved v4's hands/fingers (locked, unchanged).
+v4's hair still read as a cap and its features were undersized,
+so v5 rebuilds hair as overlapping faceted masses (raised quiff,
+diagonal swept fringe, tapered sides with sideburns, back mass —
+shared base for swept/short/ponytail/bun), enlarges the face
+(angular almond eyes with big iris, thick angled brows, shorter/
+wider nose, wider fuller mouth, stronger jaw/chin, tucked ears),
+and fixes the shirt (crew-neck collar, straight hem band, rounded
+shoulder cap). Modular facial hair/accessories and expression
+presets (neutral/smile/angry/sad/surprised, construction-time)
+carry over from v4. Layered outfits, more hairstyles, shape-key
+expressions and animation remain Phases 2–4 — see `PLAN.md`.
 
 ## The measurement model (summary)
 
@@ -56,7 +55,7 @@ animation remain Phases 2–4 — see `PLAN.md`.
 | `weight` | 0 … 1 | waist, hips, torso depth, limb radii |
 | `overrides` | 0.70 … 1.40 | `head_scale`, `shoulder_scale`, `hip_scale`, `arm_length_scale`, `leg_length_scale` |
 | `colors` | hex strings | `skin`, `shirt`, `pants`, `shoes`, `hair`, `eyes`, `eye_white`, `lips`, `glasses`, `cap` |
-| `hair_style` | `swept`/`short`/`ponytail`/`bun`/`bald` | hair volume mass (v4) |
+| `hair_style` | `swept`/`short`/`ponytail`/`bun`/`bald` | sculpted hair masses (v5) |
 | `facial_hair` | `none`/`moustache`/`beard`/`goatee` | jaw-following facial hair (v4) |
 | `accessory` | `none`/`glasses`/`cap` | modular accessory (v4) |
 | `expression` | `neutral`/`smile`/`angry`/`sad`/`surprised` | brow/eyelid/mouth preset (v4) |
@@ -151,4 +150,4 @@ If Blender isn't on PATH on macOS:
 | `example_*.json` | Adult male / female / child / elder specs |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
-| `REFERENCE.md` | Reference study, gap tables G1–G27, verification + purpose checks |
+| `REFERENCE.md` | Reference study, gap tables G1–G35, verification + purpose checks |

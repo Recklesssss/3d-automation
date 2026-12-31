@@ -200,6 +200,33 @@ gaze; teeth/tongue for open mouth; age skin/posture cues.
 
 ---
 
+## Phase 2 continued — v5 hair masses + bolder face (this iteration)
+
+**Entry:** Bruk's v4 side/front screenshots vs design board.
+Hands/fingers approved by Bruk — LOCKED, untouched. Gaps G28-G35
+in `REFERENCE.md`.
+
+Ordered fixes:
+1. **Hair masses (G28):** wardrobe mass parameters (fringe
+   asymmetry, quiff height/forward, side taper, sideburn, back
+   drop) -> overlapping faceted masses top/fringe/sides/back,
+   shared sculpted base for swept/short/ponytail/bun.
+2. **Face proportions (G29-G33):** bigger almond eyes + iris,
+   alert neutral, thick angled brows close to eyes, shorter/wider
+   nose with bridge break, wider fuller mouth, wider head/jaw/
+   chin, tucked ears. Age/gender adjustments + expressions kept.
+3. **Crew neck + hem + shoulder (G34-G35):** low crew rib, wider
+   opening; straight hem band; rounded sleeve cap; 16-side torso/
+   garment lofts.
+4. **Tests:** V5StyleTests (hair params, eye/brow/nose/mouth/jaw/
+   ear ratios, collar height, hem band); V4 bounds updated to v5.
+
+**Coverage:** G28->1 · G29-G33->2 · G34-G35->3 · tests->4.
+**Exit:** 53 tests pass, py_compile clean; Bruk rebuilds and
+screenshots face close-up + side profile (fringe/quiff/eyes/crew).
+
+---
+
 ## Phase 2 (remaining) — Face identity + expressions
 
 **Entry:** Phase 1 exit criteria all pass; canonical base approved.

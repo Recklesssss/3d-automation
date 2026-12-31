@@ -303,3 +303,71 @@ stuck ON an ellipsoid; now the head has planes and features sit IN
 them, with hair as volume and modular options from the board.
 Remaining: shape-key expressions, layered outfits, more hairstyles,
 age skin/posture, animation (Phases 2–4), and Bruk's visual gate.
+
+---
+
+# v5 — v4 screenshots vs board (hair masses + bolder face)
+
+Evidence: Bruk's v4 side + front screenshots vs the design board.
+Bruk's verdict: "the finger and hand is good" — hand/finger
+geometry is LOCKED, unchanged in v5. The grey diamond on the v4
+palm is the hand bone (octahedral display) showing through the
+selected hand, not a material bug: `Palm` material is `skin` in
+step 04, applied in step 11. No material fix needed or made.
+
+## Gap table G28–G35 (v4 screenshots vs board)
+
+| # | Flaw | Root cause | v5 fix |
+|---|---|---|---|
+| G28 | Hair reads as straight-edged cap/band: horizontal hairline, flat sides, skull silhouette, no quiff/fringe | One angle-dependent ring loft; hairline symmetric by construction | Overlapping faceted masses (top/fringe/sides/back) from measured mass parameters: fringe asymmetry 0.11 HH (diagonal sweep), quiff +0.20 HH pushed 0.17 HD forward, side taper + sideburn points, back mass to nape. Same construction all styles, parameters differ |
+| G29 | Eyes small, droopy/half-closed in neutral; brows thin/straight | Eye 0.19 HW x 0.060 HH, eyelid wedge covering eye top, brow 0.63 HH thin | Eye 0.23 HW x 0.085 HH almond prism, iris 0.58x eye width, neutral openness 0.95 with lid line ABOVE opening; brows 0.27 HW, thickness 0.055 HH (male), line lowered to 0.605, resting slope + expression angle |
+| G30 | Nose long narrow straight wedge brow->mouth | Bridge 0.60 to base 0.33 (0.27 HH), width 0.21 HW | Bridge break 0.575, tip 0.415, base 0.36 (length 0.215 HH), width 0.26 HW, projection 0.18 HD, tip/base wide, bridge narrow+recessed |
+| G31 | Mouth narrow/thin/straight | Width 0.36 HW, lip stack 0.045 HH | Width 0.43 HW, lip stack 0.065 HH male / 0.075 female, fuller corners |
+| G32 | Face long/rectangular, jaw narrow, chin flat/small | Head width ratio 0.76, jaw 0.83x cheek, chin 0.52x jaw | Head ratio 0.79, cheek 0.97, jaw 0.85 factor (jaw/cheek 0.90), chin half-width + projection measured fields, forehead narrower than cheekbones |
+| G33 | Ears oval discs protruding | Ear 0.30 HH, offset +4mm proud | Ear 0.26 HH x 0.16 HD, tucked 9mm into skull line, inner form smaller |
+| G34 | Collar turtleneck-high | Neckline 35% up neck + 20mm band | Crew neck: neckline 10% up neck, 8mm rib, wider opening (clearance 0.016), 38mm of neck visible |
+| G35 | Shirt front hem pointed flap; shoulder caps pointed epaulettes; torso armor facets | Hem flare + taper to waist; sleeve cap high/medial radius spike; 12-side lofts | Straight 28mm hem band (duplicate hem ring), flare halved (still outside pants); rounded 2-step sleeve cap lower; torso/garment lofts 16 sides |
+
+Adult male numbers before -> after: head 0.237x0.186 -> 0.237x0.193;
+eye 0.035x0.014 -> 0.044x0.020, iris 0.026 wide; brow thickness
+0.0095 -> 0.013, brow-eye gap 0.10 -> 0.075 HH; nose length
+0.27 -> 0.215 HH, width 0.039 -> 0.050; mouth 0.067x0.011 ->
+0.083x0.015; jaw/cheek 0.88 -> 0.90 with wider head; ear
+0.071 -> 0.062; hair volume 0.038 -> 0.047 with 0.026 fringe
+asymmetry and 0.035 quiff forward; collar band 20mm -> 8mm.
+
+## v5 verification — what is left
+
+"Fixed" = formula/construction changed + pure-Python test passes;
+visual confirmation requires Bruk's Blender rebuild (no Blender
+here). 53 tests pass (9 new V5StyleTests), py_compile clean.
+Hand/finger code untouched (Bruk-approved); V3 hand ratio tests
+still lock it.
+
+| Gap | Status | What remains |
+|---|---|---|
+| G28 hair masses | Fixed by construction, visual pending | Mass overlaps may show seams at some angles; long/buzz styles, hair strand facets still Phase 3 |
+| G29 eyes/brows | Fixed (numbers), visual pending | Almond eye is flat prism; gaze/blink still Phase 4 shape keys |
+| G30 nose | Fixed (numbers), visual pending | No nostril detail (style-appropriate) |
+| G31 mouth | Fixed (numbers), visual pending | Teeth/tongue still to come |
+| G32 jaw/chin | Fixed (numbers), visual pending | Face identity sliders still Phase 2 remaining |
+| G33 ears | Fixed, visual pending | Inner ear still shadow shape |
+| G34 crew neck | Fixed (numbers), visual pending | Collar styles (V/henley/jacket) Phase 3 |
+| G35 hem/shoulder/facets | Fixed by construction, visual pending | Pose-space shoulder/hem coverage Phase 3 |
+
+## v5 purpose comparison
+
+| Purpose | v4 | v5 |
+|---|---|---|
+| Own measurements | Face landmarks | + iris, chin, brow slope, hair-mass parameters as named fields |
+| Wardrobe auto-built | Hair volume/tail/bun | + fringe/quiff/taper/sideburn/back-drop calculated per style; crew collar + hem band from ease constants |
+| Stylized realism (board) | Features inset but undersized; hair cap | Board-bold features; hair silhouette breaks from skull measurably (asymmetry/quiff tests) |
+| Deterministic / AI-callable | 13-step plan | Unchanged contract; spec unchanged |
+| Inspectable | G20–G27 checklist | G28–G35 checklist; step 12 reports fringe/quiff/collar/hem numbers |
+
+Verdict: v5 keeps everything Bruk approved (hands, proportions,
+coverage) and attacks the remaining cap-hair + timid-face problem.
+Remaining: shape-key expressions, layered jacket outfit, more
+hairstyles, age skin/posture, animation (Phases 2–4), and Bruk's
+visual gate — especially fringe diagonal, quiff silhouette, eye
+alertness, and crew neck.
