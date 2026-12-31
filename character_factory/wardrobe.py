@@ -422,7 +422,7 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
     # width: near-parallel front edges widening to the neck (V).
     chest_half = m.chest_width / 2
     # v9: opening curves in at waist, V opens to neck (board)
-    opening_factors = (0.27, 0.26, 0.22, 0.26, 0.32, 0.40, 0.48)
+    opening_factors = (0.38, 0.34, 0.24, 0.26, 0.32, 0.40, 0.48)  # wider low: bottoms read connected, no grey tab
     openings = tuple(chest_half * f for f in opening_factors)
     rolled = m.outer_sleeve == "rolled" and style != "cardigan"
     if style == "cardigan":
@@ -454,9 +454,9 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
         collar_end_x=openings[-1],  # slope-ring opening = panel edge
         collar_end_y=-(rings[-1].half_depth * 0.92),
         collar_end_z=rings[-1].z,
-        hood_half_width=m.head_width * 0.62 if hood else 0.0,
-        hood_half_depth=m.head_depth * 0.42 if hood else 0.0,
-        hood_height=m.head_height * 0.45 if hood else 0.0,
+        hood_half_width=m.head_width * 0.50 if hood else 0.0,
+        hood_half_depth=m.head_depth * 0.34 if hood else 0.0,
+        hood_height=m.head_height * 0.34 if hood else 0.0,
         pocket_width=m.hip_width * 0.20 if hood else 0.0,
         pocket_height=m.height_m * 0.055 if hood else 0.0,
         pocket_z=m.z_hip + 0.02 if hood else 0.0,
