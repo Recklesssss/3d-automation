@@ -371,3 +371,86 @@ Remaining: shape-key expressions, layered jacket outfit, more
 hairstyles, age skin/posture, animation (Phases 2–4), and Bruk's
 visual gate — especially fringe diagonal, quiff silhouette, eye
 alertness, and crew neck.
+
+---
+
+# v6 — v5 screenshots vs board (continuous hair, collar/hem coverage)
+
+Evidence: Bruk's v5 front + top/side screenshots vs the design
+board. Face improved (alert eyes, brows, mouth, jaw — kept as-is).
+Hands LOCKED, untouched. Hair got WORSE: the v5 overlapping masses
+read as a grey boxy helmet/hat with visible chunk seams, side/back
+chunks protruding, too tall/wide, fringe a slab. Board hair is ONE
+continuous sculpted surface: width only ~1.06x head width, height
+above crown ~0.14-0.18 head height, front volume ahead of the
+forehead, sides close to the head, diagonal swept hairline,
+temples recessed, sideburn points, back dropping to the nape.
+
+## Gap table G36-G40 (v5 screenshots vs board)
+
+| # | Flaw | Root cause (measured) | v6 fix |
+|---|---|---|---|
+| G36 | Hair = boxy helmet with chunk seams; side/back chunks protrude | 5 overlapping masses (top/fringe/2 sides/back), each capped; seams + silhouette steps where chunks intersect; quiff 0.20 HH too tall | ONE continuous lofted mesh: angle-varying rings hairline->crown from a pure-Python profile function; volume 0.16 HH; width 1.065x head; underside tucked into head; no chunk objects |
+| G37 | Fringe slab; front facets washed grey | Fringe wedge front plane 9mm+ ahead of forehead, flat; hair #2b1d12 with default specular under viewport light | Fringe is the loft's front edge (diagonal via angle profile, ~2mm proud); darker hair default #1f140d, roughness up / specular down on hair material |
+| G38 | Skin ring visible inside collar | Neckline clearance 16mm + collar 12mm over neck; torso top cap disc radius 1.45x neck at neck base poked through shirt slope | Neckline clearance 7mm, collar rib 5mm, collar-base ring (neck+22mm) low overlapping shirt slope; torso top ring 1.22x neck, torso loft open at top (no skin disc) |
+| G39 | Shirt hem side points; skin patches at hips | Hem band corner + steep taper; thigh skin outer (hip_x + 1.04 thigh_r = 0.172) coincided with pants-leg outer (0.96x pants thigh_r -> 0.172) and exceeded shirt hem (0.161) — thigh poked through pants leg top | Hip ring in shirt (side runs straight hem->hip, taper hip->waist); pants leg top radius factor 1.0 (outer 0.176, +4mm over thigh skin); validations: hem outside pants hip, pants leg outside thigh, shirt outside waistband at its top |
+| G40 | Hair silhouette oversized vs board | Cap width 1.088x head, volume 0.20 HH, quiff forward 0.17 HD | Width 1.065x, volume swept 0.16 / short 0.07 / ponytail 0.11 / bun 0.12 HH, quiff forward 0.13 HD; profile tests bound width/height/continuity |
+
+## v6 hair profile (the construction, wardrobe.py)
+
+`hair_edge_profile(style, theta)` — theta 0 = front centre,
++/-90deg = sides, 180deg = back — returns (edge height as
+fraction of head height above chin, edge radius factor) via
+smoothstep interpolation over control angles: front 0.80,
+temple recessed 0.72 at 50deg, sideburn dip 0.64 at 65deg,
+above-ear 0.67 at 85deg, back/nape 0.48. Diagonal fringe =
+asymmetric offset `-asym/2 * sin(theta) * frontness` (swept and
+ponytail only; short/bun symmetric, edge higher/tighter).
+`hair_surface_points(m, hair)` lofts 16 angles x rings
+(edge -> crown, crown rings offset forward/up at front for quiff,
+flattening to back) + tucked underside ring. Adjacent-angle
+deltas are bounded by construction and tested — no chunk jumps.
+Same continuous base for swept/short/ponytail (+tail)/bun (+bun).
+
+## v6 verification — what is left
+
+"Fixed" = formula/construction changed + pure-Python test passes;
+visual confirmation requires Bruk's Blender rebuild (no Blender
+here). 60 tests pass (7 new V6HairCoverageTests), py_compile
+clean. Hair mesh topology verified in pure Python by replicating
+the builder faces: 114 verts, 128 faces, closed manifold (every
+edge paired), positive signed volume, for all 4 hair styles.
+Hand/finger code untouched (locked); v5 face untouched.
+
+Adult swept numbers: hair width 1.066x head width, height 0.16
+HH above crown, fringe asymmetry 13.4mm at +/-45deg, front edge
+1mm ahead of head half-depth plane (was 9mm+ slab). Collar:
+neckline clearance 7mm, rib 5mm (was 16/12mm). Coverage: hem
+5mm outside pants hip, pants leg 3.6mm outside thigh skin
+(was 0.0 — coincident). Child collar clamp fixed (collar was
+above the chin; now 12mm below, ring heights ordered).
+
+| Gap | Status | What remains |
+|---|---|---|
+| G36 hair chunks/helmet | Fixed by construction (one continuous loft), visual pending | Facet flow is ours; strand/clump detail, long/buzz styles Phase 3 |
+| G37 fringe slab/grey | Fixed (edge fringe, darker matte hair), visual pending | Viewport lighting still Bruk-side; check front facets |
+| G38 collar skin ring | Fixed (numbers + torso disc removed), visual pending | Pose-space neck/collar intersection Phase 3 |
+| G39 hem points/hip skin | Fixed (hip ring + pants leg clearance), visual pending | Pose-space hem coverage Phase 3 |
+| G40 hair oversized | Fixed (1.066x width, 0.16 HH), visual pending | Per-character hair identity sliders later |
+
+## v6 purpose comparison
+
+| Purpose | v5 | v6 |
+|---|---|---|
+| Own measurements | Hair-mass parameters | + angle profile function; spec asymmetry is measured from the profile the mesh uses |
+| Wardrobe auto-built | Masses from parameters | Hair surface points calculated in pure Python, builder only lofts them |
+| Stylized realism (board) | Chunky helmet hair (worse) | One continuous sculpted surface at board ratios; face kept |
+| Deterministic / AI-callable | 13-step plan | Unchanged contract; step 12 reports hair width/objects + collar clearance |
+| Inspectable | G28-G35 checklist | G36-G40 checklist; continuity/width/coverage proven by tests before Blender |
+
+Verdict: v6 admits the v5 hair approach failed and replaces it
+with the board's actual construction — a single continuous
+surface — at board size, plus the two coverage leaks the
+screenshots exposed. Remaining: shape-key expressions, layered
+jacket outfit, more hairstyles, age skin/posture, animation
+(Phases 2-4), and Bruk's visual gate (front + side/top).

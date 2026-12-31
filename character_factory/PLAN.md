@@ -227,6 +227,37 @@ screenshots face close-up + side profile (fringe/quiff/eyes/crew).
 
 ---
 
+## Phase 2 continued — v6 continuous hair + coverage (this iteration)
+
+**Entry:** Bruk's v5 front + top/side screenshots vs board. Face
+improved — kept. Hands LOCKED. Gaps G36-G40 in `REFERENCE.md`.
+v5's overlapping hair masses read as a chunky helmet: rejected.
+
+Ordered fixes:
+1. **Hair profile (G36/G40):** pure-Python `hair_edge_profile` /
+   `hair_surface_points` in `wardrobe.py` — angle-varying edge
+   (diagonal fringe swept/ponytail only, temple recess, sideburn
+   dip, nape drop), crown rings forward/up at front (quiff),
+   width 1.065x head, volume 0.16 HH swept. Builder lofts ONE
+   continuous faceted mesh + tucked underside; tail/bun add-ons
+   unchanged. Darker hair, lower specular (G37).
+2. **Collar skin ring (G38):** neckline clearance 16->7mm, collar
+   rib 12->5mm, collar-base ring overlapping shirt slope; torso
+   top ring 1.45->1.22x neck and open top (no skin cap disc).
+3. **Hem/hip coverage (G39):** shirt hip ring (straight side
+   hem->hip); pants leg top factor 0.96->1.0 so pants leg clears
+   thigh skin by >=3mm; step-12 validations for collar clearance,
+   hem-over-pants, pants-leg-over-thigh.
+4. **Tests:** V6HairCoverageTests (profile asymmetry/continuity/
+   width/height/side/back, collar clearance, hip coverage);
+   V3/V5 bounds updated to v6 semantics.
+
+**Coverage:** G36/G37/G40->1 · G38->2 · G39->3 · tests->4.
+**Exit:** all tests pass, py_compile clean; Bruk rebuilds and
+screenshots front + side/top (hair silhouette, collar, hips).
+
+---
+
 ## Phase 2 (remaining) — Face identity + expressions
 
 **Entry:** Phase 1 exit criteria all pass; canonical base approved.
