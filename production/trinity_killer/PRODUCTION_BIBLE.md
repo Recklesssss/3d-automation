@@ -204,10 +204,15 @@ Preview first: render stills at frames 1 (S1), ~150 (arcade),
 
 ## 8. Risks / honest limits
 
-- **Not yet seen in Blender** (built blind, pure-Python tested):
-  pose-bone rotations (sitting, arms-down, gesture), camera
-  framing in vertical, light energies in Eevee 5.1, glare node
-  behaviour. First check = S1 + arcade stills (see README).
+- **First Blender check (2027-01-01 screenshot):** smooth
+  shading + outfit read well; armature bone display spiked
+  through the character and camera frustums cluttered the
+  viewport — fixed by hiding rigs/empties/cameras/lights in
+  viewport + render (meshes only). Stand pose gained a slight
+  elbow bend + relaxed wrists, hood mass reduced, jacket
+  opening widened low so shorts read connected. Still to
+  verify: sitting/gesture poses, vertical framing, light
+  energies, glare. First check = S1 + arcade stills.
 - Walk glide, no lip-sync, pajama pattern is colour/trim only
   (factory has no textures yet), expressions are construction-
   time presets. All acceptable for v1; none block the story.

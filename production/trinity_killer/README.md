@@ -32,7 +32,10 @@ Horizontal version: add `--horizontal` to the build command.
    energies need one adjustment pass — screenshot it.
 2. **Arcade still** (frame ~150): cabinets glowing, boy at a
    machine, Arthur ordinary in background, BG cast alive.
-3. Scrub the timeline: markers `S1_01`…`S8_27` cut cameras;
+3. **No bone spikes / frustum lines:** rigs, empties, cameras
+   and lights are hidden in viewport + render (meshes only).
+   If you see armature bones, the build is stale — re-pull.
+4. Scrub the timeline: markers `S1_01`…`S8_27` cut cameras;
    train circles (S5), door closes (end S3), cement rises (S7),
    fade to black (end S8).
 
