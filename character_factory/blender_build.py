@@ -66,6 +66,12 @@ collar ends tucked to panel slope, waistband stitch/belt gated
 by belt_visible(), pocket/fly stitch flush on the ellipse,
 rolled jacket sleeves (board), stylized proportions option
 (6.8 heads), hair fringe/volume/grooves up, face pushed angular.
+v9.1 (Blender 5.1 traceback): step-02 collarbone _detail called
+apply_rig before the step-05 armature existed -> KeyError.
+apply_rig now QUEUES pre-rig objects (weights preserved) and
+step 06 rigs the queue; step 12 fails on any unrigged mesh.
+Also fixed latent _density(ctx)["limb_sides"] NameError (step 04) and hardened
+Blender 5.x API calls (materials/shading) with fallbacks.
 """
 
 from __future__ import annotations
@@ -86,7 +92,8 @@ import bpy  # noqa: E402  (only available inside Blender)
 from mathutils import Vector  # noqa: E402
 
 from character_factory.measurements import (detail_density,  # noqa: E402
-                                            measure, shading_policy)
+                                            measure, rig_queue_action,
+                                            shading_policy)
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
 from character_factory.wardrobe import (belt_visible,  # noqa: E402
                                         detail_features,
@@ -291,6 +298,8 @@ def make_ellipsoid(ctx, name, center, scale):
         segments=d["ellipsoid_segments"],
         ring_count=d["ellipsoid_rings"], radius=1.0, location=center)
     obj = bpy.context.active_object
+    if obj is None:
+        raise RuntimeError("primitive_uv_sphere_add created no object")
     obj.name = name
     obj.scale = scale
     # v8: ellipsoid density follows detail level via segments set
@@ -350,7 +359,24 @@ def uniform_weights(obj, bone):
 
 
 def apply_rig(ctx, obj):
-    """Apply recorded vertex groups + armature modifier + parenting."""
+    """Rig obj now, or queue it if the step-05 armature is absent.
+
+    v9.1: detail objects are created in steps 02-04, BEFORE the
+    rig exists. Queueing preserves their weight plan (not popped)
+    so step 06 rigs them with weights intact — no crash, and no
+    silently unrigged detail objects (step 12 verifies).
+    """
+    pending = ctx.setdefault("pending_rig", [])
+    rigged = ctx.setdefault("rigged_objects", set())
+    action = rig_queue_action(
+        has_armature=ctx.get("armature") is not None,
+        already_pending=obj.name in pending,
+        already_rigged=obj.name in rigged)
+    if action in ("already_rigged", "already_queued"):
+        return False
+    if action == "queue":
+        pending.append(obj.name)
+        return False
     per_vertex = ctx["weight_plans"].pop(obj.name, None)
     if per_vertex:
         groups = {}
@@ -359,9 +385,14 @@ def apply_rig(ctx, obj):
                 if bone not in groups:
                     groups[bone] = obj.vertex_groups.new(name=bone)
                 groups[bone].add([vi], w, "REPLACE")
-    mod = obj.modifiers.new(name="Armature", type="ARMATURE")
-    mod.object = ctx["armature"]
+    if not any(mod.type == "ARMATURE" for mod in obj.modifiers):
+        mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+        mod.object = ctx["armature"]
     obj.parent = ctx["armature"]
+    rigged.add(obj.name)
+    if obj.name in pending:
+        pending.remove(obj.name)
+    return True
 
 
 def mirror(point):
@@ -860,7 +891,7 @@ def step_04_hands_feet(ctx):
                                   m.hand_thickness / 2 * t_scale,
                                   width_axis, thick_axis))
         palm, ring_idx = make_loft(ctx, f"Palm.{side}", palm_sections,
-                                   LIMB_SIDES)
+                                   _density(ctx)["limb_sides"])
         plan_weights(ctx, palm, ring_weights(
             ring_idx, [{f"hand.{side}": 1.0}] * len(ring_idx),
             len(palm.data.vertices)))
@@ -920,7 +951,7 @@ def step_04_hands_feet(ctx):
             sections.append((Vector((ankle[0], y, cz)),
                              m.foot_width / 2 * w_scale,
                              m.foot_height / 2 * h_scale, u, v))
-        foot, ring_idx = make_loft(ctx, f"Foot.{side}", sections, LIMB_SIDES)
+        foot, ring_idx = make_loft(ctx, f"Foot.{side}", sections, _density(ctx)["limb_sides"])
         plan_weights(ctx, foot, ring_weights(
             ring_idx, [{f"foot.{side}": 1.0}] * len(ring_idx),
             len(foot.data.vertices)))
@@ -1001,10 +1032,19 @@ def step_05_rig(ctx):
 
 
 def step_06_skin_weights(ctx):
-    # Apply every weight plan recorded by steps 02-04.
+    # Rig everything recorded/queued by steps 02-04 (v9.1: the
+    # pending queue holds pre-rig detail objects; weight plans
+    # hold the rest). Both must drain completely.
+    queued = list(ctx.get("pending_rig", []))
+    for name in queued:
+        apply_rig(ctx, ctx["objects"][name])
     for name in list(ctx["weight_plans"]):
         apply_rig(ctx, ctx["objects"][name])
-    print(f"    skinned objects: {len(ctx['objects'])}")
+    leftover = list(ctx.get("pending_rig", [])) + list(ctx["weight_plans"])
+    if leftover:
+        raise RuntimeError(f"step 06 left unrigged objects: {leftover}")
+    print(f"    skinned objects: {len(ctx.get('rigged_objects', ()))} "
+          f"(queued pre-rig detail: {len(queued)})")
 
 
 def _torso_weights(m, z):
@@ -2030,6 +2070,38 @@ def _hex_to_linear(hex_color: str):
     return (*linear, 1.0)
 
 
+def _set_bsdf_input(bsdf, names, value):
+    """Set first existing Principled input; cosmetic, never crash.
+
+    Blender renames inputs across versions (Subsurface ->
+    Subsurface Weight in 4.0, Specular -> Specular IOR Level,
+    Sheen -> Sheen Weight); try each known name defensively.
+    """
+    if bsdf is None:
+        return False
+    for name in names:
+        try:
+            if name in bsdf.inputs:
+                bsdf.inputs[name].default_value = value
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _principled_bsdf(mat):
+    """Principled node by type (name varies by locale/version)."""
+    try:
+        if mat.node_tree is None:
+            return None
+        for node in mat.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                return node
+    except Exception:
+        pass
+    return None
+
+
 def step_11_materials(ctx):
     colors = dict(DEFAULT_COLORS)
     spec_colors = dict(ctx["spec"].get("colors") or {})
@@ -2046,9 +2118,12 @@ def step_11_materials(ctx):
         if key in ("shirt", "pants"):
             continue  # legacy aliases, already mapped above
         mat = bpy.data.materials.new(name=f"CF_{key}")
-        mat.use_nodes = True
-        bsdf = mat.node_tree.nodes["Principled BSDF"]
-        bsdf.inputs["Base Color"].default_value = _hex_to_linear(hex_color)
+        try:
+            mat.use_nodes = True  # deprecated/no-op in newer Blender
+        except Exception:
+            pass
+        bsdf = _principled_bsdf(mat)
+        _set_bsdf_input(bsdf, ("Base Color",), _hex_to_linear(hex_color))
         # v8 material detail: skin subsurface, fabric roughness
         # variation by garment, hair sheen, glossy eyes/metal.
         roughness = {"skin": 0.62, "skin_shadow": 0.68,
@@ -2060,34 +2135,35 @@ def step_11_materials(ctx):
                      "glasses": 0.25, "cap": 0.85,
                      "stitch": 0.80, "stitch_light": 0.80,
                      "hair_dark": 0.95}.get(key, 0.85)
-        bsdf.inputs["Roughness"].default_value = roughness
-        if key in ("metal",) and "Metallic" in bsdf.inputs:
-            bsdf.inputs["Metallic"].default_value = 0.85
+        _set_bsdf_input(bsdf, ("Roughness",), roughness)
+        if key in ("metal",):
+            _set_bsdf_input(bsdf, ("Metallic",), 0.85)
         if key in ("skin", "skin_shadow", "lips"):
-            for input_name, value in (
-                    ("Subsurface Weight", 0.22),
-                    ("Subsurface Radius", None)):
-                if input_name in bsdf.inputs and value is not None:
-                    bsdf.inputs[input_name].default_value = value
+            _set_bsdf_input(
+                bsdf, ("Subsurface Weight", "Subsurface"), 0.22)
         if key == "hair":
             # v6 G37: front hair facets washed grey in v5 shots —
             # matte, low specular so dark hair stays dark.
             # v8: sheen instead of flat matte (board hair has a
             # soft highlight band) but keep dark colour reading.
-            bsdf.inputs["Roughness"].default_value = 0.72
-            if "Specular IOR Level" in bsdf.inputs:
-                bsdf.inputs["Specular IOR Level"].default_value = 0.35
-            if "Sheen Weight" in bsdf.inputs:
-                bsdf.inputs["Sheen Weight"].default_value = 0.35
+            _set_bsdf_input(bsdf, ("Roughness",), 0.72)
+            _set_bsdf_input(
+                bsdf, ("Specular IOR Level", "Specular"), 0.35)
+            _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"), 0.35)
         # v2: Solid viewport shows diffuse/object colour, not the
         # Principled node — set both or inspection is all grey (G11).
         mat.diffuse_color = _hex_to_linear(hex_color)
         materials[key] = mat
     for obj_name, key in ctx["material_of"].items():
-        obj = ctx["objects"][obj_name]
-        obj.data.materials.clear()
-        obj.data.materials.append(materials[key])
-        obj.color = materials[key].diffuse_color
+        obj = ctx["objects"].get(obj_name)
+        if obj is None or not hasattr(obj.data, "materials"):
+            continue
+        try:
+            obj.data.materials.clear()
+            obj.data.materials.append(materials[key])
+            obj.color = materials[key].diffuse_color
+        except Exception:
+            pass  # cosmetic; geometry/rig already built
     # v9 shading policy (G57): plain smooth polygons +
     # Smooth-by-Angle op (Blender 4.1+), NO WeightedNormal
     # (keep_sharp/FACE_AREA_WITH_ANGLE re-facets), clear custom
@@ -2112,11 +2188,14 @@ def step_11_materials(ctx):
              "HoodiePocket"))
         for poly in obj.data.polygons:
             poly.use_smooth = not (is_box and policy["box_flat"])
+        op = getattr(bpy.ops.object, "shade_smooth_by_angle", None)
+        if op is None:
+            continue  # Blender <4.1: plain smooth fallback
         try:
             bpy.ops.object.select_all(action="DESELECT")
             obj.select_set(True)
             bpy.context.view_layer.objects.active = obj
-            bpy.ops.object.shade_smooth_by_angle(angle=angle)
+            op(angle=angle)
             smoothed += 1
         except Exception:
             pass  # plain smooth fallback
@@ -2234,12 +2313,21 @@ def step_12_validate(ctx):
                            for o in ctx["objects"].values()
                            if o.type == "MESH"),
     }
+    unrigged = sorted(
+        name for name, obj in ctx["objects"].items()
+        if obj.type == "MESH" and not any(
+            mod.type == "ARMATURE" and mod.object is ctx.get("armature")
+            for mod in obj.modifiers))
+    report["unrigged_objects"] = unrigged
+    report["rigged_object_count"] = len(ctx.get("rigged_objects", ()))
     ctx["report"] = report
     print(f"    detail={m.detail_level} verts={report['total_verts']} "
           f"faces={report['total_faces']}")
     print(f"    height_error={height_error:.4f}m "
           f"clearance_ok={report['clearance_ok']} "
           f"bones={report['bone_count']} objects={report['object_count']}")
+    if unrigged:
+        raise RuntimeError(f"unrigged mesh objects: {unrigged}")
     if not report["height_ok"] or not report["clearance_ok"]:
         raise RuntimeError(f"validation failed: {report}")
 
@@ -2295,7 +2383,8 @@ def main(argv):
     bpy.context.scene.collection.children.link(collection)
 
     ctx = {"spec": spec, "out_dir": args.out, "collection": collection,
-           "objects": {}, "weight_plans": {}, "material_of": {}}
+           "objects": {}, "weight_plans": {}, "material_of": {},
+           "pending_rig": [], "rigged_objects": set()}
     for step in PLAN:
         print(f"STEP {step.id} {step.title}")
         STEP_FUNCTIONS[step.id](ctx)
