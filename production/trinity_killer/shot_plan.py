@@ -1,0 +1,358 @@
+"""TRINITY KILLER — pure-Python shot plan (no bpy).
+
+Single source of truth for timing, cameras, lighting intent and
+character continuity. build_scenes.py imports this; tests validate
+it; PRODUCTION_BIBLE.md documents it.
+
+Timing model (research): Zack-D-style narration runs ~2.76 words/s
+median; we plan at a slightly slower, more unsettling 2.6 wps and
+add explicit holds (pattern interrupts / breathing room) per shot.
+150 VO words -> ~58 s of speech + ~14 s of holds -> ~72 s total,
+inside the 35-75 s band where this format performs, with a new
+view every ~2.6 s on average.
+"""
+
+from __future__ import annotations
+
+FPS = 30
+WORDS_PER_SECOND = 2.6
+RESOLUTION_VERTICAL = (1080, 1920)      # primary: Shorts/Reels/TikTok
+RESOLUTION_HORIZONTAL = (1920, 1080)    # alternate config, same shots
+LENSES_MM = (24, 35, 50, 85)
+
+# ---------------------------------------------------------------------------
+# Voice-over: exact script lines, one per scene.
+# ---------------------------------------------------------------------------
+VOICE_OVER = {
+    1: "You have been marked, and you know it.",
+    2: ("Trinity Killer is known for planning ahead and normally "
+        "leading a normal life."),
+    3: ("You're at an arcade when a man approaches you. Calm voice. "
+        "He tells you he's a police officer and something has "
+        "happened to your parents. You go with him."),
+    4: ("When you wake up, you're in a locked room. There's a pair "
+        "of pajamas waiting for you."),
+    5: ("A toy train circles the track. Arthur sits across from "
+        "you, calling you by his own name."),
+    6: ("He's making you play out the childhood he lost. He's a "
+        "good man, isn't he? So sad. It's almost like playing "
+        "house with him."),
+    7: ("And when your part is over, he plans to bury you beneath "
+        "the foundation of a new house."),
+    8: ("Then comes the woman. The mother. The father. Each one "
+        "is another scene from his past. He's creating a story, "
+        "and you are his plaything."),
+}
+
+SCENE_TITLES = {
+    1: "THE MARK", 2: "THE ARCADE", 3: "THE APPROACH",
+    4: "THE LOCKED ROOM", 5: "THE TOY TRAIN", 6: "PLAYING HOUSE",
+    7: "THE FOUNDATION", 8: "THE FAMILY",
+}
+
+# Sets are built side by side along +X in one .blend so one timeline
+# can cut between them with camera markers (no scene-switch risk).
+SET_ORIGINS = {scene: (scene - 1) * 40.0 for scene in range(1, 9)}
+
+
+def _shot(scene, vo_words, hold_s, lens, camera, blocking, lighting,
+          transition, sfx, focus="subject"):
+    return {
+        "scene": scene, "vo_words": vo_words, "hold_s": hold_s,
+        "lens_mm": lens, "camera": camera, "blocking": blocking,
+        "lighting": lighting, "transition": transition,
+        "sfx": sfx, "focus": focus,
+    }
+
+
+# 28 shots. vo_words per shot must sum to the scene VO word count
+# (validated). hold_s = silence/breath after that shot's words.
+SHOTS = [
+    # -- Scene 1: THE MARK (7 words) -----------------------------------
+    _shot(1, 5, 0.4, 85, "ECU face, slow dolly-in",
+          "Boy face half in darkness, still; breathing only",
+          "Narrow overhead spot key, near-zero fill, faint rim",
+          "cut on eye movement", "room tone, single low pulse"),
+    _shot(1, 3, 1.2, 85, "ECU eyes, dolly continues, hold",
+          "Eyes flick to lens on 'know it', then hold",
+          "Same spot; eyes catch the key",
+          "hard cut to arcade wide (dark->colour shock)",
+          "pulse stops; arcade ambience slams in", focus="eyes"),
+    # -- Scene 2: THE ARCADE (13 words) --------------------------------
+    _shot(2, 5, 0.2, 24, "Wide establishing, slow track right",
+          "Arcade rows, glowing machines, bg cast playing",
+          "Coloured practicals (cyan/magenta/amber), dim ceiling",
+          "continuous track", "arcade bleeps, crowd murmur, music bed"),
+    _shot(2, 4, 0.2, 35, "Track past machines to boy at cabinet",
+          "Boy playing, ordinary kids/adults around him",
+          "Screen glow on boy's face",
+          "foreground machine wipe", "cabinet clicks, coin sound"),
+    _shot(2, 4, 0.6, 50, "Track settles: medium, man in background",
+          "Arthur enters bg, ordinary, watches; focus racks to him",
+          "His face half-shaded by a cabinet edge, still readable",
+          "match cut on his first step", "ambience dips under VO",
+          focus="arthur"),
+    # -- Scene 3: THE APPROACH (29 words) ------------------------------
+    _shot(3, 9, 0.2, 35, "OTS behind boy, Arthur approaches",
+          "Arthur stops at polite distance, calm posture",
+          "Arcade colour, slightly cooler on Arthur",
+          "cut to his close-up", "footsteps stop; machine loop"),
+    _shot(3, 7, 0.3, 85, "Close-up Arthur speaking",
+          "Composed, almost kind; minimal mouth/head movement",
+          "Soft key from cabinet glow, rim from behind",
+          "cut to boy reaction", "VO only; arcade muffled",
+          focus="arthur_face"),
+    _shot(3, 9, 0.3, 50, "Low angle boy looks up; Arthur gestures to exit",
+          "Boy stands, leaves game mid-play",
+          "Exit sign glow behind Arthur",
+          "track with them", "cabinet game-over jingle, distant"),
+    _shot(3, 4, 0.8, 24, "Static wide: they walk out, camera stays",
+          "Silhouettes cross to exit door; door closes",
+          "Light cools/desaturates toward exit",
+          "cut to black on door close", "door latch; ambience cut dead"),
+    # -- Scene 4: THE LOCKED ROOM (17 words) ---------------------------
+    _shot(4, 5, 0.3, 85, "ECU eyes opening",
+          "Boy wakes; eyes open, blink once, stare",
+          "Cold overhead, thin light slit from door side",
+          "slow pull-back begins", "silence, fabric shift, breath",
+          focus="eyes"),
+    _shot(4, 4, 0.3, 35, "Pull back to wide: room revealed",
+          "Boy sits up on bed, looks around",
+          "Cold controlled overhead; corners fall to black",
+          "cut to door", "bed creak"),
+    _shot(4, 4, 0.4, 50, "Locked door, handle still; boy looks at it",
+          "No movement from door; boy small in frame edge",
+          "Light slit under door",
+          "cut to pajamas", "faint house hum"),
+    _shot(4, 4, 1.0, 50, "Cowboy pajamas folded neat; hold",
+          "Boy looks door -> pajamas; does not touch them",
+          "Pajamas in the one clean pool of light",
+          "slow cut to train circle", "single soft train click far away",
+          focus="pajamas"),
+    # -- Scene 5: THE TOY TRAIN (17 words) -----------------------------
+    _shot(5, 6, 0.2, 35, "Low tracking at train height, circle",
+          "Toy train circles table track, passes close to lens",
+          "Warm practical above table; room dark beyond",
+          "train pass wipes frame", "toy train clicks, rhythmic"),
+    _shot(5, 6, 0.3, 50, "Reveal: Arthur across table, boy FG soft",
+          "Arthur composed, hands folded, looking at boy",
+          "Warm island of light; cold edges",
+          "cut to boy reaction", "train continues under",
+          focus="arthur"),
+    _shot(5, 5, 0.8, 85, "Boy reaction close-up",
+          "He hears his 'name'; stillness, eyes down then up",
+          "Warm key, dark background",
+          "train circle match-cuts to scene 6 push",
+          "train click lands on cut", focus="boy_face"),
+    # -- Scene 6: PLAYING HOUSE (24 words) -----------------------------
+    _shot(6, 9, 0.2, 50, "Slow dolly-in on Arthur across table",
+          "Arthur calm; staged family objects on table",
+          "Warm table light vs cold room",
+          "cut to hands/objects", "room tone, train slowing",
+          focus="arthur"),
+    _shot(6, 6, 0.4, 85, "Close-up: Arthur's hands arrange objects",
+          "Straightens a photo frame / toy house piece, precise",
+          "Practical glow on hands",
+          "cut to two-shot", "small object taps", focus="hands"),
+    _shot(6, 9, 1.0, 35, "Symmetrical two-shot, table as boundary; hold",
+          "Neither moves; boy in pajamas now (continuity beat)",
+          "Symmetrical warm pool, shadows unnatural",
+          "hard cut to foundation concrete", "music thins to one note"),
+    # -- Scene 7: THE FOUNDATION (18 words) ----------------------------
+    _shot(7, 6, 0.2, 24, "Wide construction site, empty",
+          "Foundation slab/formwork, house frame skeleton",
+          "Desaturated daylight, long shadows (area key)",
+          "crane-down begins", "wind, distant site silence"),
+    _shot(7, 6, 0.3, 35, "Crane down toward foundation edge",
+          "Rebar, formwork, dark space beneath slab edge",
+          "Shadow side of foundation",
+          "low track along foundation", "gravel under camera move"),
+    _shot(7, 6, 1.2, 50, "Low POV: cement plane rises / covers; hold",
+          "No character shown; implied POV only, no violence",
+          "Grey cement fills frame, light dies",
+          "match cut concrete -> family room wall",
+          "wet cement pour, then muffled silence", focus="cement"),
+    # -- Scene 8: THE FAMILY (25 words) --------------------------------
+    _shot(8, 4, 0.3, 50, "Medium: the woman, composed",
+          "Woman by bathtub silhouette/mirror, still (symbol only)",
+          "Warm family light, slightly wrong shadows",
+          "lateral move to mother", "house tone, clock tick"),
+    _shot(8, 4, 0.3, 50, "Medium: the mother by tall window",
+          "Mother in window light, looking out (symbol only)",
+          "Bright window key, room dim",
+          "lateral move to father", "clock tick continues"),
+    _shot(8, 5, 0.4, 50, "Medium: the father at table, hammer resting",
+          "Father seated; hammer on table, untouched (symbol)",
+          "Warm practical, hard shadow",
+          "pull back reveals arrangement", "tick stops"),
+    _shot(8, 6, 0.4, 35, "Staged family blocking revealed; Arthur places boy",
+          "Boy positioned inside the staged scene like a prop",
+          "Even warm light, too even",
+          "dolly-out begins", "single piano/music note"),
+    _shot(8, 6, 1.6, 24, "Slow dolly-out: boy small in frame; still hold",
+          "Whole staged room; nobody moves; fade to black",
+          "Light dims with fade; final sound into darkness",
+          "fade to black (loop point to scene 1 darkness)",
+          "final train click in darkness, then silence"),
+]
+
+
+def vo_word_count(scene: int) -> int:
+    return len(VOICE_OVER[scene].split())
+
+
+def shot_duration_s(shot: dict) -> float:
+    return shot["vo_words"] / WORDS_PER_SECOND + shot["hold_s"]
+
+
+def shot_frames(shot: dict) -> int:
+    return max(1, round(shot_duration_s(shot) * FPS))
+
+
+def timeline() -> list[dict]:
+    """Shots with start/end frames and seconds, in edit order."""
+    out, frame = [], 1
+    for i, shot in enumerate(SHOTS, 1):
+        frames = shot_frames(shot)
+        entry = dict(shot)
+        entry.update(index=i, start_frame=frame,
+                     end_frame=frame + frames - 1,
+                     start_s=(frame - 1) / FPS,
+                     duration_s=frames / FPS)
+        out.append(entry)
+        frame += frames
+    return out
+
+
+def total_runtime_s() -> float:
+    return sum(shot_frames(s) for s in SHOTS) / FPS
+
+
+# ---------------------------------------------------------------------------
+# Character continuity: character_factory spec dicts. Same dict =
+# same character in every set. Boy wears cowboy pajamas from
+# scene 6 (he has been made to change); before that, arcade clothes.
+# Arthur: ordinary, glasses, neat hair, cardigan/jacket — a deacon/
+# teacher/family man, never costumed as a villain.
+# ---------------------------------------------------------------------------
+def _spec(name, gender, age, hair, top, bottom, colors, **kw):
+    spec = {
+        "name": name, "gender": gender, "age_years": age,
+        "muscle": kw.pop("muscle", 0.45), "weight": kw.pop("weight", 0.5),
+        "hair_style": hair, "facial_hair": kw.pop("facial_hair", "none"),
+        "accessory": kw.pop("accessory", "none"),
+        "expression": kw.pop("expression", "neutral"),
+        "top_style": top, "bottom_style": bottom,
+        "colors": colors, "detail_level": kw.pop("detail_level", "medium"),
+        "proportion_style": "stylized",
+    }
+    spec.update(kw)
+    return spec
+
+
+CHARACTERS = {
+    "boy_arcade": _spec(
+        "boy", 1.0, 10, "short", "hoodie", "shorts",
+        {"skin": "#d9a37e", "top": "#7a4a3a", "inner_top": "#e8e6e0",
+         "bottom": "#4a5a6e", "shoes": "#e8e6e0", "sole": "#8a8a8a",
+         "hair": "#2a1a10"}, muscle=0.3, weight=0.45),
+    # Cowboy pajamas: pale blue with darker trim (pattern implied by
+    # trim/stitch colours; factory has no texture patterns yet).
+    "boy_pajamas": _spec(
+        "boy", 1.0, 10, "short", "tee", "jeans",
+        {"skin": "#d9a37e", "top": "#a8c4d8", "inner_top": "#a8c4d8",
+         "bottom": "#a8c4d8", "shoes": "#d9a37e", "sole": "#d9a37e",
+         "hair": "#2a1a10", "stitch": "#7a4a3a"},
+        muscle=0.3, weight=0.45, expression="sad"),
+    "arthur": _spec(
+        "arthur", 1.0, 52, "short", "cardigan", "jeans",
+        {"skin": "#d9a37e", "top": "#5a5e52", "inner_top": "#e8e6e0",
+         "bottom": "#4a4238", "belt": "#2a2019", "shoes": "#2a2019",
+         "sole": "#171310", "hair": "#4a423a"},
+        muscle=0.5, weight=0.55, accessory="glasses"),
+    "woman": _spec(   # Vera, the sister — symbol only, never graphic
+        "woman", 0.0, 24, "ponytail", "tee", "skirt",
+        {"skin": "#e0b090", "top": "#d8d4cc", "bottom": "#6e7a8a",
+         "shoes": "#3a3a3a", "sole": "#222222", "hair": "#3a2415"},
+        skirt_length="midi"),
+    "mother": _spec(  # Marsha
+        "mother", 0.0, 38, "bun", "cardigan", "skirt",
+        {"skin": "#d9a37e", "top": "#8a6e7a", "inner_top": "#e8e2d8",
+         "bottom": "#4e4450", "shoes": "#2a2019", "sole": "#171310",
+         "hair": "#5a4230"}, skirt_length="long"),
+    "father": _spec(  # Henry
+        "father", 1.0, 42, "short", "tee", "jeans",
+        {"skin": "#c98e6a", "top": "#6e6258", "bottom": "#3e4a5a",
+         "belt": "#2a2019", "shoes": "#2a2019", "sole": "#171310",
+         "hair": "#2a1a10"}, muscle=0.6, weight=0.6),
+}
+
+# Arcade background cast: ordinary people, varied, low detail.
+BG_CAST = [
+    _spec(f"bg{i}", g, age, hair, top, bottom, colors,
+          detail_level="low", expression="neutral")
+    for i, (g, age, hair, top, bottom, colors) in enumerate([
+        (0.0, 16, "ponytail", "tee", "jeans",
+         {"skin": "#8a5a3b", "top": "#b53a3a", "bottom": "#33527e",
+          "shoes": "#e8e6e0", "sole": "#c9c4ba", "hair": "#120d0a"}),
+        (1.0, 19, "swept", "hoodie", "jeans",
+         {"skin": "#d9a37e", "top": "#3a5f9e", "inner_top": "#e8e6e0",
+          "bottom": "#2e3138", "shoes": "#e8e6e0", "sole": "#c9c4ba",
+          "hair": "#1f140d"}),
+        (1.0, 34, "short", "tee", "jeans",
+         {"skin": "#c98e6a", "top": "#4e7a52", "bottom": "#4a4238",
+          "shoes": "#2a2019", "sole": "#171310", "hair": "#2a1a10"}),
+        (0.0, 29, "bun", "cardigan", "skirt",
+         {"skin": "#e0b090", "top": "#7a4a9e", "inner_top": "#333038",
+          "bottom": "#333038", "shoes": "#2a2019", "sole": "#171310",
+          "hair": "#3a2415"}),
+        (1.0, 12, "short", "tee", "shorts",
+         {"skin": "#8a5a3b", "top": "#d8a03a", "bottom": "#4a6e8a",
+          "shoes": "#3a5f9e", "sole": "#f0ede6", "hair": "#120d0a"}),
+        (0.0, 45, "short", "jacket_tee", "jeans",
+         {"skin": "#d9a37e", "top": "#5a3a3a", "inner_top": "#e8e6e0",
+          "bottom": "#33527e", "shoes": "#2a2019", "sole": "#171310",
+          "hair": "#6e6258"}),
+    ])
+]
+
+
+def validate() -> list[str]:
+    problems = []
+    if set(VOICE_OVER) != set(range(1, 9)):
+        problems.append("VO must cover scenes 1-8")
+    for scene in range(1, 9):
+        shots = [s for s in SHOTS if s["scene"] == scene]
+        if not shots:
+            problems.append(f"scene {scene} has no shots")
+        words = sum(s["vo_words"] for s in shots)
+        if words != vo_word_count(scene):
+            problems.append(
+                f"scene {scene}: shot words {words} != VO words "
+                f"{vo_word_count(scene)}")
+    for s in SHOTS:
+        if s["lens_mm"] not in LENSES_MM:
+            problems.append(f"bad lens {s['lens_mm']}")
+        if s["hold_s"] < 0 or s["vo_words"] <= 0:
+            problems.append("shot timing must be positive")
+        if not s["transition"] or not s["camera"] or not s["lighting"]:
+            problems.append("shot missing camera/lighting/transition")
+    if not (24 <= len(SHOTS) <= 30):
+        problems.append(f"shot count {len(SHOTS)} outside 24-30")
+    runtime = total_runtime_s()
+    if not (55 <= runtime <= 85):
+        problems.append(f"runtime {runtime:.1f}s outside 55-85s target")
+    # New view at least every ~4 s (retention rule).
+    if max(shot_duration_s(s) for s in SHOTS) > 4.5:
+        problems.append("a shot runs >4.5s without a new view")
+    return problems
+
+
+if __name__ == "__main__":
+    for entry in timeline():
+        print(f"{entry['index']:02d} S{entry['scene']} "
+              f"{entry['start_s']:5.1f}s +{entry['duration_s']:.1f}s "
+              f"{entry['lens_mm']}mm {entry['camera']}")
+    print(f"TOTAL {total_runtime_s():.1f}s, {len(SHOTS)} shots, "
+          f"{sum(vo_word_count(s) for s in VOICE_OVER)} VO words")
+    print("problems:", validate() or "none")
