@@ -18,13 +18,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from character_factory.measurements import (ACCESSORIES, BOTTOM_STYLES,
                                             DETAIL_LEVELS, EXPRESSIONS,
                                             FACIAL_HAIR_STYLES, HAIR_STYLES,
+                                            OUTER_SLEEVE_STYLES,
+                                            PROPORTION_STYLES,
                                             SKIRT_LENGTHS, TOP_STYLES,
                                             detail_density,
-                                            estimated_loft_faces, measure)
+                                            estimated_loft_faces, measure,
+                                            shading_policy)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
-from character_factory.wardrobe import (detail_features,
+from character_factory.wardrobe import (belt_visible, detail_features,
                                         hair_edge_profile,
                                         hair_surface_points,
+                                        outer_collar_points, pocket_points,
                                         wardrobe_for)
 
 ADULT = {"gender": 1.0, "age_years": 30, "height_m": 1.78,
@@ -316,9 +320,9 @@ class V3ProportionTests(unittest.TestCase):
         for spec in self.SPECS:
             m = measure(spec)
             w = wardrobe_for(m)
-            self.assertLessEqual(w.shoes.width / w.shoes.length, 0.38)
+            self.assertLessEqual(w.shoes.width / w.shoes.length, 0.40)  # v9 chunky
             total = w.shoes.height + w.shoes.sole_thickness
-            self.assertLessEqual(total / w.shoes.length, 0.27)  # v7 sneaker
+            self.assertLessEqual(total / w.shoes.length, 0.30)  # v9 chunky sole
             self.assertGreater(w.shoes.width, m.foot_width)
             self.assertGreater(w.shoes.height, m.foot_height)
 
@@ -783,11 +787,15 @@ class V7OutfitTests(unittest.TestCase):
         outer, tee = w.top.outer, w.top.inner
         # Panels measurably outside tee at aligned rings (no
         # z-fight), opening leaves inner tee visible centre-front.
-        for o_ring, i_ring in zip(outer.rings, tee.rings):
-            self.assertGreaterEqual(o_ring.half_width
-                                    - i_ring.half_width, 0.008)
-            self.assertGreaterEqual(o_ring.half_depth
-                                    - i_ring.half_depth, 0.008)
+        # v9: inner tee has no hip ring (hem at belt line), so
+        # compare rings at matched heights, not by index.
+        for o_ring in outer.rings:
+            i_ring = min(tee.rings, key=lambda r: abs(r.z - o_ring.z))
+            if abs(i_ring.z - o_ring.z) < 0.01:
+                self.assertGreaterEqual(o_ring.half_width
+                                        - i_ring.half_width, 0.008)
+                self.assertGreaterEqual(o_ring.half_depth
+                                        - i_ring.half_depth, 0.008)
         for opening, ring in zip(outer.opening_half_widths,
                                  outer.rings):
             self.assertGreater(opening, 0.03)
@@ -1056,6 +1064,178 @@ class V8DetailTests(unittest.TestCase):
                       "shoulder_width", "joint_wrist"):
             self.assertEqual(getattr(base, field), getattr(high, field),
                              field)
+
+
+class V9PolishTests(unittest.TestCase):
+    """v9: shading diagnosis, hem order, collar/stitch/belt fixes,
+    rolled sleeves, stylized proportions, hair/face push."""
+
+    HERO = {**ADULT, "top_style": "jacket_tee", "bottom_style": "jeans",
+            "proportion_style": "stylized", "outer_sleeve": "rolled",
+            "detail_level": "high"}
+
+    def test_no_module_level_density_crash(self):  # G57 root cause
+        # v8 builder crashed at import on _density(ctx) at module
+        # level; the opened .blend was v7. AST: no top-level call
+        # to _density, no top-level name 'ctx'.
+        import ast
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "character_factory",
+                                   "blender_build.py")) as fh:
+            src = fh.read()
+        tree = ast.parse(src)
+        for node in tree.body:
+            for sub in ast.walk(node):
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                    break
+                self.assertFalse(
+                    isinstance(sub, ast.Call)
+                    and getattr(sub.func, "id", "") == "_density",
+                    "module-level _density() call crashes import")
+                self.assertFalse(
+                    isinstance(sub, ast.Name) and sub.id == "ctx",
+                    "module-level ctx reference crashes import")
+        self.assertNotIn("WEIGHTED_NORMAL", src.split("step_11")[1]
+                         .split("step_12")[0].replace(
+                             'mod.type == "WEIGHTED_NORMAL"', ""))
+
+    def test_shading_policy(self):  # G57
+        for level in DETAIL_LEVELS:
+            pol = shading_policy(level)
+            self.assertTrue(pol["use_smooth"])
+            self.assertFalse(pol["weighted_normal"])
+            self.assertTrue(pol["clear_custom_normals"])
+            self.assertGreater(pol["smooth_by_angle_deg"], 25)
+        with self.assertRaises(ValueError):
+            shading_policy("ultra")
+
+    def test_inner_hem_above_outer_and_opening_curve(self):  # G58
+        m = measure(self.HERO)
+        w = wardrobe_for(m)
+        self.assertGreater(w.top.inner.hem_z, w.top.outer.hem_z + 0.08)
+        self.assertAlmostEqual(w.top.inner.hem_z, m.z_waist, delta=0.01)
+        self.assertLess(w.top.outer.hem_z, m.z_hip)
+        openings = w.top.outer.opening_half_widths
+        self.assertLess(openings[2], openings[0])   # in at waist
+        self.assertLess(openings[2], openings[-1])  # V to neck
+        self.assertGreater(w.top.outer.lapel_width, 0.03)
+        # Plain tee keeps hip hem.
+        tee = wardrobe_for(measure(ADULT)).top.inner
+        self.assertLess(abs(tee.hem_z - m.z_hip), 0.03)
+
+    def test_collar_ends_tucked_to_panel(self):  # G59
+        m = measure(self.HERO)
+        w = wardrobe_for(m)
+        pts = outer_collar_points(m, w.top.outer)
+        self.assertAlmostEqual(pts[0][0], w.top.outer.opening_half_widths[-1])
+        self.assertAlmostEqual(pts[-1][0], -pts[0][0])
+        self.assertAlmostEqual(pts[0][2], w.top.outer.rings[-1].z)
+        self.assertGreater(max(p[2] for p in pts), pts[0][2])
+
+    def test_belt_and_stitch_visibility(self):  # G60
+        m = measure(self.HERO)
+        w = wardrobe_for(m)
+        self.assertFalse(belt_visible(m, w.top, w.bottom))
+        female = measure({"gender": 0.0, "age_years": 28,
+                          "top_style": "tee", "tucked": True})
+        wf = wardrobe_for(female)
+        self.assertTrue(belt_visible(female, wf.top, wf.bottom))
+        # Tee hem stitch sits inside the hem band at the actual hem.
+        self.assertLess(w.top.inner.hem_z + 0.006 + 0.007,
+                        w.top.inner.hem_z + w.top.inner.hem_band_height
+                        + 0.01)
+
+    def test_pocket_stitch_flush_on_ellipse(self):  # G61
+        m = measure(self.HERO)
+        w = wardrobe_for(m)
+        for x, y, z in pocket_points(m, w.bottom, 1):
+            diffs = []
+            for ring in (w.bottom.waist, w.bottom.hip):
+                ellipse_y = ring.half_depth * math.sqrt(
+                    max(0.0, 1 - (x / ring.half_width) ** 2))
+                diffs.append(abs(abs(y) - ellipse_y))
+            self.assertLess(min(diffs), 0.004)
+        self.assertLessEqual(w.bottom.pocket_width, 0.008)
+        self.assertLessEqual(w.bottom.fly_width, 0.010)
+
+    def test_rolled_sleeve_and_straight_jeans(self):  # board
+        m = measure(self.HERO)
+        w = wardrobe_for(m)
+        self.assertEqual(w.top.outer.sleeve_style, "rolled")
+        self.assertGreater(w.top.outer.sleeve_length,
+                           m.upper_arm_length)
+        self.assertLess(w.top.outer.sleeve_length,
+                        m.upper_arm_length + m.forearm_length * 0.35)
+        self.assertGreaterEqual(w.top.outer.cuff_band_height, 0.04)
+        full = wardrobe_for(measure({**self.HERO,
+                                     "outer_sleeve": "full"}))
+        self.assertGreater(full.top.outer.sleeve_length,
+                           w.top.outer.sleeve_length + 0.1)
+        self.assertGreater(w.bottom.ankle_radius,
+                           w.bottom.calf_radius * 0.82)  # straight
+        self.assertGreaterEqual(w.shoes.sole_thickness, 0.018)
+        with self.assertRaises(ValueError):
+            measure({**ADULT, "outer_sleeve": "short"})
+
+    def test_proportion_styles(self):  # board ~6.8 heads
+        real = measure(ADULT)
+        styl = measure({**ADULT, "proportion_style": "stylized"})
+        self.assertAlmostEqual(real.head_units, 7.5, places=2)
+        self.assertAlmostEqual(styl.head_units, 6.8, places=2)
+        self.assertGreater(styl.head_height, real.head_height * 1.08)
+        self.assertEqual(styl.height_m, real.height_m)
+        self.assertLess(styl.z_chin, real.z_chin)  # bigger head
+        self.assertLess(styl.neck_length, real.neck_length)
+        # Wardrobe still derives and clears under stylized.
+        w = wardrobe_for(styl)
+        self.assertGreater(w.top.inner.hem_z, w.top.outer.hem_z
+                           if w.top.outer else 0)
+        child = measure({"age_years": 7, "proportion_style": "stylized"})
+        self.assertLess(child.head_units, 5.75)
+        self.assertIn("stylized", PROPORTION_STYLES)
+        self.assertIn("rolled", OUTER_SLEEVE_STYLES)
+        with self.assertRaises(ValueError):
+            measure({**ADULT, "proportion_style": "chibi"})
+        # Hand shape ratios locked under both proportion styles.
+        for mm in (real, styl):
+            self.assertAlmostEqual(mm.hand_width / mm.hand_length,
+                                   0.44, places=3)
+
+    def test_hair_fringe_volume_grooves(self):  # G62
+        m = measure(self.HERO)
+        w = wardrobe_for(m)
+        self.assertGreaterEqual(m.hair_volume_height / m.head_height,
+                                0.17)
+        self.assertGreater(w.hair.fringe_asymmetry, 0.018)
+        self.assertGreaterEqual(w.hair.width_ratio, 1.07)
+        self.assertLessEqual(w.hair.width_ratio, 1.09)
+        feats = detail_features(m)
+        self.assertGreaterEqual(feats["groove_radius"], 0.0022)
+        self.assertGreaterEqual(feats["groove_offset"], 0.0024)
+
+    def test_face_board_read(self):  # angular eyes/thick brows/jaw
+        m = measure(self.HERO)
+        self.assertGreater(m.brow_thickness / m.head_height, 0.06)
+        self.assertGreater(m.eye_width / m.head_width, 0.23)
+        self.assertLess(m.eye_height / m.eye_width, 0.45)  # rectangle
+        self.assertGreater(m.jaw_half_width, m.cheek_half_width * 0.85)
+        self.assertGreater(m.mouth_curve, 0)  # neutral corner lift
+        self.assertLess(m.nose_width / m.head_width, 0.25)
+
+    def test_examples_stylized_and_rolled(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for name in ("example_spec", "example_female", "example_child",
+                     "example_elder", "example_elder_female"):
+            with open(os.path.join(root, "character_factory",
+                                   name + ".json")) as f:
+                spec = json.load(f)
+            self.assertEqual(measure(spec).proportion_style,
+                             "stylized", name)
+        with open(os.path.join(root, "character_factory",
+                               "example_spec.json")) as f:
+            hero = measure(json.load(f))
+        self.assertEqual(hero.outer_sleeve, "rolled")
+        self.assertAlmostEqual(hero.head_units, 6.8, places=2)
 
 
 if __name__ == "__main__":

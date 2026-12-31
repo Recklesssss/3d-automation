@@ -21,5 +21,6 @@
     "sole": "#171310",
     "hair": "#b8b4ac"
   },
-  "detail_level": "high"
+  "detail_level": "high",
+  "proportion_style": "stylized"
 }

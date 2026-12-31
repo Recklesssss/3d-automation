@@ -20,5 +20,6 @@
     "sole": "#c9c4ba",
     "hair": "#120d0a"
   },
-  "detail_level": "high"
+  "detail_level": "high",
+  "proportion_style": "stylized"
 }

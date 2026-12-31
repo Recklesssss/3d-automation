@@ -19,5 +19,7 @@
     "sole": "#f0ede6",
     "hair": "#3a2415"
   },
-  "detail_level": "high"
+  "detail_level": "high",
+  "proportion_style": "stylized",
+  "outer_sleeve": "rolled"
 }
