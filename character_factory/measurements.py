@@ -1,0 +1,416 @@
+"""Explicit anthropometric measurement model — pure Python, no bpy.
+
+This is the heart of the factory and the deliberate opposite of the
+MakeHuman approach. MakeHuman hides its proportions inside a base mesh
+plus morph targets: you can slide a value, but you cannot easily ask
+"how wide is the waist, in metres, and which formula produced it?"
+Here every dimension the builder or the wardrobe needs is a named field
+on :class:`Measurements`, produced by a visible formula below.
+
+Model summary
+-------------
+* Primary inputs: ``gender`` (0 = female, 1 = male), ``age_years``,
+  ``muscle`` (0..1), ``weight`` (0..1), optional ``height_m``.
+* Height, when not given, is interpolated from a small age/gender
+  growth table (``_HEIGHT_TABLE``).
+* Body proportions use the classical "head unit" system: total height
+  divided by a head count that grows with age (~5 heads for a young
+  child, ~7.5 for an adult). This is why children look like children
+  here instead of scaled-down adults — the head is relatively bigger
+  and the legs relatively shorter.
+* Segment landmarks (knee, hip, waist, chest, shoulder, chin) are
+  fractions of total height, interpolated between child and adult
+  values by ``_adult_factor(age)``.
+* Widths/depths are fractions of height with named gender, muscle and
+  weight coefficients, so e.g. "weight up => waist up" is one visible
+  multiplication, not a morph target.
+* Optional ``overrides`` apply bounded scale factors to a few named
+  dimensions (head, shoulders, hips, arm length, leg length).
+
+Coordinate convention (matches Blender): metres, Z up, ground at
+z = 0, character faces -Y, character's left is +X. A-pose: arms angled
+down ``ARM_ANGLE_DEG`` degrees below horizontal.
+
+Every number below is either a named constant or commented with its
+reasoning. If a proportion looks wrong in Blender, the fix is a
+one-line change here — and the wardrobe follows automatically because
+it is derived from these same measurements (see wardrobe.py).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field
+
+# ---------------------------------------------------------------------------
+# Named model constants (the "knobs" of the measurement model)
+# ---------------------------------------------------------------------------
+
+ARM_ANGLE_DEG = 35.0          # A-pose: arms this far below horizontal
+ADULT_AGE = 18.0              # age at which adult proportions fully apply
+CHILD_REF_AGE = 4.0           # age at which child proportions fully apply
+
+# Head-unit counts: total height / head height, by age.
+# Classical proportion guides: ~5 heads at age 4-5, ~6 at 8, ~7 at 14,
+# ~7.5 for an adult. Interpolated linearly between anchor ages.
+_HEAD_UNITS_TABLE = (
+    (4.0, 5.0),
+    (6.0, 5.5),
+    (8.0, 6.0),
+    (10.0, 6.5),
+    (12.0, 6.9),
+    (14.0, 7.2),
+    (18.0, 7.5),
+)
+
+# Typical standing height (m) by age, female and male columns.
+# Rough population medians; only used when height_m is not supplied.
+_HEIGHT_TABLE = (
+    # age, female_m, male_m
+    (2.0, 0.86, 0.87),
+    (4.0, 1.03, 1.04),
+    (6.0, 1.15, 1.16),
+    (8.0, 1.27, 1.28),
+    (10.0, 1.38, 1.38),
+    (12.0, 1.50, 1.49),
+    (14.0, 1.60, 1.63),
+    (16.0, 1.64, 1.72),
+    (18.0, 1.65, 1.75),
+    (90.0, 1.65, 1.75),  # flat after adulthood (no shrinkage model in v1)
+)
+
+# Landmark heights as fractions of total height: (child, adult).
+# Children carry their height in the torso/head; adults in the legs,
+# so hip/knee fractions rise with age.
+_LANDMARK_FRACTIONS = {
+    "ankle": (0.045, 0.040),
+    "knee": (0.240, 0.285),
+    "hip": (0.450, 0.530),        # hip joint / pelvis centre
+    "waist": (0.560, 0.600),
+    "chest": (0.690, 0.720),
+    "shoulder": (0.790, 0.815),   # shoulder joint
+    "neck_base": (0.815, 0.835),
+}
+
+# Torso widths as fractions of height: (female, male) at muscle=weight=0.5
+# reference build. Shoulders/chest wider on males, hips wider on females.
+_WIDTH_FRACTIONS = {
+    "shoulder": (0.245, 0.270),
+    "chest": (0.170, 0.190),
+    "waist": (0.145, 0.155),
+    "hip": (0.185, 0.170),
+}
+# Torso depths (front-to-back) as fractions of height: (female, male).
+_DEPTH_FRACTIONS = {
+    "chest": (0.105, 0.110),
+    "waist": (0.090, 0.095),
+    "hip": (0.115, 0.105),
+}
+
+# How strongly muscle / weight move each dimension. A coefficient of
+# 0.20 means going 0 -> 1 on that input scales the dimension by +20%
+# relative to the 0.5 reference (i.e. +/-10% around reference).
+_MUSCLE_COEF = {"shoulder": 0.12, "chest": 0.16, "waist": 0.04, "hip": 0.02}
+_WEIGHT_COEF = {"shoulder": 0.04, "chest": 0.10, "waist": 0.34, "hip": 0.24}
+_DEPTH_MUSCLE_COEF = {"chest": 0.10, "waist": 0.02, "hip": 0.02}
+_DEPTH_WEIGHT_COEF = {"chest": 0.14, "waist": 0.40, "hip": 0.28}
+
+# Limb lengths as fractions of height (adult values; arm fractions are
+# roughly age-stable, leg length follows the hip landmark instead).
+UPPER_ARM_FRACTION = 0.170
+FOREARM_FRACTION = 0.145
+HAND_FRACTION = 0.105
+FOOT_LENGTH_FRACTION = 0.150   # adult; children slightly larger (see code)
+FOOT_WIDTH_FRACTION = 0.055
+
+# Limb radii as fractions of height at reference build.
+_RADIUS_FRACTIONS = {
+    "upper_arm": 0.030,
+    "forearm": 0.024,
+    "thigh": 0.052,
+    "shin": 0.034,
+    "neck": 0.030,
+}
+_RADIUS_MUSCLE_COEF = {"upper_arm": 0.45, "forearm": 0.35, "thigh": 0.30,
+                       "shin": 0.25, "neck": 0.25}
+_RADIUS_WEIGHT_COEF = {"upper_arm": 0.30, "forearm": 0.20, "thigh": 0.35,
+                       "shin": 0.25, "neck": 0.20}
+
+# Head shape: width/depth as fractions of head height.
+HEAD_WIDTH_RATIO = 0.68        # slightly wider for males (see code)
+HEAD_DEPTH_RATIO = 0.82
+
+# Valid input bounds. Outside these the model is not meaningful, so we
+# refuse loudly instead of producing a broken character.
+BOUNDS = {
+    "gender": (0.0, 1.0),
+    "age_years": (2.0, 90.0),
+    "height_m": (0.75, 2.20),
+    "muscle": (0.0, 1.0),
+    "weight": (0.0, 1.0),
+}
+OVERRIDE_BOUNDS = (0.70, 1.40)
+KNOWN_OVERRIDES = ("head_scale", "shoulder_scale", "hip_scale",
+                   "arm_length_scale", "leg_length_scale")
+
+Vec3 = tuple[float, float, float]
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def _interp_table(table, age: float, column: int = 1) -> float:
+    """Linear interpolation over an (age, value...) anchor table."""
+    if age <= table[0][0]:
+        return table[0][column]
+    for prev, nxt in zip(table, table[1:]):
+        if age <= nxt[0]:
+            t = (age - prev[0]) / (nxt[0] - prev[0])
+            return _lerp(prev[column], nxt[column], t)
+    return table[-1][column]
+
+
+def _adult_factor(age: float) -> float:
+    """0 at CHILD_REF_AGE, 1 at ADULT_AGE, linear between.
+
+    Drives every child->adult proportion blend in the model.
+    """
+    t = (age - CHILD_REF_AGE) / (ADULT_AGE - CHILD_REF_AGE)
+    return min(1.0, max(0.0, t))
+
+
+def _check(name: str, value: float) -> float:
+    lo, hi = BOUNDS[name]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number, got {value!r}")
+    if not math.isfinite(value) or not (lo <= value <= hi):
+        raise ValueError(f"{name} must be between {lo} and {hi}, got {value}")
+    return float(value)
+
+
+@dataclass(frozen=True)
+class Measurements:
+    """Every dimension the builder and wardrobe need, in metres.
+
+    Produced only by :func:`measure`. Frozen: a character build works
+    from one immutable measurement set, so body, rig and wardrobe can
+    never disagree mid-build.
+    """
+
+    # Inputs echoed back (resolved values, e.g. derived height).
+    gender: float
+    age_years: float
+    muscle: float
+    weight: float
+    height_m: float
+    head_units: float           # height / head height actually used
+
+    # Head and neck.
+    head_height: float
+    head_width: float
+    head_depth: float
+    neck_length: float
+    neck_radius: float
+
+    # Torso widths and depths.
+    shoulder_width: float       # outer shoulder to outer shoulder
+    chest_width: float
+    chest_depth: float
+    waist_width: float
+    waist_depth: float
+    hip_width: float
+    hip_depth: float
+
+    # Landmark heights (z of each level, ground = 0).
+    z_ankle: float
+    z_knee: float
+    z_hip: float
+    z_waist: float
+    z_chest: float
+    z_shoulder: float
+    z_neck_base: float
+    z_chin: float
+    z_crown: float              # == height_m
+
+    # Arm segments.
+    upper_arm_length: float
+    forearm_length: float
+    hand_length: float
+    upper_arm_radius: float
+    forearm_radius: float
+    hand_width: float
+    hand_thickness: float
+
+    # Leg segments.
+    thigh_length: float
+    shin_length: float
+    foot_length: float
+    foot_width: float
+    foot_height: float
+    thigh_radius: float
+    shin_radius: float
+
+    # Joint positions in A-pose. Left side (+X); mirror x for right.
+    joint_shoulder: Vec3
+    joint_elbow: Vec3
+    joint_wrist: Vec3
+    joint_hip: Vec3
+    joint_knee: Vec3
+    joint_ankle: Vec3
+
+    overrides: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        """JSON-serialisable dict (tuples become lists via asdict)."""
+        return asdict(self)
+
+
+def measure(spec: dict) -> Measurements:
+    """Compute all measurements from a character spec dict.
+
+    Spec keys: ``gender`` (0..1, default 0.5), ``age_years``
+    (default 30), ``muscle`` (0..1, default 0.5), ``weight``
+    (0..1, default 0.5), optional ``height_m``, optional
+    ``overrides`` dict of bounded scale factors (see KNOWN_OVERRIDES).
+    Unknown top-level keys are ignored here (colours etc. belong to
+    the builder), but unknown override names raise, because a typo'd
+    override silently doing nothing is worse than an error.
+    """
+    if not isinstance(spec, dict):
+        raise ValueError(f"spec must be a dict, got {type(spec).__name__}")
+
+    gender = _check("gender", spec.get("gender", 0.5))
+    age = _check("age_years", spec.get("age_years", 30.0))
+    muscle = _check("muscle", spec.get("muscle", 0.5))
+    weight = _check("weight", spec.get("weight", 0.5))
+
+    overrides = dict(spec.get("overrides") or {})
+    for name, value in overrides.items():
+        if name not in KNOWN_OVERRIDES:
+            raise ValueError(
+                f"unknown override {name!r}; known: {', '.join(KNOWN_OVERRIDES)}")
+        lo, hi = OVERRIDE_BOUNDS
+        if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                or not (lo <= value <= hi):
+            raise ValueError(f"override {name} must be between {lo} and {hi}, "
+                             f"got {value!r}")
+
+    # --- Height: explicit, or from the age/gender growth table. ------
+    if spec.get("height_m") is not None:
+        height = _check("height_m", spec["height_m"])
+    else:
+        female_h = _interp_table(_HEIGHT_TABLE, age, column=1)
+        male_h = _interp_table(_HEIGHT_TABLE, age, column=2)
+        height = _lerp(female_h, male_h, gender)
+
+    adult = _adult_factor(age)
+    # Build adjustments are centred on the 0.5 reference build.
+    m_adj = muscle - 0.5
+    w_adj = weight - 0.5
+
+    # --- Head: head-unit system. --------------------------------------
+    head_units = _interp_table(_HEAD_UNITS_TABLE, age)
+    head_height = height / head_units * overrides.get("head_scale", 1.0)
+    # Male heads are marginally wider relative to height.
+    head_width = head_height * HEAD_WIDTH_RATIO * _lerp(0.97, 1.03, gender)
+    head_depth = head_height * HEAD_DEPTH_RATIO
+
+    # --- Landmark heights. ---------------------------------------------
+    z = {}
+    for name, (child_frac, adult_frac) in _LANDMARK_FRACTIONS.items():
+        z[name] = height * _lerp(child_frac, adult_frac, adult)
+    z_chin = height - head_height
+    # Neck spans neck_base -> chin; guard against extreme head_scale.
+    neck_length = max(0.02, z_chin - z["neck_base"])
+
+    # --- Torso widths/depths. ------------------------------------------
+    # Children are narrower across the shoulders/chest relative to
+    # height; scale those fractions up as the adult factor grows.
+    child_narrowing = _lerp(0.85, 1.0, adult)
+
+    def torso_width(name: str) -> float:
+        base = _lerp(*_WIDTH_FRACTIONS[name], gender) * height
+        scale = (1.0 + _MUSCLE_COEF[name] * m_adj
+                 + _WEIGHT_COEF[name] * w_adj)
+        return base * scale * child_narrowing
+
+    def torso_depth(name: str) -> float:
+        base = _lerp(*_DEPTH_FRACTIONS[name], gender) * height
+        scale = (1.0 + _DEPTH_MUSCLE_COEF[name] * m_adj
+                 + _DEPTH_WEIGHT_COEF[name] * w_adj)
+        return base * scale
+
+    shoulder_width = torso_width("shoulder") * overrides.get("shoulder_scale", 1.0)
+    hip_width = torso_width("hip") * overrides.get("hip_scale", 1.0)
+
+    # --- Limb lengths. ---------------------------------------------------
+    arm_scale = overrides.get("arm_length_scale", 1.0)
+    upper_arm_length = UPPER_ARM_FRACTION * height * arm_scale
+    forearm_length = FOREARM_FRACTION * height * arm_scale
+    hand_length = HAND_FRACTION * height * arm_scale
+
+    # Leg length follows the hip landmark (children: shorter legs),
+    # optionally scaled; knee/ankle split the remaining length.
+    leg_scale = overrides.get("leg_length_scale", 1.0)
+    thigh_length = (z["hip"] - z["knee"]) * leg_scale
+    shin_length = (z["knee"] - z["ankle"]) * leg_scale
+
+    # Children's feet are relatively longer; blend to the adult ratio.
+    foot_length = height * _lerp(0.165, FOOT_LENGTH_FRACTION, adult)
+    foot_width = FOOT_WIDTH_FRACTION * height * (1.0 + 0.15 * w_adj)
+    foot_height = z["ankle"] * 0.9
+
+    # --- Radii. ------------------------------------------------------------
+    def radius(name: str) -> float:
+        base = _RADIUS_FRACTIONS[name] * height
+        scale = (1.0 + _RADIUS_MUSCLE_COEF[name] * m_adj
+                 + _RADIUS_WEIGHT_COEF[name] * w_adj)
+        # Children's limbs are slimmer relative to height.
+        return base * scale * _lerp(0.85, 1.0, adult)
+
+    # --- Joint positions (left side, A-pose). ------------------------------
+    # Shoulder joint sits slightly inside the outer shoulder width.
+    shoulder_x = shoulder_width / 2.0 - radius("upper_arm") * 0.6
+    angle = math.radians(ARM_ANGLE_DEG)
+    # Arm direction: outward (+X) and down, ARM_ANGLE_DEG below horizontal.
+    arm_dir = (math.cos(angle), 0.0, -math.sin(angle))
+    joint_shoulder = (shoulder_x, 0.0, z["shoulder"])
+    joint_elbow = tuple(joint_shoulder[i] + arm_dir[i] * upper_arm_length
+                        for i in range(3))
+    joint_wrist = tuple(joint_elbow[i] + arm_dir[i] * forearm_length
+                        for i in range(3))
+
+    # Hip joints sit at ~28% of hip width from centre (pelvis anatomy:
+    # sockets are well inside the outer hip silhouette).
+    hip_x = hip_width * 0.28
+    joint_hip = (hip_x, 0.0, z["hip"])
+    joint_knee = (hip_x, 0.0, z["hip"] - thigh_length)
+    joint_ankle = (hip_x, 0.0, z["hip"] - thigh_length - shin_length)
+
+    return Measurements(
+        gender=gender, age_years=age, muscle=muscle, weight=weight,
+        height_m=height, head_units=head_units,
+        head_height=head_height, head_width=head_width, head_depth=head_depth,
+        neck_length=neck_length, neck_radius=radius("neck"),
+        shoulder_width=shoulder_width,
+        chest_width=torso_width("chest"), chest_depth=torso_depth("chest"),
+        waist_width=torso_width("waist"), waist_depth=torso_depth("waist"),
+        hip_width=hip_width, hip_depth=torso_depth("hip"),
+        z_ankle=z["ankle"], z_knee=z["knee"], z_hip=z["hip"],
+        z_waist=z["waist"], z_chest=z["chest"], z_shoulder=z["shoulder"],
+        z_neck_base=z["neck_base"], z_chin=z_chin, z_crown=height,
+        upper_arm_length=upper_arm_length, forearm_length=forearm_length,
+        hand_length=hand_length,
+        upper_arm_radius=radius("upper_arm"),
+        forearm_radius=radius("forearm"),
+        hand_width=hand_length * 0.45, hand_thickness=hand_length * 0.18,
+        thigh_length=thigh_length, shin_length=shin_length,
+        foot_length=foot_length, foot_width=foot_width,
+        foot_height=foot_height,
+        thigh_radius=radius("thigh"), shin_radius=radius("shin"),
+        joint_shoulder=joint_shoulder, joint_elbow=joint_elbow,
+        joint_wrist=joint_wrist, joint_hip=joint_hip,
+        joint_knee=joint_knee, joint_ankle=joint_ankle,
+        overrides=overrides,
+    )

@@ -1,0 +1,135 @@
+# Parametric Character Factory
+
+MakeHuman's **idea**, rebuilt on our own terms.
+
+## Why not just use MakeHuman?
+
+MakeHuman is rigid in exactly the way that hurts automation: the
+proportions live inside a base mesh plus morph targets. You can move
+a slider, but you cannot ask *"how wide is this character's waist in
+metres, and which formula produced it?"* — and without that answer,
+wardrobe can only be faked by copying body faces and pushing them
+outward.
+
+This factory inverts that:
+
+1. **`measurements.py`** — every dimension is a named field produced
+   by a visible formula from `gender / age_years / muscle / weight /
+   height_m`. No mesh, no morphs, no hidden numbers.
+2. **`plan.py`** — the build is an explicit ordered plan, 13 steps,
+   each declaring dependencies/inputs/outputs. `validate_plan()`
+   proves nothing is skipped or out of order.
+3. **`wardrobe.py`** — every garment dimension is
+   `body measurement + named ease allowance`. A shirt is *calculated*,
+   not copied from the body. If the waist grows, the shirt grows,
+   by a formula you can read.
+4. **`blender_build.py`** — executes the plan step by step in Blender,
+   printing `STEP nn <id>` as it goes. Low-poly faceted style **by
+   construction** (lofted elliptical rings, 10–12 sides, flat
+   shading) — the decimated look, without decimating anyone's mesh.
+
+**Honest status: this is a v1 foundation, not a finished character.**
+Readable silhouette, real rig (clavicles, fingers, toes, jaw),
+fitted shirt/pants/shoes/hair with proven clearance, flat colours.
+Face identity, expressions, real garment patterns, hairstyles and
+animation are Phases 2–4 — see `PLAN.md`. Nothing is skipped between
+phases; each phase lists entry/exit criteria.
+
+## The measurement model (summary)
+
+| Input | Range | Effect |
+|---|---|---|
+| `gender` | 0.0 female … 1.0 male | shoulder/chest vs hip balance, derived height |
+| `age_years` | 2 … 90 | height (if not given), head-unit ratio, leg proportion |
+| `height_m` | 0.75 … 2.20, optional | overall scale; derived from age/gender if absent |
+| `muscle` | 0 … 1 | chest, shoulders, limb radii |
+| `weight` | 0 … 1 | waist, hips, torso depth, limb radii |
+| `overrides` | 0.70 … 1.40 | `head_scale`, `shoulder_scale`, `hip_scale`, `arm_length_scale`, `leg_length_scale` |
+| `colors` | hex strings | `skin`, `shirt`, `pants`, `shoes`, `hair`, `eyes`, `lips` |
+
+Proportions use the classical **head-unit system**: height ÷ head
+height is ~5.0 at age 4, ~5.75 at 7, ~7.5 for an adult — so a child
+is *not* a scaled-down adult (bigger head, shorter legs). Landmarks
+(ankle/knee/hip/waist/chest/shoulder/neck/chin/crown), torso
+widths/depths, limb lengths/radii and A-pose joint positions
+(arms 35° below horizontal) are all explicit fields on
+`Measurements`. Full formulas and reasoning are commented in
+`measurements.py`; every build also writes them to
+`measurements.json` so you can audit any character after the fact.
+
+## The build plan (13 steps, in order)
+
+`01_measure → 02_body → 03_head_face → 04_hands_feet → 05_rig →
+06_skin_weights → 07_shirt → 08_pants → 09_shoes → 10_hair →
+11_materials → 12_validate → 13_save`
+
+Wardrobe steps depend on `01_measure`, **not** on the body mesh —
+that is the whole point. Step 12 validates built height against
+measured height and proves garment clearance > 0 from the specs
+before anything is saved.
+
+## Try it — Windows / VS Code (PowerShell)
+
+Open your repo folder in VS Code, open the integrated terminal
+(`` Ctrl+` ``), then:
+
+```powershell
+# 1. Get this branch
+git fetch origin
+git checkout jeff/parametric-character-factory
+
+# 2. Run the pure-Python tests (no Blender needed)
+python -m unittest discover -s tests -v
+
+# 3. Build a character headless in Blender
+blender --background --factory-startup --python character_factory/blender_build.py -- --spec character_factory/example_spec.json --out build_output/hero
+
+# 4. Open the result in Blender GUI to inspect
+blender build_output/hero/character.blend
+```
+
+Try the other examples the same way:
+`character_factory/example_female.json`,
+`character_factory/example_child.json` (change `--out` too).
+
+**If `blender` is not on your PATH**, use the full path instead, e.g.:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" --background --factory-startup --python character_factory/blender_build.py -- --spec character_factory/example_spec.json --out build_output/hero
+& "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" build_output/hero/character.blend
+```
+
+(Adjust the version folder to your installed Blender.)
+
+What to inspect in the GUI: Outliner shows `Character` collection
+(Torso, Head, arms/legs, Shirt, Pants, Shoes, Hair, CharacterRig);
+select the rig, switch to Pose Mode, rotate `upper_arm.L` /
+`thigh.L` / `head` and watch the shirt/pants follow; check
+`build_output/hero/measurements.json` and `build_report.json` for
+the exact numbers behind what you're looking at.
+
+## Try it — macOS / Linux
+
+```bash
+git fetch origin
+git checkout jeff/parametric-character-factory
+python3 -m unittest discover -s tests -v
+blender --background --factory-startup --python character_factory/blender_build.py -- --spec character_factory/example_spec.json --out build_output/hero
+blender build_output/hero/character.blend
+```
+
+If Blender isn't on PATH on macOS:
+`/Applications/Blender.app/Contents/MacOS/Blender` in place of
+`blender`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `measurements.py` | The measurement model (pure Python) |
+| `plan.py` | The 13-step ordered build plan + validator |
+| `wardrobe.py` | Garment specs = body dims + named ease |
+| `blender_build.py` | Blender executor for the plan |
+| `example_*.json` | Adult male / adult female / child specs |
+| `../tests/test_character_factory.py` | Pure-Python test suite |
+| `PLAN.md` | Phased roadmap, nothing skipped |

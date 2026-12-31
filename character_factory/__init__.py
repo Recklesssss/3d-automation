@@ -1,0 +1,18 @@
+"""Parametric character factory.
+
+MakeHuman's idea, rebuilt on our own terms: explicit measurements
+(measurements.py), an explicit ordered build plan (plan.py), wardrobe
+derived from the same measurements (wardrobe.py), and a Blender
+builder that executes the plan step by step (blender_build.py).
+Low-poly faceted style by construction — no borrowed base mesh.
+"""
+
+from character_factory.measurements import Measurements, measure
+from character_factory.plan import PLAN, plan_as_text, validate_plan
+from character_factory.wardrobe import Wardrobe, wardrobe_for
+
+__all__ = [
+    "Measurements", "measure",
+    "PLAN", "plan_as_text", "validate_plan",
+    "Wardrobe", "wardrobe_for",
+]
