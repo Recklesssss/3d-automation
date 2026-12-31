@@ -1,0 +1,962 @@
+"""TRINITY KILLER — Blender scene builder (runs INSIDE Blender 5.1).
+
+Usage (repo root):
+    blender --background --factory-startup --python \
+        production/trinity_killer/build_scenes.py -- \
+        --out build_output/trinity_killer
+    ... add --horizontal for 1920x1080 instead of 1080x1920.
+
+Design: ONE .blend, ONE timeline. The 8 sets are built side by
+side along +X (40 m apart, local lights only — no sun, so sets do
+not light each other). 27 cameras, one per shot in shot_plan.py,
+bound to timeline markers; render the timeline and the edit cuts
+itself. Characters are spawned with the real character_factory
+builder steps 01-11 (same specs = same character every set;
+hands/finger shape untouched — posing is pose-bone rotation only).
+
+Defensive Blender 5.x API: cosmetic features (compositor glare,
+view transform names, Eevee settings) are getattr/try guarded so
+they can never crash the build; geometry/rig failures stay loud.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT = os.path.dirname(os.path.dirname(_HERE))
+for _p in (_REPO_ROOT, _HERE):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import bpy  # noqa: E402
+from mathutils import Euler, Matrix, Vector  # noqa: E402
+
+import shot_plan as sp  # noqa: E402
+from character_factory import blender_build as cf  # noqa: E402
+
+TIMELINE = sp.timeline()
+SHOT = {e["index"]: e for e in TIMELINE}
+TOTAL_FRAMES = TIMELINE[-1]["end_frame"]
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+_MATS = {}
+
+
+def mat(name, hex_color, roughness=0.85, emission=None, emission_strength=0.0):
+    if name in _MATS:
+        return _MATS[name]
+    m = bpy.data.materials.new(name)
+    try:
+        m.use_nodes = True
+    except Exception:
+        pass
+    bsdf = None
+    if m.node_tree:
+        for node in m.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                bsdf = node
+                break
+    rgb = cf._hex_to_linear(hex_color)
+    if bsdf:
+        cf._set_bsdf_input(bsdf, ("Base Color",), rgb)
+        cf._set_bsdf_input(bsdf, ("Roughness",), roughness)
+        if emission:
+            cf._set_bsdf_input(bsdf, ("Emission Color", "Emission"),
+                               cf._hex_to_linear(emission))
+            cf._set_bsdf_input(bsdf, ("Emission Strength",),
+                               emission_strength)
+    m.diffuse_color = rgb
+    _MATS[name] = m
+    return m
+
+
+def _link(obj, collection):
+    for coll in list(obj.users_collection):
+        coll.objects.unlink(obj)
+    collection.objects.link(obj)
+    return obj
+
+
+def box(collection, name, loc, size, material, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.dimensions = size
+    obj.rotation_euler = Euler(rot)
+    bpy.ops.object.transform_apply(location=False, rotation=False,
+                                   scale=True)
+    if material:
+        obj.data.materials.append(material)
+    return _link(obj, collection)
+
+
+def cyl(collection, name, loc, radius, depth, material, rot=(0, 0, 0),
+        vertices=12):
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=vertices, radius=radius, depth=depth, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.rotation_euler = Euler(rot)
+    if material:
+        obj.data.materials.append(material)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    return _link(obj, collection)
+
+
+def plane(collection, name, loc, size, material, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_plane_add(location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.dimensions = (size[0], size[1], 0)
+    obj.rotation_euler = Euler(rot)
+    bpy.ops.object.transform_apply(location=False, rotation=False,
+                                   scale=True)
+    if material:
+        obj.data.materials.append(material)
+    return _link(obj, collection)
+
+
+def empty(collection, name, loc):
+    obj = bpy.data.objects.new(name, None)
+    obj.location = loc
+    collection.objects.link(obj)
+    return obj
+
+
+def look_at(obj, target):
+    direction = Vector(target) - Vector(obj.location)
+    obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
+def light(collection, name, kind, loc, energy, color, target=None,
+          size=1.0, spot_deg=40.0):
+    data = bpy.data.lights.new(name, kind)
+    data.energy = energy
+    data.color = color
+    if kind == "AREA":
+        data.shape = "RECTANGLE"
+        data.size = size
+        data.size_y = size
+    if kind == "SPOT":
+        data.spot_size = math.radians(spot_deg)
+        data.spot_blend = 0.35
+    obj = bpy.data.objects.new(name, data)
+    obj.location = loc
+    collection.objects.link(obj)
+    if target:
+        look_at(obj, target)
+    return obj
+
+
+def key_loc_rot(obj, frame, loc=None, rot_z=None):
+    if loc is not None:
+        obj.location = loc
+        obj.keyframe_insert("location", frame=frame)
+    if rot_z is not None:
+        obj.rotation_euler.z = rot_z
+        obj.keyframe_insert("rotation_euler", frame=frame)
+
+
+def set_linear(obj):
+    """Linear interpolation on all fcurves (Blender 4.4+/5.x safe)."""
+    anim = obj.animation_data
+    if not anim or not anim.action:
+        return
+    fcurves = []
+    action = anim.action
+    if hasattr(action, "fcurves"):
+        fcurves = list(action.fcurves)
+    else:  # layered actions (4.4+)
+        try:
+            for layer in action.layers:
+                for strip in layer.strips:
+                    channelbag = getattr(strip, "channelbag", None)
+                    if channelbag:
+                        fcurves.extend(channelbag.fcurves)
+        except Exception:
+            pass
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+
+
+# ---------------------------------------------------------------------------
+# Characters via the real character_factory builder (steps 01-11)
+# ---------------------------------------------------------------------------
+def spawn_character(spec, prefix, collection):
+    ctx = {"spec": dict(spec), "out_dir": "", "collection": collection,
+           "objects": {}, "weight_plans": {}, "material_of": {},
+           "pending_rig": [], "rigged_objects": set()}
+    for step_id in ("01_measure", "02_body", "03_head_face",
+                    "04_hands_feet", "05_rig", "06_skin_weights",
+                    "07_top", "08_bottom", "09_shoes", "10_hair",
+                    "11_materials"):
+        cf.STEP_FUNCTIONS[step_id](ctx)
+    armature = ctx["armature"]
+    for obj in list(ctx["objects"].values()) + [armature]:
+        obj.name = f"{prefix}_{obj.name}"
+    armature.name = f"{prefix}_Rig"
+    armature.show_in_front = False
+    try:
+        armature.data.display_type = "STICK"
+    except Exception:
+        pass
+    return {"armature": armature, "m": ctx["m"], "objects": ctx["objects"],
+            "prefix": prefix}
+
+
+def rotate_pose_bone(char, bone_name, axis, deg):
+    """Rotate a pose bone about an armature-space axis through its
+    head. Using pb.matrix keeps this independent of bone roll."""
+    arm = char["armature"]
+    pb = arm.pose.bones.get(bone_name)
+    if pb is None:
+        return
+    bpy.context.view_layer.update()
+    head = Vector(pb.head)
+    rot = Matrix.Rotation(math.radians(deg), 4, axis)
+    pb.matrix = (Matrix.Translation(head) @ rot
+                 @ Matrix.Translation(-head) @ pb.matrix)
+    bpy.context.view_layer.update()
+
+
+def pose(char, kind, seat_h=0.45):
+    """Standing / sitting / arcade-playing poses. Pose-bone
+    rotations only — geometry (incl. locked hands) untouched."""
+    # Arms down from A-pose (board characters stand naturally).
+    rotate_pose_bone(char, "upper_arm.L", "Y", 46)
+    rotate_pose_bone(char, "upper_arm.R", "Y", -46)
+    if kind == "play":       # forearms forward onto cabinet controls
+        rotate_pose_bone(char, "upper_arm.L", "X", -18)
+        rotate_pose_bone(char, "upper_arm.R", "X", -18)
+        rotate_pose_bone(char, "forearm.L", "X", -38)
+        rotate_pose_bone(char, "forearm.R", "X", -38)
+    elif kind == "sit":
+        rotate_pose_bone(char, "thigh.L", "X", -82)
+        rotate_pose_bone(char, "thigh.R", "X", -82)
+        rotate_pose_bone(char, "shin.L", "X", 82)
+        rotate_pose_bone(char, "shin.R", "X", 82)
+        rotate_pose_bone(char, "forearm.L", "X", -30)
+        rotate_pose_bone(char, "forearm.R", "X", -30)
+        # Drop the whole rig so hips sit at seat height.
+        char["seat_drop"] = seat_h - char["m"].z_hip
+    elif kind == "gesture":  # Arthur: one open hand toward exit
+        rotate_pose_bone(char, "upper_arm.R", "X", -32)
+        rotate_pose_bone(char, "forearm.R", "X", -12)
+    char.setdefault("seat_drop", 0.0)
+    # Capture base pose for breathing/head keyframes.
+    arm = char["armature"]
+    char["base_pose"] = {}
+    for bone_name in ("chest", "head", "neck"):
+        pb = arm.pose.bones.get(bone_name)
+        if pb:
+            pb.rotation_mode = "QUATERNION"
+            char["base_pose"][bone_name] = pb.rotation_quaternion.copy()
+
+
+def place(char, loc, rot_z_deg=0.0):
+    arm = char["armature"]
+    arm.location = (loc[0], loc[1], loc[2] + char.get("seat_drop", 0.0))
+    arm.rotation_euler = Euler((0, 0, math.radians(rot_z_deg)))
+
+
+def breathe(char, frame_from, frame_to, amp_deg=0.7):
+    """Subtle chest breathing + head micro-drift. Global rule:
+    no unnecessary movement — this is the ceiling, not the floor."""
+    arm = char["armature"]
+    chest = arm.pose.bones.get("chest")
+    if chest is None or "chest" not in char.get("base_pose", {}):
+        return
+    base = char["base_pose"]["chest"]
+    frame = frame_from
+    phase = 0
+    while frame <= frame_to:
+        angle = math.radians(amp_deg) * (1 if phase % 2 == 0 else -1)
+        from mathutils import Quaternion
+        chest.rotation_quaternion = base @ Quaternion((1, 0, 0), angle)
+        chest.keyframe_insert("rotation_quaternion", frame=frame)
+        frame += 45  # 1.5 s half-breath at 30 fps
+        phase += 1
+    chest.rotation_quaternion = base
+
+
+def head_key(char, frame, pitch_deg=0.0, yaw_deg=0.0):
+    from mathutils import Quaternion
+    arm = char["armature"]
+    head = arm.pose.bones.get("head")
+    if head is None or "head" not in char.get("base_pose", {}):
+        return
+    head.rotation_quaternion = (
+        char["base_pose"]["head"]
+        @ Quaternion((1, 0, 0), math.radians(pitch_deg))
+        @ Quaternion((0, 0, 1), math.radians(yaw_deg)))
+    head.keyframe_insert("rotation_quaternion", frame=frame)
+
+
+# ---------------------------------------------------------------------------
+# Sets
+# ---------------------------------------------------------------------------
+def room_shell(coll, ox, w, d, h, wall_hex, floor_hex, name):
+    wall = mat(f"{name}_wall", wall_hex, 0.95)
+    floor = mat(f"{name}_floor", floor_hex, 0.6)
+    plane(coll, f"{name}_Floor", (ox, 0, 0), (w, d), floor)
+    box(coll, f"{name}_BackWall", (ox, d / 2, h / 2), (w, 0.15, h), wall)
+    box(coll, f"{name}_LeftWall", (ox - w / 2, 0, h / 2), (0.15, d, h), wall)
+    box(coll, f"{name}_RightWall", (ox + w / 2, 0, h / 2), (0.15, d, h), wall)
+    box(coll, f"{name}_Ceiling", (ox, 0, h), (w, d, 0.15), wall)
+
+
+def arcade_machine(coll, name, loc, rot_z, screen_hex, body_hex="#23242c"):
+    body = mat("arcade_body", body_hex, 0.7)
+    screen = mat(f"screen_{screen_hex}", "#101014", 0.3,
+                 emission=screen_hex, emission_strength=2.4)
+    trim = mat(f"trim_{screen_hex}", screen_hex, 0.5,
+               emission=screen_hex, emission_strength=0.7)
+    grp = empty(coll, name, loc)
+    grp.rotation_euler.z = rot_z
+    parts = [
+        box(coll, f"{name}_Body", (0, 0, 0.85), (0.72, 0.8, 1.7), body),
+        box(coll, f"{name}_Screen", (0, -0.36, 1.18), (0.56, 0.06, 0.62),
+            screen, rot=(math.radians(-12), 0, 0)),
+        box(coll, f"{name}_Marquee", (0, -0.34, 1.62), (0.66, 0.06, 0.2),
+            trim),
+        box(coll, f"{name}_Deck", (0, -0.48, 0.82), (0.66, 0.3, 0.07), body,
+            rot=(math.radians(10), 0, 0)),
+    ]
+    for part in parts:
+        part.parent = grp
+    return screen
+
+
+def build_arcade(coll, ox, cold=False):
+    room_shell(coll, ox, 13, 9, 3.4, "#1c1e26", "#14151c", "Arcade")
+    screens = []
+    palette = ["#22d3ee", "#e879f9", "#fbbf24", "#34d399", "#818cf8",
+               "#fb7185"]
+    for i, x in enumerate((-4.8, -3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6)):
+        screens.append(arcade_machine(
+            coll, f"Cabinet{i}", (ox + x, 3.4, 0), 0,
+            palette[i % len(palette)]))
+    for i, y in enumerate((1.6, 0.2, -1.2)):
+        screens.append(arcade_machine(
+            coll, f"CabinetSide{i}", (ox - 5.6, y, 0),
+            math.radians(90), palette[(i + 2) % len(palette)]))
+    # Exit door on the right wall + sign.
+    door_mat = mat("exit_door", "#2e3138", 0.8)
+    door = box(coll, "ExitDoor", (ox + 6.35, -0.6, 1.05),
+               (0.1, 1.05, 2.1), door_mat)
+    sign = mat("exit_sign", "#101014", 0.4, emission="#34d399",
+               emission_strength=2.0)
+    box(coll, "ExitSign", (ox + 6.3, -0.6, 2.32), (0.08, 0.7, 0.22), sign)
+    # Practicals: coloured points + dim ceiling areas.
+    cols = [(0.2, 0.8, 1.0), (1.0, 0.3, 0.9), (1.0, 0.7, 0.25)]
+    for i, x in enumerate((-3.5, 0.0, 3.5)):
+        light(coll, f"ArcadeGlow{i}", "POINT", (ox + x, 2.6, 2.0),
+              260 if not cold else 170, cols[i])
+    light(coll, "ArcadeCeiling", "AREA", (ox, -1, 3.3), 180,
+          (0.75, 0.82, 1.0) if cold else (0.9, 0.9, 1.0),
+          target=(ox, -1, 0), size=5)
+    light(coll, "ArcadeRim", "SPOT", (ox + 4.5, 4.0, 2.8), 500,
+          (0.6, 0.75, 1.0), target=(ox, 0, 1.2), spot_deg=50)
+    return screens, door
+
+
+def flicker(screen_mats, frame_from, frame_to):
+    for i, m in enumerate(screen_mats):
+        if not m.node_tree:
+            continue
+        bsdf = next((n for n in m.node_tree.nodes
+                     if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None or "Emission Strength" not in bsdf.inputs:
+            continue
+        sock = bsdf.inputs["Emission Strength"]
+        frame = frame_from + (i % 7)
+        while frame <= frame_to:
+            sock.default_value = 1.7 + 0.9 * ((frame // 9 + i) % 3) / 2
+            sock.keyframe_insert("default_value", frame=frame)
+            frame += 9
+
+
+def build_locked_room(coll, ox):
+    room_shell(coll, ox, 5.5, 5, 2.9, "#3a3f47", "#2c2f36", "LockedRoom")
+    bed_m = mat("bed_frame", "#4a4238", 0.8)
+    sheet = mat("sheet", "#b8bcc2", 0.95)
+    box(coll, "BedFrame", (ox - 1.6, 1.2, 0.28), (1.1, 2.3, 0.35), bed_m)
+    box(coll, "Mattress", (ox - 1.6, 1.2, 0.52), (1.02, 2.2, 0.16), sheet)
+    box(coll, "Pillow", (ox - 1.6, 2.05, 0.64), (0.62, 0.42, 0.13),
+        mat("pillow", "#d8dbe0", 0.95))
+    # Locked door with light slit beneath.
+    box(coll, "LockedDoor", (ox + 2.0, 2.42, 1.05), (1.0, 0.1, 2.1),
+        mat("locked_door", "#54483c", 0.8))
+    cyl(coll, "DoorHandle", (ox + 1.62, 2.32, 1.02), 0.028, 0.16,
+        mat("handle_metal", "#9a9da4", 0.35), rot=(math.radians(90), 0, 0))
+    slit = mat("door_slit", "#101014", 0.4, emission="#ffd9a0",
+               emission_strength=3.0)
+    box(coll, "DoorLightSlit", (ox + 2.0, 2.36, 0.025), (0.96, 0.05, 0.05),
+        slit)
+    # Cowboy pajamas folded neat on a chair — the held insert.
+    box(coll, "ChairSeat", (ox + 0.9, 0.4, 0.46), (0.46, 0.46, 0.06), bed_m)
+    for dx, dy in ((-0.19, -0.19), (0.19, -0.19), (-0.19, 0.19),
+                   (0.19, 0.19)):
+        box(coll, "ChairLeg", (ox + 0.9 + dx, 0.4 + dy, 0.23),
+            (0.05, 0.05, 0.46), bed_m)
+    pj = mat("pajamas", "#a8c4d8", 0.95)
+    pj_trim = mat("pajama_trim", "#7a4a3a", 0.9)
+    box(coll, "PajamasFolded", (ox + 0.9, 0.4, 0.545), (0.38, 0.34, 0.11), pj)
+    box(coll, "PajamasFoldTop", (ox + 0.9, 0.4, 0.615), (0.34, 0.3, 0.04), pj)
+    box(coll, "PajamaTrim", (ox + 0.9, 0.225, 0.58), (0.38, 0.02, 0.05),
+        pj_trim)
+    light(coll, "LockedKey", "SPOT", (ox - 0.5, -0.5, 2.8), 650,
+          (0.82, 0.88, 1.0), target=(ox - 0.8, 0.8, 0.6), spot_deg=55)
+    light(coll, "LockedFill", "POINT", (ox + 1.8, -1.6, 2.2), 28,
+          (0.7, 0.78, 1.0))
+    light(coll, "LockedRim", "SPOT", (ox + 2.2, 2.2, 2.4), 260,
+          (1.0, 0.85, 0.6), target=(ox - 1.4, 1.4, 0.9), spot_deg=40)
+
+
+def build_table_room(coll, ox, staged=False):
+    room_shell(coll, ox, 6, 5.5, 2.9, "#443c34", "#33291f", "TableRoom")
+    wood = mat("table_wood", "#6e5136", 0.75)
+    box(coll, "TableTop", (ox, 0, 0.74), (2.3, 1.35, 0.07), wood)
+    for dx, dy in ((-1.05, -0.58), (1.05, -0.58), (-1.05, 0.58),
+                   (1.05, 0.58)):
+        box(coll, "TableLeg", (ox + dx, dy, 0.36), (0.08, 0.08, 0.72), wood)
+    for side in (-1, 1):
+        box(coll, "ChairSeat", (ox, side * 1.05, 0.46), (0.48, 0.46, 0.06),
+            wood)
+        box(coll, "ChairBack", (ox, side * 1.28, 0.82), (0.48, 0.06, 0.78),
+            wood)
+    # Circular toy-train track: torus rails + ties.
+    rail = mat("track_rail", "#8a8d94", 0.35)
+    for radius in (0.52, 0.60):
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=radius, minor_radius=0.012,
+            major_segments=48, minor_segments=6,
+            location=(ox, 0, 0.80))
+        _link(bpy.context.active_object, coll).name = "TrackRail"
+        bpy.context.active_object.data.materials.append(rail)
+    tie_m = mat("track_tie", "#4a3421", 0.9)
+    for i in range(24):
+        a = 2 * math.pi * i / 24
+        box(coll, f"TrackTie{i}",
+            (ox + 0.56 * math.cos(a), 0.56 * math.sin(a), 0.79),
+            (0.16, 0.045, 0.018), tie_m, rot=(0, 0, a))
+    # Train on a rotating parent: loco + cab + two cars.
+    train = empty(coll, "TrainPivot", (ox, 0, 0.80))
+    loco_m = mat("train_red", "#8a2f2f", 0.55)
+    car_m = mat("train_blue", "#33527e", 0.55)
+    parts = [
+        box(coll, "LocoBody", (0.56, 0, 0.07), (0.09, 0.24, 0.09), loco_m),
+        box(coll, "LocoCab", (0.56, -0.07, 0.14), (0.1, 0.1, 0.09), loco_m),
+        cyl(coll, "LocoStack", (0.56, 0.09, 0.14), 0.022, 0.07,
+            mat("train_black", "#1c1c22", 0.5)),
+        box(coll, "Car1", (0.50, -0.24, 0.06), (0.09, 0.18, 0.08), car_m),
+        box(coll, "Car2", (0.40, -0.40, 0.06), (0.09, 0.18, 0.08), car_m),
+    ]
+    for part in parts:
+        part.parent = train
+    if staged:
+        # Staged-family objects Arthur arranges (scene 6).
+        box(coll, "ToyHouse", (ox - 0.85, 0.25, 0.86), (0.34, 0.3, 0.2),
+            mat("toy_house", "#c9b18a", 0.9))
+        box(coll, "ToyRoof", (ox - 0.85, 0.25, 1.0), (0.4, 0.36, 0.07),
+            mat("toy_roof", "#8a4a3a", 0.9))
+        frame = box(coll, "PhotoFrame", (ox + 0.85, 0.3, 0.9),
+                    (0.3, 0.03, 0.38), mat("photo_frame", "#2a2019", 0.6),
+                    rot=(math.radians(-10), 0, math.radians(-18)))
+        box(coll, "PhotoInner", (ox + 0.85, 0.285, 0.9), (0.24, 0.035, 0.31),
+            mat("photo_inner", "#d8cfc0", 0.9),
+            rot=(math.radians(-10), 0, math.radians(-18)))
+        for i, dx in enumerate((-0.3, 0.0, 0.3)):
+            cyl(coll, f"ToyFigure{i}", (ox + dx, -0.42, 0.85), 0.035, 0.16,
+                mat(f"toy_fig{i}", ["#b53a3a", "#33527e", "#4e7a52"][i],
+                    0.8))
+    # Warm practical island above table + cold rim.
+    cyl(coll, "LampShade", (ox, 0, 2.05), 0.34, 0.3,
+        mat("lamp_shade", "#2e2a26", 0.7), vertices=16)
+    bulb = mat("bulb", "#201408", 0.3, emission="#ffb45e",
+               emission_strength=4.0)
+    cyl(coll, "LampBulb", (ox, 0, 1.92), 0.07, 0.1, bulb)
+    light(coll, "TableKey", "POINT", (ox, 0, 1.85), 320, (1.0, 0.72, 0.42))
+    light(coll, "TableRim", "SPOT", (ox - 2.4, 2.4, 2.5), 300,
+          (0.65, 0.78, 1.0), target=(ox, 0.6, 1.0), spot_deg=45)
+    light(coll, "TableFill", "POINT", (ox + 2.2, -2.0, 2.0), 22,
+          (0.8, 0.85, 1.0))
+    return train
+
+
+def build_foundation(coll, ox):
+    ground = mat("site_ground", "#6e6258", 1.0)
+    plane(coll, "SiteGround", (ox, 0, 0), (26, 20), ground)
+    concrete = mat("concrete", "#9a9da0", 0.95)
+    wood = mat("formwork", "#8a6e4a", 0.9)
+    # Foundation slab + formwork + dark space beneath the edge.
+    box(coll, "FoundationSlab", (ox, 0.6, 0.55), (7.5, 5.5, 0.35), concrete)
+    box(coll, "UnderSlabDark", (ox, -2.05, 0.2), (7.5, 0.25, 0.4),
+        mat("under_dark", "#0c0c0e", 1.0))
+    for x in (-3.75, 3.75):
+        box(coll, "FormworkSide", (ox + x, 0.6, 0.45), (0.12, 5.6, 0.9), wood)
+    box(coll, "FormworkFront", (ox, -2.2, 0.45), (7.6, 0.12, 0.9), wood)
+    rebar = mat("rebar", "#5a4a42", 0.55)
+    for i in range(9):
+        cyl(coll, f"Rebar{i}", (ox - 3.2 + i * 0.8, -1.9, 0.75), 0.018,
+            1.1, rebar, vertices=8)
+    # House frame skeleton behind.
+    stud = mat("stud_wood", "#a8845c", 0.9)
+    for i in range(7):
+        box(coll, f"Stud{i}", (ox - 3.3 + i * 1.1, 3.1, 1.9),
+            (0.09, 0.09, 2.6), stud)
+    box(coll, "TopPlate", (ox, 3.1, 3.22), (7.0, 0.1, 0.12), stud)
+    box(coll, "GravelPile", (ox - 5.4, -1.5, 0.4), (1.8, 1.6, 0.8),
+        mat("gravel", "#7d7a74", 1.0))
+    box(coll, "MixerDrum", (ox + 5.2, -0.8, 0.75), (1.1, 1.1, 1.2),
+        mat("mixer", "#b56a2f", 0.7))
+    # Wet cement plane that rises to cover (shot 22).
+    cement = box(coll, "WetCement", (ox, -2.6, 0.12), (8.2, 1.6, 0.24),
+                 mat("wet_cement", "#7e8288", 0.45))
+    # Desaturated daylight: big soft area key + weak sky fill.
+    light(coll, "SiteKey", "AREA", (ox - 7, -6, 9), 2600,
+          (0.92, 0.94, 0.98), target=(ox, 0.6, 0.4), size=9)
+    light(coll, "SiteFill", "AREA", (ox + 8, -4, 6), 500,
+          (0.75, 0.82, 0.95), target=(ox, 0, 0.5), size=8)
+    light(coll, "SiteRim", "SPOT", (ox + 4, 7, 6), 1400,
+          (1.0, 0.9, 0.75), target=(ox, 0.6, 0.6), spot_deg=55)
+    return cement
+
+
+def build_family_room(coll, ox):
+    room_shell(coll, ox, 8.5, 6, 3.1, "#5a4c40", "#4a3a2c", "FamilyRoom")
+    sofa_m = mat("sofa", "#6e5a4a", 0.95)
+    box(coll, "SofaBase", (ox + 0.4, 2.2, 0.42), (2.6, 0.95, 0.55), sofa_m)
+    box(coll, "SofaBack", (ox + 0.4, 2.62, 0.85), (2.6, 0.28, 0.95), sofa_m)
+    box(coll, "Rug", (ox + 0.2, 0.4, 0.02), (3.6, 2.6, 0.035),
+        mat("rug", "#7a4a42", 1.0))
+    # Symbols, tasteful: bathtub (woman), tall window (mother),
+    # hammer resting on side table (father). Nothing graphic.
+    tub = mat("bathtub", "#d8dbe0", 0.35)
+    box(coll, "Bathtub", (ox - 3.1, 1.4, 0.42), (0.85, 1.9, 0.62), tub)
+    box(coll, "BathtubInner", (ox - 3.1, 1.4, 0.68), (0.68, 1.7, 0.1),
+        mat("bath_water", "#9ab8c4", 0.15))
+    box(coll, "Mirror", (ox - 3.95, 1.4, 1.7), (0.06, 0.9, 1.3),
+        mat("mirror", "#b8c8d0", 0.08))
+    window = mat("window_glow", "#202830", 0.3, emission="#ffe9c4",
+                 emission_strength=2.6)
+    box(coll, "TallWindow", (ox + 3.4, 2.9, 1.65), (1.25, 0.08, 2.5), window)
+    box(coll, "WindowFrameV", (ox + 3.4, 2.86, 1.65), (0.07, 0.1, 2.5),
+        mat("window_frame", "#3a322a", 0.8))
+    box(coll, "SideTable", (ox + 2.5, 0.9, 0.36), (0.65, 0.65, 0.72),
+        mat("side_table", "#5a4230", 0.8))
+    cyl(coll, "HammerHandle", (ox + 2.5, 0.9, 0.76), 0.02, 0.34,
+        mat("hammer_wood", "#a8845c", 0.85),
+        rot=(math.radians(90), 0, math.radians(24)), vertices=8)
+    box(coll, "HammerHead", (ox + 2.43, 1.05, 0.77), (0.13, 0.045, 0.045),
+        mat("hammer_steel", "#8a8d94", 0.35),
+        rot=(0, 0, math.radians(24)))
+    # Framed family photos, lamp practical.
+    for i, x in enumerate((-1.2, -0.4, 0.4, 1.2)):
+        box(coll, f"FamilyPhoto{i}", (ox + x, 2.9, 2.0), (0.55, 0.05, 0.7),
+            mat("photo_frame2", "#2a2019", 0.6))
+        box(coll, f"FamilyPhotoIn{i}", (ox + x, 2.87, 2.0),
+            (0.45, 0.05, 0.6), mat("photo_inner2", "#d8cfc0", 0.9))
+    cyl(coll, "FloorLampShade", (ox - 2.2, 2.3, 1.62), 0.26, 0.34,
+        mat("lamp_shade2", "#e8d9b8", 0.9, emission="#ffb45e",
+            emission_strength=0.9), vertices=16)
+    cyl(coll, "FloorLampPole", (ox - 2.2, 2.3, 0.8), 0.025, 1.6,
+        mat("lamp_pole", "#2a2019", 0.6))
+    light(coll, "FamilyKey", "POINT", (ox - 2.2, 2.0, 1.7), 300,
+          (1.0, 0.74, 0.45))
+    light(coll, "FamilyWindow", "AREA", (ox + 3.4, 2.7, 1.7), 650,
+          (1.0, 0.9, 0.72), target=(ox + 1.5, 0, 1.0), size=1.6)
+    light(coll, "FamilyFill", "POINT", (ox, -2.4, 2.4), 60,
+          (0.9, 0.85, 0.78))
+    light(coll, "FamilyRim", "SPOT", (ox - 3.6, 2.6, 2.7), 380,
+          (1.0, 0.82, 0.58), target=(ox - 2.6, 0.8, 1.1), spot_deg=45)
+
+
+# ---------------------------------------------------------------------------
+# Cameras: one per shot, keyframed dolly/track between two framings.
+# (start_loc, end_loc, start_target, end_target, fstop) in set-local
+# coords; set origin added at build time.
+# ---------------------------------------------------------------------------
+def _cam(scene, a, b, ta, tb, fstop=2.8):
+    return {"scene": scene, "a": a, "b": b, "ta": ta, "tb": tb,
+            "fstop": fstop}
+
+
+CAMERAS = {
+    1: _cam(1, (0.18, -0.62, 1.30), (0.10, -0.42, 1.28),
+            (0, 0, 1.24), (0, 0, 1.26), 1.8),
+    2: _cam(1, (0.10, -0.42, 1.28), (0.05, -0.34, 1.27),
+            (0, 0, 1.26), (0, 0, 1.27), 1.8),
+    3: _cam(2, (-4.6, -5.2, 2.3), (-1.6, -5.0, 1.9),
+            (0, 2.0, 1.1), (-0.8, 2.2, 1.0), 4.0),
+    4: _cam(2, (-1.6, -4.2, 1.7), (-0.4, -2.6, 1.45),
+            (-1.2, 2.6, 1.0), (-1.2, 2.8, 0.95), 2.8),
+    5: _cam(2, (-0.4, -3.4, 1.6), (1.4, -3.0, 1.62),
+            (2.6, 0.4, 1.45), (2.2, 0.2, 1.5), 2.8),
+    6: _cam(3, (-1.7, 1.15, 1.5), (-1.55, 0.95, 1.48),
+            (0.4, -0.4, 1.45), (0.1, -0.2, 1.45), 2.8),
+    7: _cam(3, (0.55, -1.15, 1.62), (0.45, -0.95, 1.60),
+            (-0.2, 0.1, 1.52), (-0.2, 0.1, 1.52), 1.8),
+    8: _cam(3, (-2.2, 1.9, 0.75), (-1.7, 1.5, 0.95),
+            (-0.6, 0.2, 1.25), (0.6, -0.3, 1.3), 2.8),
+    9: _cam(3, (-3.6, -4.6, 2.0), (-3.6, -4.6, 2.0),
+            (2.5, -0.4, 1.1), (4.5, -0.6, 1.1), 4.0),
+    10: _cam(4, (-1.35, 1.15, 1.02), (-1.42, 1.05, 1.0),
+             (-1.6, 1.75, 0.92), (-1.6, 1.8, 0.95), 1.8),
+    11: _cam(4, (-1.42, 0.6, 1.25), (-0.4, -2.6, 1.9),
+             (-1.2, 1.4, 0.8), (-0.3, 1.2, 0.8), 4.0),
+    12: _cam(4, (0.2, -0.6, 1.35), (0.5, -0.4, 1.3),
+             (2.0, 2.4, 1.0), (2.0, 2.4, 1.0), 2.8),
+    13: _cam(4, (0.25, -0.55, 1.05), (0.45, -0.25, 0.92),
+             (0.9, 0.4, 0.58), (0.9, 0.4, 0.58), 2.0),
+    14: _cam(5, (-1.15, -0.85, 0.92), (-0.75, -1.05, 0.90),
+             (0.3, 0.25, 0.82), (0.1, 0.45, 0.85), 2.0),
+    15: _cam(5, (-0.55, -1.85, 1.32), (-0.35, -1.7, 1.30),
+             (0, 1.05, 1.18), (0, 1.05, 1.2), 2.0),
+    16: _cam(5, (0.42, -0.35, 1.22), (0.36, -0.28, 1.21),
+             (0, -1.05, 1.12), (0, -1.05, 1.12), 1.8),
+    17: _cam(6, (-0.5, -2.15, 1.38), (-0.28, -1.55, 1.32),
+             (0, 1.05, 1.2), (0, 1.05, 1.22), 2.0),
+    18: _cam(6, (0.75, 0.15, 1.22), (0.62, 0.3, 1.12),
+             (0.25, 0.55, 0.82), (0.1, 0.5, 0.82), 1.8),
+    19: _cam(6, (0, -3.1, 1.45), (0, -2.9, 1.42),
+             (0, 0.4, 1.05), (0, 0.4, 1.05), 4.0),
+    20: _cam(7, (-8.5, -10.5, 4.2), (-7.0, -9.0, 3.6),
+             (0, 0.8, 0.8), (0, 0.8, 0.8), 5.6),
+    21: _cam(7, (-4.6, -6.4, 3.2), (-2.6, -4.6, 1.5),
+             (0, -0.6, 0.55), (0.4, -1.4, 0.4), 4.0),
+    22: _cam(7, (1.7, -4.3, 0.55), (1.2, -3.9, 0.42),
+             (0, -2.0, 0.3), (0, -2.2, 0.35), 2.8),
+    23: _cam(8, (-1.55, -0.7, 1.5), (-1.85, -0.55, 1.48),
+             (-3.0, 1.0, 1.25), (-3.0, 1.0, 1.25), 2.8),
+    24: _cam(8, (1.7, -0.5, 1.52), (2.0, -0.35, 1.5),
+             (3.2, 2.2, 1.35), (3.2, 2.2, 1.35), 2.8),
+    25: _cam(8, (1.15, -0.75, 1.42), (1.35, -0.55, 1.4),
+             (2.45, 0.85, 0.95), (2.45, 0.85, 0.95), 2.0),
+    26: _cam(8, (-0.4, -3.6, 1.7), (-0.2, -3.9, 1.75),
+             (0.3, 1.2, 1.05), (0.3, 1.2, 1.05), 4.0),
+    27: _cam(8, (-0.2, -3.9, 1.75), (-0.2, -6.4, 2.15),
+             (0.3, 1.2, 1.05), (0.3, 1.0, 1.0), 5.6),
+}
+
+
+def build_cameras(coll, focus_empty):
+    scene = bpy.context.scene
+    for entry in TIMELINE:
+        spec = CAMERAS[entry["index"]]
+        ox = sp.SET_ORIGINS[spec["scene"]]
+        data = bpy.data.cameras.new(f"Cam{entry['index']:02d}")
+        data.lens = entry["lens_mm"]
+        data.clip_start = 0.05
+        data.clip_end = 120
+        try:
+            data.dof.use_dof = True
+            data.dof.aperture_fstop = spec["fstop"]
+            data.dof.focus_object = focus_empty
+        except Exception:
+            pass
+        cam = bpy.data.objects.new(f"Cam{entry['index']:02d}", data)
+        coll.objects.link(cam)
+        for frame, loc_key, tgt_key in (
+                (entry["start_frame"], "a", "ta"),
+                (entry["end_frame"], "b", "tb")):
+            loc = spec[loc_key]
+            cam.location = (ox + loc[0], loc[1], loc[2])
+            tgt = spec[tgt_key]
+            look_at(cam, (ox + tgt[0], tgt[1], tgt[2]))
+            cam.keyframe_insert("location", frame=frame)
+            cam.keyframe_insert("rotation_euler", frame=frame)
+            focus_empty.location = (ox + tgt[0], tgt[1], tgt[2])
+            focus_empty.keyframe_insert("location", frame=frame)
+        marker = scene.timeline_markers.new(
+            f"S{entry['scene']}_{entry['index']:02d}", frame=entry["start_frame"])
+        marker.camera = cam
+
+
+# ---------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------
+def build(out_dir, horizontal=False):
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete()
+    for block in (bpy.data.meshes, bpy.data.cameras, bpy.data.lights):
+        pass  # orphan purge is cosmetic; skip for speed/safety
+    scene = bpy.context.scene
+    root = bpy.data.collections.new("TRINITY_KILLER")
+    scene.collection.children.link(root)
+    collections = {}
+    for s in range(1, 9):
+        coll = bpy.data.collections.new(
+            f"S{s:02d}_{sp.SCENE_TITLES[s].replace(' ', '_')}")
+        root.children.link(coll)
+        collections[s] = coll
+    cam_coll = bpy.data.collections.new("Cameras")
+    root.children.link(cam_coll)
+    focus = empty(cam_coll, "FocusTarget", (0, 0, 1.2))
+
+    chars = {}
+
+    def spawn(key, spec_key, scene_no, pose_kind, loc, rot_z=0.0,
+              seat_h=0.45):
+        print(f"  character {key} ({spec_key}) scene {scene_no}")
+        spec = (sp.CHARACTERS[spec_key] if spec_key in sp.CHARACTERS
+                else sp.BG_CAST[int(spec_key[2:])])
+        char = spawn_character(spec, key, collections[scene_no])
+        pose(char, pose_kind, seat_h=seat_h)
+        ox = sp.SET_ORIGINS[scene_no]
+        place(char, (ox + loc[0], loc[1], loc[2]), rot_z)
+        chars[key] = char
+        return char
+
+    # -- Scene 1: THE MARK -------------------------------------------
+    print("SET 1 THE MARK")
+    ox = sp.SET_ORIGINS[1]
+    plane(collections[1], "VoidFloor", (ox, 0, 0), (8, 8),
+          mat("void", "#0a0a0c", 1.0))
+    box(collections[1], "VoidBack", (ox, 1.6, 1.6), (8, 0.15, 3.4),
+        mat("void_wall", "#0d0d10", 1.0))
+    boy1 = spawn("S1Boy", "boy_arcade", 1, "stand", (0, 0, 0))
+    light(collections[1], "MarkKey", "SPOT", (ox + 0.35, -0.25, 2.9),
+          900, (1.0, 0.94, 0.85), target=(ox, 0, 1.22), spot_deg=26)
+    light(collections[1], "MarkFill", "POINT", (ox - 1.2, -1.4, 1.4),
+          6, (0.7, 0.78, 1.0))
+    light(collections[1], "MarkRim", "SPOT", (ox - 0.7, 1.3, 2.1), 500,
+          (0.75, 0.85, 1.0), target=(ox, 0, 1.3), spot_deg=32)
+    head_key(boy1, SHOT[1]["start_frame"], pitch_deg=4, yaw_deg=-7)
+    head_key(boy1, SHOT[2]["start_frame"] + 12, pitch_deg=0, yaw_deg=0)
+    head_key(boy1, SHOT[2]["end_frame"], pitch_deg=0, yaw_deg=0)
+    breathe(boy1, SHOT[1]["start_frame"], SHOT[2]["end_frame"], 0.5)
+
+    # -- Scene 2: THE ARCADE -----------------------------------------
+    print("SET 2 THE ARCADE")
+    screens, _door = build_arcade(collections[2], sp.SET_ORIGINS[2])
+    flicker(screens, SHOT[3]["start_frame"], SHOT[5]["end_frame"])
+    boy2 = spawn("S2Boy", "boy_arcade", 2, "play", (-1.2, 2.55, 0), 180)
+    arth2 = spawn("S2Arthur", "arthur", 2, "stand", (3.6, -1.6, 0), -35)
+    bg_spots = [(-3.6, 2.55, 180), (0.0, 2.55, 180), (2.4, 2.55, 180),
+                (-4.75, 0.2, 90), (1.2, 2.55, 180), (-2.4, 2.55, 180)]
+    for i, (x, y, rz) in enumerate(bg_spots):
+        bg = spawn(f"S2Bg{i}", f"bg{i}", 2, "play", (x, y, 0), rz)
+        breathe(bg, SHOT[3]["start_frame"], SHOT[5]["end_frame"],
+                amp_deg=1.1)
+    ox2 = sp.SET_ORIGINS[2]
+    key_loc_rot(arth2["armature"], SHOT[3]["start_frame"],
+                (ox2 + 3.6, -1.6, 0), math.radians(-35))
+    key_loc_rot(arth2["armature"], SHOT[5]["end_frame"],
+                (ox2 + 2.2, 0.1, 0), math.radians(-18))
+    set_linear(arth2["armature"])
+    breathe(boy2, SHOT[3]["start_frame"], SHOT[5]["end_frame"], 0.8)
+
+    # -- Scene 3: THE APPROACH (arcade again, colder) -----------------
+    print("SET 3 THE APPROACH")
+    screens3, door3 = build_arcade(collections[3], sp.SET_ORIGINS[3],
+                                   cold=True)
+    flicker(screens3, SHOT[6]["start_frame"], SHOT[9]["end_frame"])
+    boy3 = spawn("S3Boy", "boy_arcade", 3, "play", (-1.2, 2.55, 0), 180)
+    arth3 = spawn("S3Arthur", "arthur", 3, "gesture", (0.6, 0.6, 0), 125)
+    ox3 = sp.SET_ORIGINS[3]
+    # Arthur approaches, speaks, gestures; boy stands and follows.
+    key_loc_rot(arth3["armature"], SHOT[6]["start_frame"],
+                (ox3 + 1.5, -0.6, 0), math.radians(140))
+    key_loc_rot(arth3["armature"], SHOT[6]["end_frame"],
+                (ox3 + 0.15, 0.85, 0), math.radians(155))
+    key_loc_rot(arth3["armature"], SHOT[8]["end_frame"],
+                (ox3 + 2.4, -0.2, 0), math.radians(-105))
+    key_loc_rot(arth3["armature"], SHOT[9]["end_frame"],
+                (ox3 + 5.9, -0.6, 0), math.radians(-90))
+    set_linear(arth3["armature"])
+    key_loc_rot(boy3["armature"], SHOT[6]["start_frame"],
+                (ox3 - 1.2, 2.55, 0), math.radians(180))
+    key_loc_rot(boy3["armature"], SHOT[8]["start_frame"],
+                (ox3 - 1.2, 2.35, 0), math.radians(150))
+    key_loc_rot(boy3["armature"], SHOT[9]["start_frame"],
+                (ox3 + 0.8, 0.6, 0), math.radians(-100))
+    key_loc_rot(boy3["armature"], SHOT[9]["end_frame"],
+                (ox3 + 5.55, -0.6, 0), math.radians(-90))
+    set_linear(boy3["armature"])
+    head_key(boy3, SHOT[8]["start_frame"], pitch_deg=-14)  # looks up
+    head_key(boy3, SHOT[8]["end_frame"], pitch_deg=-6)
+    # Door closes at the end of shot 9 (cut to black).
+    door3.rotation_euler.z = math.radians(-38)
+    door3.keyframe_insert("rotation_euler", frame=SHOT[9]["end_frame"] - 14)
+    door3.rotation_euler.z = 0.0
+    door3.keyframe_insert("rotation_euler", frame=SHOT[9]["end_frame"])
+
+    # -- Scene 4: THE LOCKED ROOM -------------------------------------
+    print("SET 4 THE LOCKED ROOM")
+    build_locked_room(collections[4], sp.SET_ORIGINS[4])
+    boy4 = spawn("S4Boy", "boy_arcade", 4, "sit", (-1.6, 1.55, 0), 0,
+                 seat_h=0.60)
+    head_key(boy4, SHOT[10]["start_frame"], pitch_deg=16)   # waking
+    head_key(boy4, SHOT[11]["start_frame"], pitch_deg=2, yaw_deg=18)
+    head_key(boy4, SHOT[12]["start_frame"], pitch_deg=0, yaw_deg=-24)
+    head_key(boy4, SHOT[13]["start_frame"], pitch_deg=10, yaw_deg=-10)
+    head_key(boy4, SHOT[13]["end_frame"], pitch_deg=12, yaw_deg=-6)
+    breathe(boy4, SHOT[10]["start_frame"], SHOT[13]["end_frame"], 0.9)
+
+    # -- Scenes 5-6: TOY TRAIN / PLAYING HOUSE ------------------------
+    for scene_no, staged, boy_key in ((5, False, "boy_pajamas"),
+                                      (6, True, "boy_pajamas")):
+        print(f"SET {scene_no} {sp.SCENE_TITLES[scene_no]}")
+        train = build_table_room(collections[scene_no],
+                                 sp.SET_ORIGINS[scene_no], staged=staged)
+        boy = spawn(f"S{scene_no}Boy", boy_key, scene_no, "sit",
+                    (0, -1.05, 0), 180, seat_h=0.49)
+        arth = spawn(f"S{scene_no}Arthur", "arthur", scene_no, "sit",
+                     (0, 1.05, 0), 0, seat_h=0.49)
+        first = 14 if scene_no == 5 else 17
+        last = 16 if scene_no == 5 else 19
+        # Train circles continuously; slows in scene 6.
+        turns = 2.2 if scene_no == 5 else 1.1
+        train.rotation_euler.z = 0
+        train.keyframe_insert("rotation_euler",
+                              frame=SHOT[first]["start_frame"])
+        train.rotation_euler.z = math.radians(360 * turns)
+        train.keyframe_insert("rotation_euler",
+                              frame=SHOT[last]["end_frame"])
+        set_linear(train)
+        breathe(arth, SHOT[first]["start_frame"], SHOT[last]["end_frame"],
+                0.45)
+        breathe(boy, SHOT[first]["start_frame"], SHOT[last]["end_frame"],
+                0.7)
+        if scene_no == 5:
+            head_key(boy, SHOT[15]["start_frame"], pitch_deg=12)
+            head_key(boy, SHOT[16]["start_frame"] + 16, pitch_deg=-2)
+            head_key(boy, SHOT[16]["end_frame"], pitch_deg=0)
+        else:
+            head_key(arth, SHOT[17]["start_frame"], pitch_deg=8)
+            head_key(arth, SHOT[18]["start_frame"], pitch_deg=16)
+            head_key(arth, SHOT[19]["start_frame"], pitch_deg=2)
+
+    # -- Scene 7: THE FOUNDATION --------------------------------------
+    print("SET 7 THE FOUNDATION")
+    cement = build_foundation(collections[7], sp.SET_ORIGINS[7])
+    cement.location.z = 0.12
+    cement.keyframe_insert("location", frame=SHOT[22]["start_frame"])
+    cement.location.z = 0.62
+    cement.keyframe_insert("location", frame=SHOT[22]["end_frame"])
+    set_linear(cement)
+
+    # -- Scene 8: THE FAMILY ------------------------------------------
+    print("SET 8 THE FAMILY")
+    build_family_room(collections[8], sp.SET_ORIGINS[8])
+    spawn("S8Woman", "woman", 8, "stand", (-2.55, 1.0, 0), 35)
+    spawn("S8Mother", "mother", 8, "stand", (3.05, 2.05, 0), -160)
+    spawn("S8Father", "father", 8, "sit", (2.45, 0.15, 0), 180,
+          seat_h=0.45)
+    arth8 = spawn("S8Arthur", "arthur", 8, "stand", (-0.7, 0.9, 0), -12)
+    boy8 = spawn("S8Boy", "boy_pajamas", 8, "stand", (0.15, 0.55, 0), 8)
+    for char in (arth8, boy8):
+        breathe(char, SHOT[23]["start_frame"], SHOT[27]["end_frame"], 0.45)
+    head_key(boy8, SHOT[26]["start_frame"], pitch_deg=10)
+    head_key(boy8, SHOT[27]["end_frame"], pitch_deg=12)
+
+    # -- Cameras, timeline, render ------------------------------------
+    print("CAMERAS + TIMELINE")
+    build_cameras(cam_coll, focus)
+    scene.frame_start = 1
+    scene.frame_end = TOTAL_FRAMES
+    scene.render.fps = sp.FPS
+    res = (sp.RESOLUTION_HORIZONTAL if horizontal
+           else sp.RESOLUTION_VERTICAL)
+    scene.render.resolution_x, scene.render.resolution_y = res
+    scene.render.resolution_percentage = 100
+    for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+        try:
+            scene.render.engine = engine
+            break
+        except Exception:
+            continue
+    eevee = getattr(scene, "eevee", None)
+    if eevee is not None:
+        for attr, value in (("use_raytracing", True),
+                            ("use_shadow", True),
+                            ("shadow_ray_count", 2),
+                            ("use_volumetric_lights", False)):
+            if hasattr(eevee, attr):
+                try:
+                    setattr(eevee, attr, value)
+                except Exception:
+                    pass
+    try:
+        scene.view_settings.view_transform = "AgX"
+        scene.view_settings.look = "Medium High Contrast"
+    except Exception:
+        pass
+    # Fade to black over the final hold (exposure keys; loop point).
+    vs = scene.view_settings
+    vs.exposure = 0.0
+    vs.keyframe_insert("exposure", frame=1)
+    vs.keyframe_insert("exposure", frame=SHOT[27]["start_frame"] + 45)
+    vs.exposure = -7.0
+    vs.keyframe_insert("exposure", frame=SHOT[27]["end_frame"])
+    vs.exposure = 0.0
+    # World: near black so sets read by their own lights.
+    world = bpy.data.worlds.new("TrinityWorld")
+    scene.world = world
+    try:
+        world.use_nodes = True
+        bg = next(n for n in world.node_tree.nodes
+                  if n.type == "BACKGROUND")
+        bg.inputs[0].default_value = (0.004, 0.004, 0.006, 1.0)
+        bg.inputs[1].default_value = 1.0
+    except Exception:
+        pass
+    # Compositor glare/bloom for arcade practicals (defensive:
+    # node names changed across 4.2+/5.x; failure = no bloom).
+    try:
+        scene.use_nodes = True
+        tree = scene.node_tree
+        tree.nodes.clear()
+        rl = tree.nodes.new("CompositorNodeRLayers")
+        glare = tree.nodes.new("CompositorNodeGlare")
+        for attr, value in (("glare_type", "BLOOM"), ("quality", "HIGH"),
+                            ("threshold", 0.85), ("mix", -0.55)):
+            if hasattr(glare, attr):
+                try:
+                    setattr(glare, attr, value)
+                except Exception:
+                    pass
+        comp = tree.nodes.new("CompositorNodeComposite")
+        tree.links.new(rl.outputs["Image"], glare.inputs["Image"])
+        tree.links.new(glare.outputs["Image"], comp.inputs["Image"])
+    except Exception as exc:
+        print(f"  compositor glare skipped ({exc})")
+    scene.render.filepath = os.path.join(
+        os.path.abspath(out_dir), "frames", "tk_")
+    scene.render.image_settings.file_format = "PNG"
+    scene.frame_set(1)
+    if scene.timeline_markers:
+        scene.camera = scene.timeline_markers[0].camera
+
+    os.makedirs(out_dir, exist_ok=True)
+    blend_path = os.path.join(os.path.abspath(out_dir),
+                              "trinity_killer.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+    print(f"    saved {blend_path}")
+    print(f"    {len(TIMELINE)} shots, {TOTAL_FRAMES} frames, "
+          f"{sp.total_runtime_s():.1f}s @ {sp.FPS}fps, {res[0]}x{res[1]}")
+    print("BUILD OK")
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Trinity Killer builder")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--horizontal", action="store_true")
+    args = parser.parse_args(argv)
+    problems = sp.validate()
+    if problems:
+        raise RuntimeError(f"shot plan invalid: {problems}")
+    build(args.out, horizontal=args.horizontal)
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
