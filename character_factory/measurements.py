@@ -63,6 +63,16 @@ _HEAD_UNITS_TABLE = (
     (14.0, 7.2),
     (18.0, 7.5),
 )
+# v9 (board close study): board figures are stylized ~6.5-7 heads,
+# head reads larger. proportion_style selects the table; landmarks
+# below recompute from the bigger head (chin/neck/face/hair), body
+# landmarks stay height fractions so wardrobe still derives cleanly.
+PROPORTION_STYLES = ("realistic", "stylized")
+_HEAD_UNITS_STYLIZED = (
+    (4.0, 4.6), (6.0, 5.0), (8.0, 5.5), (10.0, 5.9),
+    (12.0, 6.25), (14.0, 6.55), (18.0, 6.8),
+)
+OUTER_SLEEVE_STYLES = ("full", "rolled")  # board jacket: rolled 3/4
 
 # Typical standing height (m) by age, female and male columns.
 # Rough population medians; only used when height_m is not supplied.
@@ -170,20 +180,21 @@ FACE_JAW_Z = 0.16          # jaw angle
 FACE_EYE_Z = 0.53          # eye centre line (~half head height)
 FACE_BROW_Z = 0.605        # brow line, close to eyes (v5: was 0.63)
 FACE_EAR_Z = 0.49          # ear centre ~ eye/nose span
-EYE_WIDTH_RATIO = 0.23     # eye width / head width (v5: was 0.19)
-EYE_HEIGHT_RATIO = 0.085   # eye height / head height (v5: was 0.060)
+EYE_WIDTH_RATIO = 0.24     # v9: angular rectangular board eyes     # eye width / head width (v5: was 0.19)
+EYE_HEIGHT_RATIO = 0.078    # v9: flatter rectangle, not round   # eye height / head height (v5: was 0.060)
 EYE_CENTER_X_RATIO = 0.235  # eye centre offset / head width
 EYE_PROTRUSION = 0.002     # iris stands this proud of face plane (m)
 EYE_INSET_RATIO = 0.035    # eye centre behind face plane / head depth
 IRIS_WIDTH_RATIO = 0.58    # iris width / eye width (v5: bigger iris)
-BROW_WIDTH_RATIO = 0.27    # brow length / head width (v5: was 0.24)
-NOSE_WIDTH_RATIO = 0.26    # nose base width / head width (v5: 0.21)
+BROW_WIDTH_RATIO = 0.29     # v9: very thick/long board brows    # brow length / head width (v5: was 0.24)
+NOSE_WIDTH_RATIO = 0.24     # v9: straighter, less trapezoid    # nose base width / head width (v5: 0.21)
 NOSE_PROJECTION_RATIO = 0.18  # tip projection / head depth
 MOUTH_WIDTH_RATIO = 0.43   # mouth width / head width (v5: was 0.36)
 EAR_HEIGHT_RATIO = 0.26    # ear height / head height (v5: was 0.30)
 HAIR_VOLUME_RATIOS = {     # hair above crown / head height
     # v6 G40: board 0.14-0.18; v5 swept 0.20 read as a helmet.
-    "swept": 0.16, "short": 0.07, "ponytail": 0.11, "bun": 0.12,
+    # v9: board quiff is substantial; swept to top of board range.
+    "swept": 0.18, "short": 0.08, "ponytail": 0.12, "bun": 0.13,
     "bald": 0.0,
 }
 
@@ -238,6 +249,27 @@ def detail_density(level: str) -> dict:
     return dict(DETAIL_DENSITY[level])
 
 
+# v9 shading policy (G57): v8 screenshot showed flat facets because
+# (1) a stray module-level _density(ctx) line crashed the builder at
+# import, so the opened .blend was the previous v7 build, and
+# (2) WeightedNormal keep_sharp/FACE_AREA_WITH_ANGLE can re-facet.
+# Policy: plain smooth polygons + Blender 4.1+ Smooth-by-Angle op
+# (defensive), NO WeightedNormal, clear custom split normals.
+SHADING_POLICY = {
+    level: dict(use_smooth=True, weighted_normal=False,
+                clear_custom_normals=True,
+                smooth_by_angle_deg=DETAIL_DENSITY[level]["smooth_angle_deg"],
+                box_flat=True)
+    for level in DETAIL_LEVELS
+}
+
+
+def shading_policy(level: str) -> dict:
+    if level not in SHADING_POLICY:
+        raise ValueError(f"detail_level must be one of {DETAIL_LEVELS}, got {level!r}")
+    return dict(SHADING_POLICY[level])
+
+
 def estimated_loft_faces(sides: int, rings: int) -> int:
     """Quad faces in an open loft (caps excluded) — poly budgeting."""
     return sides * max(0, rings - 1)
@@ -250,7 +282,8 @@ SKIRT_LENGTHS = ("knee", "midi", "long")
 # down (angry). mouth_curve: + corners up (smile), - corners down.
 EXPRESSIONS = {
     "neutral":   {"brow_angle_deg": 0.0, "brow_height": 0.0,
-                  "eyelid_openness": 0.95, "mouth_curve": 0.0,
+                  # v9: slight corner lift, board neutral is not a slit
+                  "eyelid_openness": 0.95, "mouth_curve": 0.18,
                   "mouth_width_scale": 1.0, "mouth_open": 0.0},
     "smile":     {"brow_angle_deg": 4.0, "brow_height": 0.06,
                   "eyelid_openness": 0.82, "mouth_curve": 1.0,
@@ -382,6 +415,8 @@ class Measurements:
     tucked_top: bool            # v7: tee ends inside waistband
     skirt_length: str           # v7: knee/midi/long (skirt only)
     detail_level: str           # v8: low/medium/high density+detail
+    proportion_style: str       # v9: realistic 7.5 / stylized 6.8 heads
+    outer_sleeve: str           # v9: full / rolled (board jacket)
     brow_angle_deg: float
     brow_height_offset: float   # fraction of head height
     eyelid_openness: float
@@ -498,6 +533,9 @@ def measure(spec: dict) -> Measurements:
     bottom_style = _choice("bottom_style", "jeans", BOTTOM_STYLES)
     skirt_length = _choice("skirt_length", "midi", SKIRT_LENGTHS)
     detail_level = _choice("detail_level", "medium", DETAIL_LEVELS)
+    proportion_style = _choice("proportion_style", "realistic",
+                               PROPORTION_STYLES)
+    outer_sleeve = _choice("outer_sleeve", "full", OUTER_SLEEVE_STYLES)
     tucked_top = spec.get("tucked", False)
     if not isinstance(tucked_top, bool):
         raise ValueError(f"tucked must be true/false, got {tucked_top!r}")
@@ -517,7 +555,9 @@ def measure(spec: dict) -> Measurements:
     w_adj = weight - 0.5
 
     # --- Head: head-unit system. --------------------------------------
-    head_units = _interp_table(_HEAD_UNITS_TABLE, age)
+    head_units = _interp_table(
+        _HEAD_UNITS_STYLIZED if proportion_style == "stylized"
+        else _HEAD_UNITS_TABLE, age)
     head_height = height / head_units * overrides.get("head_scale", 1.0)
     # Male heads are marginally wider relative to height.
     head_width = head_height * HEAD_WIDTH_RATIO * _lerp(0.97, 1.03, gender)
@@ -588,8 +628,8 @@ def measure(spec: dict) -> Measurements:
     elder = min(1.0, max(0.0, (age - 50.0) / 30.0))
     eye_width = head_width * EYE_WIDTH_RATIO * _lerp(1.18, 1.0, adult)
     eye_height = head_height * EYE_HEIGHT_RATIO * _lerp(1.25, 1.0, adult)
-    jaw_half = head_width / 2 * _lerp(0.66, 0.85, adult) \
-        * _lerp(0.95, 1.03, gender)  # v5 G32: stronger jaw
+    jaw_half = head_width / 2 * _lerp(0.66, 0.88, adult) \
+        * _lerp(0.95, 1.03, gender)  # v9: strong board jaw
     cheek_half = head_width / 2 * _lerp(0.99, 0.97, adult) \
         * (1.0 + 0.10 * w_adj)
     face = dict(
@@ -601,7 +641,7 @@ def measure(spec: dict) -> Measurements:
         eye_protrusion=EYE_PROTRUSION,
         brow_z=z_chin + head_height * (FACE_BROW_Z - 0.02 * elder),
         brow_width=head_width * BROW_WIDTH_RATIO,
-        brow_thickness=head_height * _lerp(0.040, 0.055, gender),
+        brow_thickness=head_height * _lerp(0.046, 0.066, gender),  # v9 thick
         iris_width=eye_width * IRIS_WIDTH_RATIO,
         iris_height=eye_height * 0.84,
         brow_base_angle_deg=_lerp(5.0, 9.0, gender) * adult,
@@ -629,7 +669,8 @@ def measure(spec: dict) -> Measurements:
         accessory=accessory, expression=expression,
         top_style=top_style, bottom_style=bottom_style,
         tucked_top=tucked_top, skirt_length=skirt_length,
-        detail_level=detail_level,
+        detail_level=detail_level, proportion_style=proportion_style,
+        outer_sleeve=outer_sleeve,
         brow_angle_deg=expr["brow_angle_deg"],
         brow_height_offset=expr["brow_height"],
         eyelid_openness=expr["eyelid_openness"],
