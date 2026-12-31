@@ -26,6 +26,14 @@ eyes, thick angled brows, shorter/wider nose, wider fuller mouth,
 stronger jaw/chin, tucked ears), crew-neck collar, straight hem
 band, rounded sleeve cap. The grey diamond on the v4 palm was the
 hand BONE display, not a material bug — Palm material is skin.
+v6 (G36-G40, Bruk's v5 screenshots; face kept, hands LOCKED):
+v5's overlapping hair masses read as a chunky helmet, so hair is
+now ONE continuous lofted mesh from wardrobe.hair_surface_points
+(angle-varying edge: diagonal fringe, temple recess, sideburn
+dip, nape drop; crown forward/up at front), smaller (1.065x head
+width, 0.16 HH volume). Collar skin ring fixed (7mm neckline,
+collar-base ring, no torso top cap disc); hip skin fixed (shirt
+hip ring, pants leg clears thigh skin).
 """
 
 from __future__ import annotations
@@ -47,7 +55,8 @@ from mathutils import Vector  # noqa: E402
 
 from character_factory.measurements import measure  # noqa: E402
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
-from character_factory.wardrobe import wardrobe_for  # noqa: E402
+from character_factory.wardrobe import (hair_surface_points,
+                                        wardrobe_for)  # noqa: E402
 
 # Ring resolutions: low-poly by construction.
 TORSO_SIDES = 16  # v5 G35: soften armor facets
@@ -60,7 +69,7 @@ DEFAULT_COLORS = {
     "shirt": "#3f6fb5",
     "pants": "#333a45",
     "shoes": "#222222",
-    "hair": "#2b1d12",
+    "hair": "#1f140d",  # v6 G37: darker, less grey wash
     "eyes": "#1a1a1a",
     "eye_white": "#f2ede6",
     "skin_shadow": "#a8744f",
@@ -290,9 +299,12 @@ def step_02_body(ctx):
         (m.z_shoulder, m.shoulder_width * 0.42, m.chest_depth * 0.44),
         ((m.z_shoulder + m.z_neck_base) / 2,
          m.neck_radius * 1.9, m.neck_radius * 1.55),  # v3: under shirt slope
-        (m.z_neck_base, m.neck_radius * 1.45, m.neck_radius * 1.45),
+        # v6 G38: top ring tucked under the collar-base ring; the
+        # v5 1.45x ring + cap disc showed as a skin ring in collar.
+        (m.z_neck_base, m.neck_radius * 1.22, m.neck_radius * 1.22),
     ]
-    obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings), TORSO_SIDES)
+    obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings),
+                              TORSO_SIDES, cap_end=False)
     plan_weights(ctx, obj, ring_weights(ring_idx, [
         {"hips": 1.0}, {"hips": 0.8, "spine": 0.2}, {"spine": 1.0},
         {"chest": 1.0}, {"chest": 0.85, "neck": 0.15},
@@ -781,9 +793,10 @@ def step_07_shirt(ctx):
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
     plan_weights(ctx, obj, ring_weights(ring_idx, [
         {"hips": 0.7, "spine": 0.3}, {"hips": 0.6, "spine": 0.4},
-        {"spine": 1.0},
+        {"hips": 0.4, "spine": 0.6}, {"spine": 1.0},
         {"spine": 0.5, "chest": 0.5}, {"chest": 1.0},
         {"chest": 1.0}, {"chest": 0.7, "neck": 0.3},
+        {"chest": 0.4, "neck": 0.6},
         {"neck": 0.7, "chest": 0.3}, {"neck": 1.0},
     ], len(obj.data.vertices)))
     apply_rig(ctx, obj)
@@ -861,7 +874,7 @@ def step_08_pants(ctx):
         top = (hip[0], hip[1], m.z_hip + m.thigh_radius * 0.55)
         calf = lerp_point(knee, ankle, 0.28)
         obj, ring_idx = make_loft(ctx, f"PantsLeg.{side}", limb_sections([
-            (top, pants.thigh_radius * 0.96),
+            (top, pants.thigh_radius),  # v6 G39: was 0.96x, thigh skin poked through
             (lerp_point(hip, knee, 0.42), pants.thigh_radius),
             (knee, pants.knee_radius),
             (calf, pants.calf_radius),
@@ -921,140 +934,54 @@ def step_09_shoes(ctx):
         ctx["material_of"][sole.name] = "shoes"
 
 
-def _loft_polygons(ctx, name, sections):
-    """Loft equal-length polygon sections into a closed faceted mass.
+def _hair_continuous(ctx):
+    """Hair as ONE continuous sculpted loft (v6, gaps G36/G40).
 
-    v5 G28: hair is overlapping sculpted masses, not a ring loft —
-    each mass is a polygon loft with capped ends, flat shaded.
+    All points from wardrobe.hair_surface_points: angle-varying
+    hairline edge (diagonal fringe, recessed temples, sideburn
+    dip, nape drop) lofted to a crown ring offset forward/up at
+    the front (quiff), underside tucked inside the head. Single
+    closed faceted mesh — v5's five overlapping capped masses
+    showed chunk seams and read as a helmet in Bruk's screenshots.
+    Same base for swept/short/ponytail/bun; profile parameters
+    differ per style. Front is -Y.
     """
+    m, hair = ctx["m"], ctx["wardrobe"].hair
+    rings_pts, top_center, underside_center = \
+        hair_surface_points(m, hair)
     verts, faces, rings = [], [], []
-    for section in sections:
+    for ring_pts in rings_pts:
         ring = []
-        for point in section:
+        for point in ring_pts:
             ring.append(len(verts))
             verts.append(tuple(point))
         rings.append(ring)
-    n = len(sections[0])
-    for r in range(len(rings) - 1):
-        for i in range(n):
-            j = (i + 1) % n
+    sides = hair.sides
+    # Loft edge -> crown (rings[0..-2]); last ring is the tuck.
+    for r in range(len(rings) - 2):
+        for i in range(sides):
+            j = (i + 1) % sides
             faces.append((rings[r][i], rings[r][j],
                           rings[r + 1][j], rings[r + 1][i]))
-    for ring, flip in ((rings[0], True), (rings[-1], False)):
-        c = len(verts)
-        verts.append(tuple(sum(v[i] for v in
-                               (verts[k] for k in ring)) / n
-                           for i in range(3)))
-        for i in range(n):
-            j = (i + 1) % n
-            faces.append((c, ring[j], ring[i]) if flip
-                         else (c, ring[i], ring[j]))
-    obj = make_custom_mesh(ctx, name, verts, faces)
+    # Crown fan.
+    c = len(verts)
+    verts.append(tuple(top_center))
+    for i in range(sides):
+        faces.append((c, rings[-2][i], rings[-2][(i + 1) % sides]))
+    # Edge -> underside tuck ring, then underside fan (inside head).
+    for i in range(sides):
+        j = (i + 1) % sides
+        faces.append((rings[0][j], rings[0][i],
+                      rings[-1][i], rings[-1][j]))
+    c = len(verts)
+    verts.append(tuple(underside_center))
+    for i in range(sides):
+        faces.append((c, rings[-1][(i + 1) % sides], rings[-1][i]))
+    obj = make_custom_mesh(ctx, "Hair", verts, faces)
     plan_weights(ctx, obj, uniform_weights(obj, "head"))
     apply_rig(ctx, obj)
-    ctx["material_of"][name] = "hair"
+    ctx["material_of"]["Hair"] = "hair"
     return obj
-
-
-def _hair_masses(ctx):
-    """Sculpted hair: top + diagonal fringe + tapered sides + back.
-
-    All dimensions from wardrobe HairSpec mass parameters (v5 G28).
-    Front is -Y. The fringe hairline is asymmetric by
-    fringe_asymmetry (diagonal sweep); the quiff rises quiff_height
-    above the crown and pushes quiff_forward ahead of the forehead;
-    side masses taper (side_taper) to sideburn points above the
-    ears; the back mass drops to the nape. Same construction for
-    every style — parameters differ, so short/ponytail/bun share
-    the sculpted base instead of a cap.
-    """
-    m, hair = ctx["m"], ctx["wardrobe"].hair
-    hw, hd, hh = m.head_width / 2, m.head_depth / 2, m.head_height
-    top_z = m.z_crown + hair.quiff_height
-    asym = hair.fringe_asymmetry
-    edge_l = hair.hairline_z - asym / 2   # swept-low side
-    edge_r = hair.hairline_z + asym / 2   # swept-high side
-    side_z = hair.hairline_side_z
-    back_z = hair.hairline_back_z - hair.back_drop
-
-    def arch(y, half_w, peak_z, left_z, right_z, shift=0.0):
-        """Arch polygon section across the skull at depth y."""
-        drop = peak_z - min(left_z, right_z)
-        return [(-half_w, y, left_z),
-                (-half_w * 0.80, y, peak_z - drop * 0.30),
-                (-half_w * 0.38 + shift, y, peak_z - drop * 0.06),
-                (shift, y, peak_z),
-                (half_w * 0.42 + shift, y, peak_z - drop * 0.08),
-                (half_w * 0.82, y, peak_z - drop * 0.34),
-                (half_w, y, right_z),
-                (0.0, y, min(left_z, right_z) - hh * 0.06)]
-
-    # Top mass: fringe line -> quiff peak -> crown -> nape. Front
-    # section sits quiff_forward ahead of the forehead plane.
-    front_y = -hd * 0.86 - hair.quiff_forward * 0.55
-    _loft_polygons(ctx, "HairTop", [
-        arch(front_y, hw * 0.86, top_z - hh * 0.05, edge_l, edge_r,
-             shift=-hw * 0.10),
-        arch(-hd * 0.52 - hair.quiff_forward * 0.30, hw * 1.00, top_z,
-             side_z + hh * 0.05, side_z + hh * 0.09, shift=-hw * 0.06),
-        arch(-hd * 0.05, hw * 1.04, m.z_crown + hair.quiff_height * 0.72,
-             side_z, side_z),
-        arch(hd * 0.55, hw * 0.98, m.z_crown + hair.quiff_height * 0.42,
-             back_z + hh * 0.10, back_z + hh * 0.10),
-        arch(hd * 0.88, hw * 0.74, m.z_crown - hh * 0.04,
-             back_z, back_z),
-    ])
-
-    # Fringe wedge: diagonal bottom edge across the forehead,
-    # overlapping the top mass front. This diagonal is the single
-    # strongest anti-cap cue on the board.
-    fy = -hd * 0.97 - hair.quiff_forward * 0.35
-    by = -hd * 0.55 - hair.quiff_forward * 0.30
-    fringe_front = [
-        (-hw * 0.90, fy, edge_l - hh * 0.015),
-        (-hw * 0.34, fy - hh * 0.01, hair.hairline_z - asym * 0.18),
-        (hw * 0.40, fy, hair.hairline_z + asym * 0.30),
-        (hw * 0.90, fy + hh * 0.02, edge_r),
-        (hw * 0.74, fy + hh * 0.05, top_z - hh * 0.10),
-        (-hw * 0.10, fy, top_z - hh * 0.02),
-        (-hw * 0.76, fy + hh * 0.03, top_z - hh * 0.08),
-    ]
-    fringe_back = [(x * 0.96, by, z + hh * 0.05)
-                   for x, _y, z in fringe_front]
-    _loft_polygons(ctx, "HairFringe", [fringe_front, fringe_back])
-
-    # Side masses: tapered slabs above the ears ending in sideburn
-    # points at the front; bottom edge rises toward the back.
-    for side, sign in (("L", 1), ("R", -1)):
-        outer = sign * (hw + (hair.cap_half_width - hw))
-        inner = sign * hw * 0.70
-        burn_z = side_z - hair.sideburn_length
-        sections = []
-        for y, bottom_z, top_edge, shrink in (
-                (-hd * 0.58, burn_z, side_z + hh * 0.16, 1.0),
-                (-hd * 0.05, side_z - hh * 0.02, side_z + hh * 0.20, 1.0),
-                (hd * 0.55, back_z + hh * 0.08, side_z + hh * 0.14,
-                 1.0 - hair.side_taper * 0.35)):
-            o = outer * shrink
-            i_x = inner + (o - inner) * hair.side_taper * 0.4
-            sections.append([
-                (i_x, y, bottom_z), (o, y, bottom_z + hh * 0.015),
-                (o, y, top_edge), (inner, y, top_edge + hh * 0.03)])
-        _loft_polygons(ctx, f"HairSide.{side}", sections)
-
-    # Back mass: flattened vertical mass to the nape, overlapping
-    # the top mass rear section.
-    back, back_rings = tapered_tube(ctx, "HairBack", [
-        ((0, hd * 0.80, back_z - hh * 0.02), hw * 0.72, hd * 0.24),
-        ((0, hd * 0.86, (back_z + m.z_crown) / 2), hw * 0.88, hd * 0.26),
-        ((0, hd * 0.74, m.z_crown + hair.quiff_height * 0.30),
-         hw * 0.78, hd * 0.24),
-    ], Vector((1, 0, 0)), Vector((0, 1, 0)), sides=10)
-    plan_weights(ctx, back, ring_weights(
-        back_rings, [{"head": 1.0}] * len(back_rings),
-        len(back.data.vertices)))
-    apply_rig(ctx, back)
-    ctx["material_of"]["HairBack"] = "hair"
 
 
 def _facial_hair(ctx):
@@ -1159,7 +1086,7 @@ def _accessory(ctx):
         ctx["material_of"]["GlassesBridge"] = "glasses"
     elif m.accessory == "cap":
         hair = ctx["wardrobe"].hair
-        # Crown: hair-mass shape in cap colour, sitting higher.
+        # Crown: cap shell in cap colour, sitting over the hairline.
         crown, rings = None, None
         sides = 16
         verts, faces, ring_idx = [], [], []
@@ -1205,7 +1132,7 @@ def step_10_hair(ctx):
     m, hair = ctx["m"], ctx["wardrobe"].hair
     style = m.hair_style
     if style != "bald":
-        _hair_masses(ctx)  # sculpted base for every style (v5 G28)
+        _hair_continuous(ctx)  # one continuous loft (v6 G36)
     if style == "ponytail":
         top = Vector((0, m.head_depth * 0.46,
                       m.z_chin + m.head_height * 0.86))
@@ -1260,6 +1187,12 @@ def step_11_materials(ctx):
         bsdf = mat.node_tree.nodes["Principled BSDF"]
         bsdf.inputs["Base Color"].default_value = _hex_to_linear(hex_color)
         bsdf.inputs["Roughness"].default_value = 0.85
+        if key == "hair":
+            # v6 G37: front hair facets washed grey in v5 shots —
+            # matte, low specular so dark hair stays dark.
+            bsdf.inputs["Roughness"].default_value = 0.95
+            if "Specular IOR Level" in bsdf.inputs:
+                bsdf.inputs["Specular IOR Level"].default_value = 0.15
         # v2: Solid viewport shows diffuse/object colour, not the
         # Principled node — set both or inspection is all grey (G11).
         mat.diffuse_color = _hex_to_linear(hex_color)
@@ -1280,8 +1213,8 @@ def step_12_validate(ctx):
     # Garment clearance proven from specs: every garment radius/ring
     # must exceed the body dimension it covers.
     clearances = {
-        "shirt_chest": w.shirt.rings[3].half_width - m.chest_width / 2,
-        "shirt_waist": w.shirt.rings[1].half_width - m.waist_width / 2,
+        "shirt_chest": w.shirt.rings[4].half_width - m.chest_width / 2,
+        "shirt_waist": w.shirt.rings[2].half_width - m.waist_width / 2,
         "sleeve": w.shirt.sleeve_radius_top - m.upper_arm_radius,
         "pants_hip": w.pants.hip.half_width - m.hip_width / 2,
         "pants_thigh": w.pants.thigh_radius - m.thigh_radius,
@@ -1298,6 +1231,15 @@ def step_12_validate(ctx):
                                  - m.pelvis_bottom_half_depth),
         "neckline_clearance": w.shirt.neckline_radius - m.neck_radius,
         "hair_cap": w.hair.cap_half_width - m.head_width / 2,
+        # v6: collar-base covers torso top ring (G38); shirt hem
+        # outside pants hip and pants leg outside thigh skin (G39).
+        "collar_base_coverage": (w.shirt.collar_base_radius
+                                 - m.neck_radius * 1.22),
+        "hem_over_pants_hip": (w.shirt.rings[0].half_width
+                               - w.pants.hip.half_width),
+        "pants_leg_over_thigh": (
+            (abs(m.joint_hip[0]) + w.pants.thigh_radius)
+            - (abs(m.joint_hip[0]) + m.thigh_radius * 1.04)),
     }
     report = {
         "objects": sorted(ctx["objects"]),
@@ -1324,6 +1266,12 @@ def step_12_validate(ctx):
         "collar_height_m": w.shirt.collar_z - w.shirt.neckline_z,
         "neck_visible_m": m.z_chin - w.shirt.collar_z,
         "hem_band_height_m": w.shirt.hem_band_height,
+        # v6: continuous-hair + coverage checks (G36-G40). Bald
+        # has no hair object; width ratio is the spec target.
+        "hair_width_ratio": w.hair.width_ratio,
+        "hair_objects": sorted(n for n in ctx["objects"]
+                               if n.startswith("Hair")),
+        "collar_clearance_m": w.shirt.collar_radius - m.neck_radius,
     }
     ctx["report"] = report
     print(f"    height_error={height_error:.4f}m "
