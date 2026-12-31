@@ -454,3 +454,97 @@ surface — at board size, plus the two coverage leaks the
 screenshots exposed. Remaining: shape-key expressions, layered
 jacket outfit, more hairstyles, age skin/posture, animation
 (Phases 2-4), and Bruk's visual gate (front + side/top).
+
+---
+
+# v7 — outfit redesign (board outfits vs v6 screenshots)
+
+Evidence: Bruk's v6 front + back screenshots vs the design board.
+Bruk: "also the top and pants are not it." Hands LOCKED, face kept.
+Board outfits are LAYERED and specific: adult male = open dark
+jacket (lapels, long sleeves, cuff) over white tee + blue jeans +
+white sneakers; adult female = white tee TUCKED + belt with buckle
++ blue jeans + white sneakers; child = open red hoodie over tee +
+blue shorts above knee + sneakers; older male = brown jacket over
+dark top + brown trousers; older female = purple open cardigan
+(3/4 sleeves) over dark top + long dark skirt + flats. Common
+construction cues: short tee sleeves end mid-upper-arm (skin
+forearm), crew collar is a band ON the shirt, jacket front is two
+open panels with the inner tee visible centre-front, jeans have
+waistband + belt + buckle + fly + pocket arcs + tapered legs +
+cuff, sneakers are white with a contrasting sole + toe cap.
+
+## Gap table G41-G48 (v6 screenshots vs board)
+
+| # | Flaw | Root cause (measured) | v7 fix |
+|---|---|---|---|
+| G41 | Top = long-sleeve armor torso, one garment, no layering | Single ShirtSpec: long sleeves to wrist, one colour; no top_style in spec | Outfit system: top_style tee/jacket_tee/hoodie/cardigan; tee = short sleeves mid-upper-arm; outer = open front panels (measured opening + lapel/front band) over inner tee, layer offset > tee (no z-fight), long sleeves + cuff (jacket/hoodie) or 3/4 (cardigan), hood mass (hoodie) |
+| G42 | Floating choker collar ring + skin ring inside it | Collar rings shrink neck+22mm -> neck+7 -> neck+5 while torso top ring is 1.22x neck at neck_base: shirt cone crosses inside the torso top ring, skin pokes through as a ring; collar reads detached | Integrated crew collar: tee loft slope -> neckline (neck+6mm) -> collar band (neck+8 -> neck+6, 14mm tall) in ONE mesh; torso top ring reduced to 1.08x neck and lowered; collar clearance tested 4-10mm |
+| G43 | Flared skirt hem | Hem 40mm below hip at hip width + flare, waist far narrower: steep cone to a wide band over narrower pants | Hem at hip -15mm, no flare, ease 6mm, straight side hem->hip->waist; jacket hem at hip; tucked option (tee disappears into waistband, belt visible — board female) |
+| G44 | Pants = plain tubes, no waistband/belt/pockets/taper detail | PantsSpec has pelvis + leg radii only; waistband is a hidden ring under the shirt | bottom_style jeans/shorts/skirt; jeans: waistband + belt band + buckle + fly strip + pocket arcs + thigh->knee->calf->ankle taper + cuff band; shorts above knee + hem band; skirt A-line waist->hip->hem, length param knee/midi/long |
+| G45 | Shoes plain dark blobs | One colour upper+sole, no toe cap/collar | Sneakers: upper + contrasting sole + toe-cap overlay + ankle collar band; colours top/inner_top/bottom/belt/shoes/sole/trim, legacy shirt/pants colours mapped |
+| G46 | Skin patch poking through back of hair (v6 back shot) | Hair ring t=0.55->0.78 shrinks radius 0.97->0.73 of head half-depth while head back extent at z 0.86-0.95 HH is 0.96->0.77; quiff centre-forward shift also pulls back points forward: interpolated hair surface crosses inside skull at back-upper quadrant | Back edge radius controls up (1.06-1.08), upper-ring shrink gentler (0.98/0.80/0.48), quiff forward shift applied per-point by frontness only (back points unshifted); pure-Python test: hair back extent > head back extent at every ring height |
+| G47 | No outfit choice in spec; examples all same blue top/dark pants | Spec has colours only | top_style/bottom_style/tucked/skirt_length validated enums in measurements; examples rebuilt as board outfits (hero jacket+jeans, female tucked tee+belt+jeans, child hoodie+shorts, elder brown jacket, + elder female cardigan+skirt) |
+| G48 | Plan steps named for old garments | 07_shirt/08_pants | 07_top/08_bottom/09_shoes, still 13 steps, wardrobe still depends on 01_measure only |
+
+## v7 outfit construction (wardrobe.py)
+
+Every garment is a pure-Python spec of measured dims + named ease:
+`TeeSpec` (rings hem->hip->waist->rib->chest->shoulder->slope->
+neckline->collar, short-sleeve length/radii), `OuterSpec` (panel
+rings = tee rings + LAYER_OFFSET, opening half-width per ring,
+lapel width, sleeve length/radii/cuff, hood dims), `TopSpec`
+(style + inner + outer), `BottomSpec` (waist/hip/seat/crotch,
+waistband/belt/buckle/fly/pocket dims, leg radii + cuff, shorts
+hem, skirt rings + length), `ShoeSpec` (+ sole/toe-cap/collar).
+Builder only lofts/panels these numbers. Coverage validations:
+outer offset > tee everywhere, collar clearance bounded, hem
+overlap or tucked-inside-waistband, belt outside waistband,
+jeans taper ordering, shorts hem above knee, skirt hem below
+knee, no skin gap at waist/hip.
+
+## v7 verification — what is left
+
+"Fixed" = formula/construction changed + pure-Python test passes;
+visual confirmation requires Bruk's Blender rebuild (no Blender
+here). 71 tests pass (11 new V7OutfitTests), py_compile clean.
+Hand/finger and face code untouched.
+
+Adult hero numbers: tee sleeve 0.167m (55% upper arm), jacket
+sleeve 0.546m to wrist, panel opening 50-85mm half-width by ring,
+layer offset 11mm, collar clearance 6/8mm, hem at hip-15mm
+(jacket hip-5mm), jeans thigh/knee/calf/ankle radii
+93/63/66/51mm, belt 24mm + 45mm buckle, fly/pocket strips,
+sneaker sole 13mm + toe cap 32% length. Child hoodie+shorts:
+shorts hem 80mm above knee. Elder female cardigan sleeve 0.388m
+(3/4), long skirt hem 60mm above ankle. Hair back extent now
+outside skull back extent at every ring + interpolated sample
+(pure-Python replication of head profile, G46 test).
+
+| Gap | Status | What remains |
+|---|---|---|
+| G41 layered tops | Built (tee/jacket/hoodie/cardigan panels), visual pending | Panel drape is rigid loft; pose-space panel/arm intersection Phase 3 remaining |
+| G42 choker/skin ring | Fixed by construction (integrated collar, torso top shrunk), visual pending | Neck bend intersection later |
+| G43 skirt hem | Fixed (hip hem, no flare, tucked option), visual pending | Hem swing in pose later |
+| G44 bottoms detail | Built (jeans/shorts/skirt + belt/fly/pockets/cuff), visual pending | Belt only built when tucked (hidden otherwise); stitching is trim strips, not texture |
+| G45 sneakers | Built (sole/toe cap/collar), visual pending | Laces not modelled (style-appropriate) |
+| G46 hair back patch | Fixed (back radius/shrink/frontness shift + test), visual pending | Strand/clump detail later |
+| G47 outfit spec/examples | Done (validated enums, 5 board examples) | More variants (joggers/dress/V-neck) Phase 3 remaining |
+| G48 plan steps | Done (07_top/08_bottom/09_shoes, 13 steps) | — |
+
+## v7 purpose comparison
+
+| Purpose | v6 | v7 |
+|---|---|---|
+| Own measurements | Body/face/hair profile | + outfit style selections as validated spec fields |
+| Wardrobe auto-built | Shirt/pants/shoe shells + ease | Layered garment specs: tee/outer panels/bottoms/sneakers, every dim body + named ease/offset |
+| Stylized realism (board) | Armor top + tube pants ("not it") | Board outfits: open jacket/hoodie/cardigan over tee, belted jeans, shorts, long skirt, sneakers |
+| Deterministic / AI-callable | 13-step plan | Same contract; outfit = 4 spec fields + colours, legacy specs still build |
+| Inspectable | G36-G40 checklist | G41-G48 checklist; step 12 reports outfit styles, sleeve/hem, layer/belt/tuck clearances |
+
+Verdict: v7 replaces the single-shell clothing with the board's
+actual outfit construction, calculated from the same measurements,
+and fixes the three v6 screenshot leaks (hair back patch, choker
+collar, skirt hem). Remaining: Bruk's visual gate (all 5 example
+outfits), shape-key expressions, pose-space garment validation,
+more garment/hair variants, age skin/posture, animation.

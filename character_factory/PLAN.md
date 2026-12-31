@@ -258,6 +258,44 @@ screenshots front + side/top (hair silhouette, collar, hips).
 
 ---
 
+
+## Phase 3 STARTED — v7 outfit redesign (this iteration)
+
+**Entry:** v6 screenshots; Bruk: "also the top and pants are not
+it." Reference = board outfits (REFERENCE.md G41-G48). Hands
+locked, face kept.
+
+Ordered build (nothing skipped):
+1. **Spec (G47):** `top_style` (tee/jacket_tee/hoodie/cardigan),
+   `bottom_style` (jeans/shorts/skirt), `tucked`, `skirt_length`
+   (knee/midi/long) as validated enums in measurements.py; colours
+   top/inner_top/bottom/belt/shoes/sole/trim with legacy
+   shirt/pants mapping in the builder.
+2. **Wardrobe specs (G41/G44/G45):** TeeSpec/OuterSpec/TopSpec/
+   BottomSpec/ShoeSpec in wardrobe.py — every dim body + named
+   ease; panel opening, lapel, belt/buckle/fly/pocket, cuff,
+   shorts/skirt lengths, sneaker sole/toe-cap/collar all measured.
+3. **Tee (G42/G43):** short sleeves mid-upper-arm, integrated crew
+   collar in the tee loft, hem at hip, no flare; tucked variant
+   ends inside the waistband.
+4. **Outer layer (G41):** open front panels + lapel/front band +
+   collar arc; jacket/hoodie long sleeves + cuff, cardigan 3/4;
+   hood mass for hoodie. Layer offset tested > tee (no z-fight).
+5. **Bottoms (G44):** jeans waistband/belt/buckle/fly/pockets/
+   taper/cuff; shorts above knee + hem band; skirt A-line.
+6. **Sneakers (G45):** contrasting sole, toe cap, ankle collar.
+7. **Hair back patch (G46):** back radius up, gentler upper-ring
+   shrink, quiff shift frontness-weighted; back-extent test.
+8. **Plan/examples/docs (G48):** steps 07_top/08_bottom/09_shoes
+   (still 13); examples = board outfits + elder female; README,
+   REFERENCE verification + purpose; V7 tests; old bounds updated
+   to v7 semantics where construction changed.
+
+**Coverage checklist:** every board outfit element maps to a spec
+field + builder object + test or step-12 check (see REFERENCE.md
+v7 verification). Remaining Phase 3 after v7: pose-space garment
+validation, more variants (joggers/dress/V-neck), long/buzz hair.
+
 ## Phase 2 (remaining) — Face identity + expressions
 
 **Entry:** Phase 1 exit criteria all pass; canonical base approved.
@@ -279,7 +317,7 @@ Steps, in order:
 produce visibly different, non-broken faces; blink/smile/jaw poses
 deform cleanly; tests pass.
 
-## Phase 3 — Real garment patterns + hair styles
+## Phase 3 — Real garment patterns + hair styles (STARTED in v7, above)
 
 **Entry:** Phase 2 exit criteria pass.
 

@@ -28,23 +28,24 @@ This factory inverts that:
    construction** (lofted elliptical rings, 10–12 sides, flat
    shading) — the decimated look, without decimating anyone's mesh.
 
-**Honest status: v6 — continuous hair loft, still a foundation.**
-v1–v5 built on Bruk's machine; each screenshot studied against a
-reference (`REFERENCE.md` G1–G40) before the next build. Bruk
+**Honest status: v7 — outfit system, still a foundation.**
+v1–v6 built on Bruk's machine; each screenshot studied against a
+reference (`REFERENCE.md` G1–G48) before the next build. Bruk
 approved the hands/fingers (locked, unchanged) and v5's face
-(alert eyes, brows, mouth, jaw — kept), but v5's overlapping hair
-masses read as a chunky grey helmet. v6 rebuilds hair as ONE
-continuous sculpted loft from a pure-Python angle profile
-(diagonal fringe for swept/ponytail, recessed temples, sideburn
-dip, nape drop, quiff crown) at board size (~1.065x head width,
-0.16 head-height above crown; short/ponytail/bun share the base,
-tail/bun add-ons unchanged), darkens/mattes the hair material,
-and fixes the collar skin ring (7mm neckline clearance,
-collar-base ring, no torso top disc) and hip skin patches (shirt
-hip ring, pants leg clears thigh skin). Modular facial
-hair/accessories and expression presets (neutral/smile/angry/
-sad/surprised, construction-time) carry over. Layered outfits,
-more hairstyles, shape-key expressions and animation remain
+(kept); v6 hair is one continuous loft. Bruk then said "the top
+and pants are not it" — v7 rebuilds clothing as the board's
+layered outfits: `top_style` tee (short sleeves, integrated crew
+collar, hip hem, optional `tucked`) / jacket_tee / hoodie /
+cardigan (open front panels + lapel/front band over an inner tee,
+measured layer offset, cuff/hood), `bottom_style` jeans
+(waistband, belt + buckle when tucked, fly, pocket arcs, tapered
+legs, cuff) / shorts / skirt (A-line, `skirt_length`
+knee/midi/long), and sneakers (contrasting sole, toe cap, ankle
+collar). Colours: `top`/`inner_top`/`bottom`/`belt`/`shoes`/
+`sole`/`trim` (legacy `shirt`/`pants` still map). Also fixed:
+skin patch poking through the back of the hair, floating choker
+collar + skin ring, flared skirt hem. Shape-key expressions,
+pose-space garment validation, more variants and animation remain
 Phases 2–4 — see `PLAN.md`.
 
 ## The measurement model (summary)
@@ -57,11 +58,15 @@ Phases 2–4 — see `PLAN.md`.
 | `muscle` | 0 … 1 | chest, shoulders, limb radii |
 | `weight` | 0 … 1 | waist, hips, torso depth, limb radii |
 | `overrides` | 0.70 … 1.40 | `head_scale`, `shoulder_scale`, `hip_scale`, `arm_length_scale`, `leg_length_scale` |
-| `colors` | hex strings | `skin`, `shirt`, `pants`, `shoes`, `hair`, `eyes`, `eye_white`, `lips`, `glasses`, `cap` |
+| `colors` | hex strings | `skin`, `top`, `inner_top`, `bottom`, `belt`, `shoes`, `sole`, `trim`, `hair`, `eyes`, `eye_white`, `lips`, `glasses`, `cap` (legacy `shirt`/`pants` map to `top`/`bottom`) |
 | `hair_style` | `swept`/`short`/`ponytail`/`bun`/`bald` | continuous hair loft (v6) |
 | `facial_hair` | `none`/`moustache`/`beard`/`goatee` | jaw-following facial hair (v4) |
 | `accessory` | `none`/`glasses`/`cap` | modular accessory (v4) |
 | `expression` | `neutral`/`smile`/`angry`/`sad`/`surprised` | brow/eyelid/mouth preset (v4) |
+| `top_style` | `tee`/`jacket_tee`/`hoodie`/`cardigan` | layered top outfit (v7) |
+| `bottom_style` | `jeans`/`shorts`/`skirt` | bottom outfit (v7) |
+| `tucked` | true/false | tee ends inside waistband, belt shows (v7) |
+| `skirt_length` | `knee`/`midi`/`long` | skirt hem (v7) |
 
 Proportions use the classical **head-unit system**: height ÷ head
 height is ~5.0 at age 4, ~5.75 at 7, ~7.5 for an adult — so a child
@@ -76,7 +81,7 @@ widths/depths, limb lengths/radii and A-pose joint positions
 ## The build plan (13 steps, in order)
 
 `01_measure → 02_body → 03_head_face → 04_hands_feet → 05_rig →
-06_skin_weights → 07_shirt → 08_pants → 09_shoes → 10_hair →
+06_skin_weights → 07_top → 08_bottom → 09_shoes → 10_hair →
 11_materials → 12_validate → 13_save`
 
 Wardrobe steps depend on `01_measure`, **not** on the body mesh —
@@ -105,12 +110,14 @@ blender --background --factory-startup --python character_factory/blender_build.
 blender build_output/hero/character.blend
 ```
 
-Try the other examples the same way:
-`character_factory/example_female.json` (ponytail, smile),
-`character_factory/example_child.json` (short hair, smile),
-`character_factory/example_elder.json` (beard, glasses, grey hair)
-— change `--out` too. Edit `hair_style`/`facial_hair`/`accessory`/
-`expression` in any spec to mix modular options.
+Try the other examples the same way — they are the board outfits:
+`character_factory/example_female.json` (tucked tee, belt, jeans,
+ponytail), `character_factory/example_child.json` (red hoodie,
+shorts), `character_factory/example_elder.json` (brown jacket,
+beard, glasses), `character_factory/example_elder_female.json`
+(purple cardigan, long skirt, bun, glasses) — change `--out` too.
+Edit `top_style`/`bottom_style`/`tucked`/`hair_style`/
+`facial_hair`/`accessory`/`expression` in any spec to mix options.
 
 **If `blender` is not on your PATH**, use the full path instead, e.g.:
 
@@ -122,9 +129,9 @@ Try the other examples the same way:
 (Adjust the version folder to your installed Blender.)
 
 What to inspect in the GUI: Outliner shows `Character` collection
-(Torso, Head, arms/legs, Shirt, Pants, Shoes, Hair, CharacterRig);
+(Torso, Head, arms/legs, Tee, OuterPanel, Bottom, Belt, Shoe, Hair, CharacterRig);
 select the rig, switch to Pose Mode, rotate `upper_arm.L` /
-`thigh.L` / `head` and watch the shirt/pants follow; check
+`thigh.L` / `head` and watch the outfit follow; check
 `build_output/hero/measurements.json` and `build_report.json` for
 the exact numbers behind what you're looking at.
 
@@ -150,7 +157,7 @@ If Blender isn't on PATH on macOS:
 | `plan.py` | The 13-step ordered build plan + validator |
 | `wardrobe.py` | Garment specs = body dims + named ease |
 | `blender_build.py` | Blender executor for the plan |
-| `example_*.json` | Adult male / female / child / elder specs |
+| `example_*.json` | Board outfits: adult male/female, child, elder, elder female |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
-| `REFERENCE.md` | Reference study, gap tables G1–G40, verification + purpose checks |
+| `REFERENCE.md` | Reference study, gap tables G1–G48, verification + purpose checks |
