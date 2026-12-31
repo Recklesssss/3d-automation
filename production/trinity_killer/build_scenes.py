@@ -38,6 +38,13 @@ from mathutils import Euler, Matrix, Vector  # noqa: E402
 import shot_plan as sp  # noqa: E402
 from character_factory import blender_build as cf  # noqa: E402
 
+# Pose polish (Bruk screenshot 2027-01-01): a perfectly straight
+# arm reads stiff/mannequin. Stand pose keeps a slight elbow bend
+# and relaxed wrists; values are named so tests can audit them.
+POSE_ELBOW_BEND_DEG = 12.0
+POSE_HAND_RELAX_DEG = 8.0
+POSE_ARM_DOWN_DEG = 44.0
+
 TIMELINE = sp.timeline()
 SHOT = {e["index"]: e for e in TIMELINE}
 TOTAL_FRAMES = TIMELINE[-1]["end_frame"]
@@ -130,6 +137,32 @@ def empty(collection, name, loc):
     return obj
 
 
+def hide_helper(obj):
+    """Hide a non-render object (armature/empty/camera/light).
+
+    Bruk's screenshot showed octahedral bone spikes + camera
+    frustum lines cluttering the viewport. Armatures/empties/
+    cameras/lights never render geometry, but their viewport
+    display does show — hide in both. Posing, armature modifiers,
+    marker-bound cameras and lights all still evaluate.
+    """
+    obj.hide_viewport = True
+    obj.hide_render = True
+    obj.show_in_front = False
+    return obj
+
+
+def hide_all_helpers():
+    """Final sweep before save: render = meshes only."""
+    hidden = 0
+    for obj in bpy.data.objects:
+        if obj.type in ("ARMATURE", "EMPTY", "CAMERA", "LIGHT"):
+            hide_helper(obj)
+            hidden += 1
+    print(f"    helpers hidden (rigs/empties/cameras/lights): {hidden}")
+    return hidden
+
+
 def look_at(obj, target):
     direction = Vector(target) - Vector(obj.location)
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
@@ -203,11 +236,11 @@ def spawn_character(spec, prefix, collection):
     for obj in list(ctx["objects"].values()) + [armature]:
         obj.name = f"{prefix}_{obj.name}"
     armature.name = f"{prefix}_Rig"
-    armature.show_in_front = False
     try:
         armature.data.display_type = "STICK"
     except Exception:
         pass
+    hide_helper(armature)  # no bone spikes in viewport/render
     return {"armature": armature, "m": ctx["m"], "objects": ctx["objects"],
             "prefix": prefix}
 
@@ -230,9 +263,17 @@ def rotate_pose_bone(char, bone_name, axis, deg):
 def pose(char, kind, seat_h=0.45):
     """Standing / sitting / arcade-playing poses. Pose-bone
     rotations only — geometry (incl. locked hands) untouched."""
-    # Arms down from A-pose (board characters stand naturally).
-    rotate_pose_bone(char, "upper_arm.L", "Y", 46)
-    rotate_pose_bone(char, "upper_arm.R", "Y", -46)
+    # Arms down from A-pose (board characters stand naturally),
+    # with a slight elbow bend + relaxed wrists so the stand pose
+    # does not read stiff (screenshot polish). Hand shape locked:
+    # wrist rotation only, fingers untouched.
+    rotate_pose_bone(char, "upper_arm.L", "Y", POSE_ARM_DOWN_DEG)
+    rotate_pose_bone(char, "upper_arm.R", "Y", -POSE_ARM_DOWN_DEG)
+    if kind == "stand":
+        rotate_pose_bone(char, "forearm.L", "X", -POSE_ELBOW_BEND_DEG)
+        rotate_pose_bone(char, "forearm.R", "X", -POSE_ELBOW_BEND_DEG)
+        rotate_pose_bone(char, "hand.L", "X", -POSE_HAND_RELAX_DEG)
+        rotate_pose_bone(char, "hand.R", "X", -POSE_HAND_RELAX_DEG)
     if kind == "play":       # forearms forward onto cabinet controls
         rotate_pose_bone(char, "upper_arm.L", "X", -18)
         rotate_pose_bone(char, "upper_arm.R", "X", -18)
@@ -937,6 +978,7 @@ def build(out_dir, horizontal=False):
     if scene.timeline_markers:
         scene.camera = scene.timeline_markers[0].camera
 
+    hide_all_helpers()
     os.makedirs(out_dir, exist_ok=True)
     blend_path = os.path.join(os.path.abspath(out_dir),
                               "trinity_killer.blend")
