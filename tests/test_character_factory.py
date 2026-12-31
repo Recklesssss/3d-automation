@@ -16,11 +16,14 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from character_factory.measurements import (ACCESSORIES, BOTTOM_STYLES,
-                                            EXPRESSIONS, FACIAL_HAIR_STYLES,
-                                            HAIR_STYLES, SKIRT_LENGTHS,
-                                            TOP_STYLES, measure)
+                                            DETAIL_LEVELS, EXPRESSIONS,
+                                            FACIAL_HAIR_STYLES, HAIR_STYLES,
+                                            SKIRT_LENGTHS, TOP_STYLES,
+                                            detail_density,
+                                            estimated_loft_faces, measure)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
-from character_factory.wardrobe import (hair_edge_profile,
+from character_factory.wardrobe import (detail_features,
+                                        hair_edge_profile,
                                         hair_surface_points,
                                         wardrobe_for)
 
@@ -655,8 +658,8 @@ class V6HairCoverageTests(unittest.TestCase):
             tuck = rings[-1]
             self.assertLess(max(abs(p[0]) for p in tuck),
                             m.head_width / 2)
-            # One ring set, 16 angles, edge->crown+tuck.
-            self.assertTrue(all(len(r) == 16 for r in rings))
+            # One ring set, density angles (v8), edge->crown+tuck.
+            self.assertTrue(all(len(r) == w.hair.sides for r in rings))
             self.assertEqual(len(rings), 7)
 
     def test_hair_quiff_front_higher_than_back(self):  # G36/G40
@@ -929,11 +932,12 @@ class V7OutfitTests(unittest.TestCase):
             w = wardrobe_for(m)
             rings, _top, _under = hair_surface_points(m, w.hair)
             hd = m.head_depth / 2
-            # Back point (theta=180, index 8) of every loft ring
+            # Back point (theta=180, index sides//2) of every ring
             # must sit outside the skull back extent at its height,
             # and so must interpolated points between rings (the
             # v6 patch was between rings t=0.55 and t=0.78).
-            back = [(r[8][1] / hd, (r[8][2] - m.z_chin)
+            back = [(r[w.hair.sides // 2][1] / hd,
+                     (r[w.hair.sides // 2][2] - m.z_chin)
                      / m.head_height) for r in rings[:-1]]
             samples = []
             for (y0, z0), (y1, z1) in zip(back, back[1:]):
@@ -962,6 +966,96 @@ class V7OutfitTests(unittest.TestCase):
             self.assertEqual((m.top_style, m.bottom_style),
                              (top_style, bottom_style), name)
             json.dumps(wardrobe_for(m).to_dict())
+
+
+class V8DetailTests(unittest.TestCase):
+    """v8 detail pass (G49+): density table + micro-detail params."""
+
+    def test_detail_level_validated_and_default_medium(self):
+        self.assertEqual(measure(ADULT).detail_level, "medium")
+        for level in DETAIL_LEVELS:
+            self.assertEqual(
+                measure({**ADULT, "detail_level": level}).detail_level,
+                level)
+        with self.assertRaises(ValueError):
+            measure({**ADULT, "detail_level": "ultra"})
+        with self.assertRaises(ValueError):
+            detail_density("ultra")
+
+    def test_density_monotonic(self):
+        low, med, high = (detail_density(l) for l in DETAIL_LEVELS)
+        for key in ("torso_sides", "garment_sides", "head_sides",
+                    "limb_sides", "hair_sides", "hair_rings",
+                    "panel_cols", "tube_sides", "ellipsoid_segments",
+                    "ring_subdiv", "head_subdiv", "hair_grooves",
+                    "stitch_strips", "lace_pairs", "face_detail"):
+            self.assertLessEqual(low[key], med[key], key)
+            self.assertLessEqual(med[key], high[key], key)
+        # Board detail targets at high; v7 density preserved at low.
+        self.assertEqual((low["torso_sides"], low["limb_sides"]), (16, 10))
+        self.assertEqual(high["torso_sides"], 32)
+        self.assertEqual(high["garment_sides"], 32)
+        self.assertEqual(high["head_sides"], 32)
+        self.assertEqual(high["hair_sides"], 32)
+        self.assertGreaterEqual(high["hair_grooves"], 5)
+        self.assertLess(high["smooth_angle_deg"], low["smooth_angle_deg"])
+        self.assertTrue(35 <= high["smooth_angle_deg"] <= 50)
+
+    def test_poly_estimate_increases(self):
+        # Torso loft estimate: sides x subdivided rings.
+        estimates = {}
+        for level in DETAIL_LEVELS:
+            d = detail_density(level)
+            rings = 1 + 10 * d["ring_subdiv"]
+            estimates[level] = estimated_loft_faces(d["torso_sides"], rings)
+        self.assertLess(estimates["low"], estimates["medium"])
+        self.assertLess(estimates["medium"], estimates["high"])
+        self.assertGreater(estimates["high"] / estimates["low"], 4)
+
+    def test_detail_features_scale_and_counts(self):
+        adult = detail_features(measure({**ADULT, "detail_level": "high"}))
+        child = detail_features(measure(
+            {"gender": 0.5, "age_years": 7, "detail_level": "high"}))
+        low = detail_features(measure({**ADULT, "detail_level": "low"}))
+        self.assertEqual(low["hair_grooves"], 0)
+        self.assertEqual(low["lace_pairs"], 0)
+        self.assertGreater(adult["button_radius"], child["button_radius"])
+        self.assertGreater(adult["groove_radius"], 0)
+        self.assertGreater(adult["stitch_offset"], 0)
+        self.assertEqual(adult["belt_loops"], 5)
+        self.assertGreater(adult["zipper_teeth"], 0)
+
+    def test_hair_density_flows_to_wardrobe(self):
+        for level, sides in (("low", 16), ("medium", 24), ("high", 32)):
+            m = measure({**ADULT, "detail_level": level})
+            hair = wardrobe_for(m).hair
+            self.assertEqual(hair.sides, sides)
+            rings, _, _ = hair_surface_points(
+                m, hair,
+                rings_t=tuple(i / (detail_density(level)["hair_rings"] - 1)
+                              for i in range(
+                                  detail_density(level)["hair_rings"])))
+            self.assertEqual(len(rings[0]), sides)
+
+    def test_examples_detail_high(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for name in ("example_spec", "example_female", "example_child",
+                     "example_elder", "example_elder_female"):
+            with open(os.path.join(root, "character_factory",
+                                   name + ".json")) as f:
+                spec = json.load(f)
+            self.assertEqual(measure(spec).detail_level, "high", name)
+
+    def test_detail_does_not_change_measurements(self):
+        # Density is construction only: body numbers identical,
+        # hand shape locked at every level.
+        base = measure({**ADULT, "detail_level": "low"})
+        high = measure({**ADULT, "detail_level": "high"})
+        for field in ("height_m", "head_width", "hand_length",
+                      "hand_width", "hand_thickness", "eye_width",
+                      "shoulder_width", "joint_wrist"):
+            self.assertEqual(getattr(base, field), getattr(high, field),
+                             field)
 
 
 if __name__ == "__main__":

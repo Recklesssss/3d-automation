@@ -11,8 +11,14 @@
   "top_style": "tee",
   "bottom_style": "jeans",
   "tucked": true,
-  "colors": {"skin": "#8a5a3b", "top": "#e8e6e0",
-             "bottom": "#3a5f9e", "belt": "#4a3421",
-             "shoes": "#f0ede6", "sole": "#c9c4ba",
-             "hair": "#120d0a"}
+  "colors": {
+    "skin": "#8a5a3b",
+    "top": "#e8e6e0",
+    "bottom": "#3a5f9e",
+    "belt": "#4a3421",
+    "shoes": "#f0ede6",
+    "sole": "#c9c4ba",
+    "hair": "#120d0a"
+  },
+  "detail_level": "high"
 }
