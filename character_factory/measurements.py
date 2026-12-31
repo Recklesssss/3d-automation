@@ -181,8 +181,9 @@ NOSE_WIDTH_RATIO = 0.26    # nose base width / head width (v5: 0.21)
 NOSE_PROJECTION_RATIO = 0.18  # tip projection / head depth
 MOUTH_WIDTH_RATIO = 0.43   # mouth width / head width (v5: was 0.36)
 EAR_HEIGHT_RATIO = 0.26    # ear height / head height (v5: was 0.30)
-HAIR_VOLUME_RATIOS = {     # hair mass above crown / head height
-    "swept": 0.20, "short": 0.08, "ponytail": 0.12, "bun": 0.13,
+HAIR_VOLUME_RATIOS = {     # hair above crown / head height
+    # v6 G40: board 0.14-0.18; v5 swept 0.20 read as a helmet.
+    "swept": 0.16, "short": 0.07, "ponytail": 0.11, "bun": 0.12,
     "bald": 0.0,
 }
 
