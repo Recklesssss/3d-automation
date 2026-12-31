@@ -191,6 +191,14 @@ HAIR_STYLES = tuple(HAIR_VOLUME_RATIOS)
 FACIAL_HAIR_STYLES = ("none", "moustache", "beard", "goatee")
 ACCESSORIES = ("none", "glasses", "cap")
 
+# Outfit system (v7, REFERENCE.md G41-G48): board outfits are
+# layered — open jacket/hoodie/cardigan over a tee, belted jeans,
+# shorts, long skirt. Styles are validated enums; garment dims are
+# calculated in wardrobe.py from these selections + measurements.
+TOP_STYLES = ("tee", "jacket_tee", "hoodie", "cardigan")
+BOTTOM_STYLES = ("jeans", "shorts", "skirt")
+SKIRT_LENGTHS = ("knee", "midi", "long")
+
 # Expression presets: named construction-time parameters (shape keys
 # are a later phase). brow_angle_deg: + inner end up (sad), - inner
 # down (angry). mouth_curve: + corners up (smile), - corners down.
@@ -323,6 +331,10 @@ class Measurements:
     facial_hair: str
     accessory: str
     expression: str
+    top_style: str              # v7: tee/jacket_tee/hoodie/cardigan
+    bottom_style: str           # v7: jeans/shorts/skirt
+    tucked_top: bool            # v7: tee ends inside waistband
+    skirt_length: str           # v7: knee/midi/long (skirt only)
     brow_angle_deg: float
     brow_height_offset: float   # fraction of head height
     eyelid_openness: float
@@ -435,6 +447,12 @@ def measure(spec: dict) -> Measurements:
     facial_hair = _choice("facial_hair", "none", FACIAL_HAIR_STYLES)
     accessory = _choice("accessory", "none", ACCESSORIES)
     expression = _choice("expression", "neutral", tuple(EXPRESSIONS))
+    top_style = _choice("top_style", "tee", TOP_STYLES)
+    bottom_style = _choice("bottom_style", "jeans", BOTTOM_STYLES)
+    skirt_length = _choice("skirt_length", "midi", SKIRT_LENGTHS)
+    tucked_top = spec.get("tucked", False)
+    if not isinstance(tucked_top, bool):
+        raise ValueError(f"tucked must be true/false, got {tucked_top!r}")
     expr = EXPRESSIONS[expression]
 
     # --- Height: explicit, or from the age/gender growth table. ------
@@ -561,6 +579,8 @@ def measure(spec: dict) -> Measurements:
         hair_volume_height=head_height * HAIR_VOLUME_RATIOS[hair_style],
         hair_style=hair_style, facial_hair=facial_hair,
         accessory=accessory, expression=expression,
+        top_style=top_style, bottom_style=bottom_style,
+        tucked_top=tucked_top, skirt_length=skirt_length,
         brow_angle_deg=expr["brow_angle_deg"],
         brow_height_offset=expr["brow_height"],
         eyelid_openness=expr["eyelid_openness"],

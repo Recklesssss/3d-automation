@@ -28,27 +28,37 @@ from character_factory.measurements import Measurements
 # ---------------------------------------------------------------------------
 # Ease allowances (metres of extra room over the body, per side)
 # ---------------------------------------------------------------------------
+# v7 outfit system (G41-G45): layered tops + detailed bottoms.
+# Every allowance is named so fit changes are one-line reviews.
 
-SHIRT_EASE = 0.008        # v2: was 0.012 (boxy shirt)
-SHIRT_HEM_DROP = 0.04     # hem sits this far below the hip landmark
-SHIRT_HEM_FLARE = 0.003   # v5: was 0.006 (pointed front flap, G35);
-                          # still outside pants (ease 0.008+0.003 > 0.006)
-SHIRT_HEM_BAND = 0.020    # v6: straight hem band height (G39)
-SLEEVE_EASE = 0.005       # v2: was 0.010 (sleeve tubes)
-NECKLINE_CLEARANCE = 0.007  # v6: opening over neck (v5 0.016 left a
-                            # visible skin ring inside collar, G38)
-COLLAR_CLEARANCE = 0.005  # v6: collar rib radius over neck (G38)
-COLLAR_BASE_CLEARANCE = 0.022  # v6: collar-base ring over neck,
-                               # low, overlapping shirt slope (G38)
-COLLAR_HEIGHT = 0.008     # v5: low crew rib (was 0.020 turtleneck, G34)
-PANTS_EASE = 0.006        # v3: was 0.008; pants under shirt hem, closer fit
-PANTS_WAISTBAND_HEIGHT = 0.025  # v3: waistband band above waist landmark
-PANTS_LEG_EASE = 0.007    # v2: was 0.012 (trouser tubes)    # leg tube radius over leg radius
+TEE_EASE = 0.006          # tee body over torso (v6 shirt 0.008+flare)
+TEE_HEM_DROP = 0.015      # untucked hem below hip landmark (G43:
+                          # v6 0.040 + flare read as a skirt)
+TEE_HEM_BAND = 0.018      # straight hem band height
+TEE_SLEEVE_FRACTION = 0.55  # short sleeve ends mid-upper-arm (board)
+SLEEVE_EASE = 0.005       # sleeve radius over arm radius
+NECKLINE_CLEARANCE = 0.006  # crew opening over neck (G42)
+COLLAR_CLEARANCE = 0.008  # collar band outer radius over neck;
+                          # band sits ON the tee loft (one mesh)
+COLLAR_HEIGHT = 0.012     # crew band height (not a turtleneck)
+LAYER_OFFSET = 0.011      # outer panel/sleeve over inner tee:
+                          # measured, so layers never z-fight (G41)
+LAPEL_WIDTH = 0.028       # jacket lapel fold width
+FRONT_BAND_WIDTH = 0.018  # hoodie/cardigan front edge band
+CUFF_BAND_HEIGHT = 0.030  # jacket/hoodie cuff band
+BOTTOM_EASE = 0.006       # waist/hip rings over body
+WAISTBAND_HEIGHT = 0.028  # jeans/shorts/skirt waistband (G44)
+BELT_HEIGHT = 0.024
+BELT_OFFSET = 0.002  # v7: belt under untucked tee, over waistband       # belt band outside waistband
+LEG_EASE = 0.007          # jeans leg radius over leg radius
+JEANS_CUFF_HEIGHT = 0.028
+SHORTS_HEM_BAND = 0.024
+SKIRT_FLARE = 0.075       # skirt hem half-width over hip half-width
 SHOE_LENGTH_EASE = 0.015  # toe room
-SHOE_WIDTH_EASE = 0.004   # v3: was 0.008/side (shoes too wide)
-SHOE_HEIGHT_EASE = 0.005  # over foot loft top (v3 foot is inside shoe)
-SOLE_THICKNESS = 0.010    # v3: was 0.012 (child shoe ratio)
-HAIR_OFFSET = 0.005       # v2: was 0.008 (helmet)       # hair cap stands this far off the skull
+SHOE_WIDTH_EASE = 0.004
+SHOE_HEIGHT_EASE = 0.005
+SOLE_THICKNESS = 0.013    # v7 sneaker sole (contrasting, G45)
+HAIR_OFFSET = 0.005
 
 
 @dataclass(frozen=True)
@@ -60,53 +70,140 @@ class Ring:
 
 
 @dataclass(frozen=True)
-class ShirtSpec:
-    rings: tuple[Ring, ...]        # hem -> waist -> rib -> chest -> shoulder
-                                   # -> slope -> neckline -> collar
-    hem_z: float                   # v3: must be below pants waistband (overlap)
-    neckline_z: float              # v3: neckline ring height
-    collar_radius: float           # v3: collar band radius (neck + clearance)
-    collar_z: float                # v3: collar top height
-    sleeve_length: float           # shoulder joint to cuff (long sleeve)
-    sleeve_radius_top: float       # at deltoid/upper arm
-    sleeve_radius_elbow: float     # v2: measured elbow + ease (not average)
-    sleeve_radius_cuff: float      # at wrist + ease
-    neckline_radius: float
-    hem_band_height: float = SHIRT_HEM_BAND  # v5: straight hem band
-    collar_base_radius: float = 0.0  # v6: low ring overlapping slope
-    collar_base_z: float = 0.0       # v6: its height (below neckline)
+class TeeSpec:
+    """Inner/only top: torso rings + short sleeves + crew collar.
+
+    Rings (untucked): hem -> hip -> waist -> rib -> chest ->
+    shoulder -> slope -> neckline -> collar top, ONE loft so the
+    collar band sits on the shirt (v6's shrinking collar rings +
+    torso top disc showed a floating choker + skin ring, G42).
+    Tucked: hem ring inside the waistband, no hip ring.
+    """
+    rings: tuple[Ring, ...]
+    hem_z: float
+    neckline_z: float
+    neckline_radius: float   # neck + NECKLINE_CLEARANCE
+    collar_radius: float     # neck + COLLAR_CLEARANCE (band outer)
+    collar_z: float          # collar band top
+    sleeve_length: float     # shoulder joint -> short-sleeve hem
+    sleeve_radius_top: float
+    sleeve_radius_hem: float
+    sleeve_hem_band: float = 0.016
+    hem_band_height: float = TEE_HEM_BAND
+    tucked: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+# Legacy name (pre-v7 shirt == today's tee).
+ShirtSpec = TeeSpec
+
+
+@dataclass(frozen=True)
+class OuterSpec:
+    """Open outer layer: jacket / hoodie / cardigan (G41).
+
+    Panel rings are body landmarks + TEE_EASE + LAYER_OFFSET, so
+    the layer is measurably outside the inner tee at every ring.
+    opening_half_widths aligns with rings: the front opening edge
+    x-offset per ring (inner tee visible centre-front).
+    """
+    style: str
+    rings: tuple[Ring, ...]        # hem -> ... -> slope (no collar)
+    opening_half_widths: tuple[float, ...]
+    hem_z: float
+    lapel_width: float             # jacket lapel / front band width
+    sleeve_length: float           # shoulder joint -> cuff/hem
+    sleeve_radius_top: float
+    sleeve_radius_elbow: float
+    sleeve_radius_cuff: float
+    cuff_band_height: float = CUFF_BAND_HEIGHT
+    layer_offset: float = LAYER_OFFSET
+    hood_half_width: float = 0.0   # hoodie only
+    hood_half_depth: float = 0.0
+    hood_height: float = 0.0
+    pocket_width: float = 0.0      # hoodie side pockets
+    pocket_height: float = 0.0
+    pocket_z: float = 0.0
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
 @dataclass(frozen=True)
-class PantsSpec:
-    waist: Ring
-    hip: Ring
-    thigh_radius: float
-    knee_radius: float
-    calf_radius: float             # v2: calf belly, > knee
-    ankle_radius: float
-    crotch_z: float                # v2: shaped rise bottom (no block)
-    seat: Ring                     # v2: shaped seat ring above crotch
-    crotch: Ring                   # v2: narrow/shallow crotch ring
-    inseam: float                  # crotch (hip landmark) to ankle
-    rise: float                    # waistband z minus crotch z
-    waistband_z: float
-    waistband_top_z: float         # v3: top of waistband band
-    hem_z: float                   # just above the ankle
+class TopSpec:
+    style: str                     # tee/jacket_tee/hoodie/cardigan
+    inner: TeeSpec
+    outer: OuterSpec | None        # None for plain tee
+
+    @property
+    def hem_z(self) -> float:
+        return self.outer.hem_z if self.outer else self.inner.hem_z
+
+    @property
+    def sleeve_length(self) -> float:
+        return (self.outer.sleeve_length if self.outer
+                else self.inner.sleeve_length)
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class BottomSpec:
+    """Jeans / shorts / skirt (G44). Pelvis + leg dims shared;
+    style-specific fields are 0/empty when not applicable."""
+    style: str
+    waist: Ring
+    hip: Ring
+    seat: Ring
+    crotch: Ring
+    crotch_z: float
+    thigh_radius: float
+    knee_radius: float
+    calf_radius: float
+    ankle_radius: float
+    inseam: float
+    rise: float
+    waistband_z: float
+    waistband_top_z: float
+    hem_z: float                   # jeans hem / shorts hem / skirt hem
+    belt_z: float = 0.0            # belt band bottom (jeans)
+    belt_height: float = 0.0
+    belt_half_width: float = 0.0
+    belt_half_depth: float = 0.0
+    buckle_width: float = 0.0
+    buckle_height: float = 0.0
+    fly_width: float = 0.0
+    fly_length: float = 0.0
+    pocket_length: float = 0.0     # front pocket arc strip length
+    pocket_width: float = 0.0
+    pocket_x: float = 0.0          # pocket strip centre offset
+    pocket_top_z: float = 0.0
+    cuff_height: float = 0.0       # jeans cuff / shorts hem band
+    cuff_radius: float = 0.0
+    skirt_rings: tuple[Ring, ...] = ()
+    skirt_hem_z: float = 0.0
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+PantsSpec = BottomSpec  # legacy name
 
 
 @dataclass(frozen=True)
 class ShoeSpec:
-    length: float                  # foot_length + toe ease
-    width: float                   # foot_width + 2 * side ease
-    height: float                  # foot_height + top ease
+    """Sneaker (G45): upper + contrasting sole + toe cap + collar."""
+    length: float
+    width: float
+    height: float
     sole_thickness: float
+    toe_cap_length: float = 0.0
+    toe_cap_height: float = 0.0
+    collar_height: float = 0.0
+    collar_radius: float = 0.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -154,146 +251,258 @@ class Wardrobe:
         return asdict(self)
 
 
-def shirt_spec(m: Measurements) -> ShirtSpec:
-    """Shirt rings follow torso landmarks, each widened by SHIRT_EASE.
+@dataclass(frozen=True)
+class Wardrobe:
+    top: TopSpec
+    bottom: BottomSpec
+    shoes: ShoeSpec
+    hair: HairSpec
 
-    The shoulder ring uses chest width (the shirt body), while the
-    sleeves — separate tubes along the arms — cover the shoulders.
-    The neckline ring is a circle of neck radius + clearance.
+    # Legacy aliases (pre-v7 names) for validation/report code.
+    @property
+    def shirt(self) -> TeeSpec:
+        return self.top.inner
+
+    @property
+    def pants(self) -> BottomSpec:
+        return self.bottom
+
+    def to_dict(self) -> dict:
+        return {"top": self.top.to_dict(),
+                "bottom": self.bottom.to_dict(),
+                "shoes": self.shoes.to_dict(),
+                "hair": self.hair.to_dict(),
+                "shirt": self.shirt.to_dict(),
+                "pants": self.pants.to_dict()}
+
+
+def _neckline(m: Measurements) -> tuple[float, float]:
+    """Crew neckline (z, radius): low at neck base, below chin."""
+    z = min(m.z_neck_base + 0.002, m.z_chin - 0.030)  # v7: low crew
+    return z, m.neck_radius + NECKLINE_CLEARANCE
+
+
+def _torso_rings(m: Measurements, ease: float, hem_z: float,
+                 tucked: bool = False) -> tuple[Ring, ...]:
+    """Torso loft rings hem->collar at body landmarks + ease.
+
+    The slope ring depth covers the torso trapezius ring; the
+    final two rings are the integrated crew collar (neckline ->
+    band top), radii neck+clearance — no separate collar object,
+    no shrinking cone crossing the torso top (G42).
     """
-    hem_z = m.z_hip - SHIRT_HEM_DROP
-    # v5 G34: crew neck — opening sits low at the neck base so skin
-    # neck shows above the rib; v4 sat 35% up the neck + 20mm band
-    # and read as a turtleneck.
-    # v6: clamp below the chin — child neck_length floors at 20mm
-    # while the real chin-neck-base gap can be ~1mm, which put the
-    # collar above the chin.
-    neckline_z = min(m.z_neck_base + m.neck_length * 0.10,
-                     m.z_chin - 0.020)
-    collar_radius = m.neck_radius + COLLAR_CLEARANCE
-    collar_base_z = neckline_z - 0.017  # adult: neck_base-12mm
-    collar_base_radius = m.neck_radius + COLLAR_BASE_CLEARANCE
-    rings = (
-        # v3: hem flares over the pants waistband/hip (gap G14) —
-        # hem must be outside pants in width AND depth at its height.
-        Ring(z=hem_z,
-             half_width=m.hip_width / 2 + SHIRT_EASE + SHIRT_HEM_FLARE,
-             half_depth=m.hip_depth / 2 + SHIRT_EASE + SHIRT_HEM_FLARE),
-        # v6 G39: hip ring — the shirt side runs straight hem->hip
-        # (over the pants hip/waistband), taper concentrated
-        # hip->waist; v5 tapered straight from the hem band and
-        # left a point at the band corner + skin at the hips.
-        Ring(z=m.z_hip + 0.03,
-             half_width=m.hip_width / 2 + SHIRT_EASE + SHIRT_HEM_FLARE * 0.5,
-             half_depth=m.hip_depth / 2 + SHIRT_EASE + SHIRT_HEM_FLARE * 0.5),
-        Ring(z=m.z_waist,
-             half_width=m.waist_width / 2 + SHIRT_EASE,
-             half_depth=m.waist_depth / 2 + SHIRT_EASE),
-        # v3: rib ring between waist and chest so the torso taper is
-        # a curve, not two straight walls (gap G18).
+    neckline_z, neckline_r = _neckline(m)
+    collar_r = m.neck_radius + COLLAR_CLEARANCE
+    shoulder_z = min(m.z_shoulder + m.height_m * 0.012,
+                     neckline_z - 0.045)
+    slope_z = min((m.z_shoulder + neckline_z) / 2, neckline_z - 0.022)
+    upper = [
+        Ring(z=m.z_waist, half_width=m.waist_width / 2 + ease,
+             half_depth=m.waist_depth / 2 + ease),
         Ring(z=(m.z_waist + m.z_chest) / 2,
-             half_width=(m.waist_width + m.chest_width) / 4 + SHIRT_EASE,
-             half_depth=(m.waist_depth + m.chest_depth) / 4 + SHIRT_EASE),
-        Ring(z=m.z_chest,
-             half_width=m.chest_width / 2 + SHIRT_EASE,
-             half_depth=m.chest_depth / 2 + SHIRT_EASE),
-        # Shoulder ring follows the trapezius slope — narrower than
-        # chest, at shoulder-joint height, not a vertical wall.
-        # v3: depth raised so skin slope ring cannot poke through.
-        # v6: clamped below collar-base (child neck is very short,
-        # ring heights must stay ordered).
-        Ring(z=min(m.z_shoulder + m.height_m * 0.012,
-                   collar_base_z - 0.024),
-             half_width=m.shoulder_width * 0.40 + SHIRT_EASE,
-             half_depth=m.chest_depth * 0.50 + SHIRT_EASE),
-        # v3: slope ring halfway shoulder->neckline, depth still
-        # covering the torso trapezius ring (gap G15).
-        Ring(z=min((m.z_shoulder + neckline_z) / 2,
-                   collar_base_z - 0.012),
-             half_width=m.shoulder_width * 0.30 + SHIRT_EASE,
-             half_depth=m.neck_radius * 1.75 + SHIRT_EASE),
-        # v6 G38: collar-base ring, low and wider, overlapping the
-        # shirt slope and covering the torso top ring — v5 jumped
-        # slope -> wide neckline and skin showed inside the collar.
-        Ring(z=collar_base_z,
-             half_width=collar_base_radius,
-             half_depth=collar_base_radius),
-        Ring(z=neckline_z,
-             half_width=m.neck_radius + NECKLINE_CLEARANCE,
-             half_depth=m.neck_radius + NECKLINE_CLEARANCE),
-        # v3: collar band — small ring hugging the neck above the
-        # neckline, closing the skin shelf.
-        Ring(z=neckline_z + COLLAR_HEIGHT,
-             half_width=collar_radius,
-             half_depth=collar_radius),
-    )
-    return ShirtSpec(
-        rings=rings,
+             half_width=(m.waist_width + m.chest_width) / 4 + ease,
+             half_depth=(m.waist_depth + m.chest_depth) / 4 + ease),
+        Ring(z=m.z_chest, half_width=m.chest_width / 2 + ease,
+             half_depth=m.chest_depth / 2 + ease),
+        Ring(z=shoulder_z,
+             half_width=m.shoulder_width * 0.36 + ease,  # v7: no armor shoulder
+             half_depth=m.chest_depth * 0.50 + ease),
+        Ring(z=slope_z,
+             half_width=m.shoulder_width * 0.28 + ease,
+             half_depth=m.neck_radius * 1.75 + ease),
+        Ring(z=neckline_z, half_width=neckline_r,
+             half_depth=neckline_r),
+        Ring(z=neckline_z + COLLAR_HEIGHT, half_width=collar_r,
+             half_depth=collar_r),
+    ]
+    if tucked:
+        # Hem inside the waistband: narrower than the bottom waist
+        # ring, below its top — tee disappears into the jeans and
+        # the belt shows (board female). No hip ring.
+        hem = Ring(z=hem_z, half_width=m.waist_width / 2 + 0.002,
+                   half_depth=m.waist_depth / 2 + 0.002)
+        return (hem, *upper)
+    # Hem/hip rings carry +2mm so the hem clears the bottom hip
+    # ring (same base ease would coincide — G39 lesson).
+    hem = Ring(z=hem_z, half_width=m.hip_width / 2 + ease + 0.002,
+               half_depth=m.hip_depth / 2 + ease + 0.002)
+    hip = Ring(z=m.z_hip + 0.03,
+               half_width=m.hip_width / 2 + ease + 0.002,
+               half_depth=m.hip_depth / 2 + ease + 0.002)
+    return (hem, hip, *upper)
+
+
+def tee_spec(m: Measurements) -> TeeSpec:
+    """Short-sleeve tee (or inner tee under an outer layer)."""
+    tucked = m.tucked_top
+    hem_z = (m.z_waist - 0.010 if tucked
+             else m.z_hip - TEE_HEM_DROP)
+    neckline_z, neckline_r = _neckline(m)
+    return TeeSpec(
+        rings=_torso_rings(m, TEE_EASE, hem_z, tucked),
         hem_z=hem_z,
         neckline_z=neckline_z,
-        collar_radius=collar_radius,
+        neckline_radius=neckline_r,
+        collar_radius=m.neck_radius + COLLAR_CLEARANCE,
         collar_z=neckline_z + COLLAR_HEIGHT,
-        # Long sleeve: full upper arm + forearm, stopping at the wrist.
-        sleeve_length=m.upper_arm_length + m.forearm_length,
+        sleeve_length=m.upper_arm_length * TEE_SLEEVE_FRACTION,
         sleeve_radius_top=m.upper_arm_radius * 1.18 + SLEEVE_EASE,
-        sleeve_radius_elbow=m.elbow_radius + SLEEVE_EASE,
-        sleeve_radius_cuff=m.wrist_radius + SLEEVE_EASE + 0.004,
-        neckline_radius=m.neck_radius + NECKLINE_CLEARANCE,
-        collar_base_radius=collar_base_radius,
-        collar_base_z=collar_base_z,
+        # Arm radius at 55% upper arm (~0.92x belly) + ease + band.
+        sleeve_radius_hem=m.upper_arm_radius * 0.92 + SLEEVE_EASE + 0.002,
+        tucked=tucked,
     )
 
 
-def pants_spec(m: Measurements) -> PantsSpec:
-    """Pants: pelvis rings from waist/hip + ease, leg tubes from radii.
+def outer_spec(m: Measurements) -> OuterSpec | None:
+    """Open jacket/hoodie/cardigan panels over the tee (G41)."""
+    style = m.top_style
+    if style == "tee":
+        return None
+    ease = TEE_EASE + LAYER_OFFSET
+    hem_z = m.z_hip + (0.010 if style == "cardigan" else -0.005)
+    # Panel rings: tee torso rings minus neckline/collar (the
+    # outer collar is an arc behind the neck, built separately).
+    rings = _torso_rings(m, ease, hem_z)[:-2]
+    # Opening half-width per ring as a fraction of chest half
+    # width: near-parallel front edges widening to the neck (V).
+    chest_half = m.chest_width / 2
+    opening_factors = (0.30, 0.30, 0.29, 0.31, 0.34, 0.42, 0.50)
+    openings = tuple(chest_half * f for f in opening_factors)
+    if style == "cardigan":
+        sleeve_length = m.upper_arm_length + m.forearm_length * 0.45
+        sleeve_ease = SLEEVE_EASE + 0.001
+    else:
+        sleeve_length = (m.upper_arm_length + m.forearm_length
+                         - 0.015)
+        sleeve_ease = SLEEVE_EASE + 0.003
+    hood = style == "hoodie"
+    return OuterSpec(
+        style=style,
+        rings=rings,
+        opening_half_widths=openings,
+        hem_z=hem_z,
+        lapel_width=(LAPEL_WIDTH if style == "jacket_tee"
+                     else FRONT_BAND_WIDTH),
+        sleeve_length=sleeve_length,
+        sleeve_radius_top=m.upper_arm_radius * 1.22 + sleeve_ease,
+        sleeve_radius_elbow=m.elbow_radius + sleeve_ease,
+        sleeve_radius_cuff=m.wrist_radius + sleeve_ease + 0.004,
+        hood_half_width=m.head_width * 0.62 if hood else 0.0,
+        hood_half_depth=m.head_depth * 0.42 if hood else 0.0,
+        hood_height=m.head_height * 0.45 if hood else 0.0,
+        pocket_width=m.hip_width * 0.20 if hood else 0.0,
+        pocket_height=m.height_m * 0.055 if hood else 0.0,
+        pocket_z=m.z_hip + 0.02 if hood else 0.0,
+    )
 
-    Knee radius interpolates thigh->shin (the knee itself is slimmer
-    than both muscle bellies, but a straight trouser leg keeps some
-    room there, hence the average plus ease).
-    """
+
+def top_spec(m: Measurements) -> TopSpec:
+    return TopSpec(style=m.top_style, inner=tee_spec(m),
+                   outer=outer_spec(m))
+
+
+# Legacy entry point: the old shirt is today's tee.
+def shirt_spec(m: Measurements) -> TeeSpec:
+    return tee_spec(m)
+
+
+def bottom_spec(m: Measurements) -> BottomSpec:
+    """Jeans/shorts/skirt from waist/hip/leg measurements (G44)."""
+    style = m.bottom_style
     waistband_z = m.z_waist
-    hem_z = m.z_ankle + 0.02
-    # Shaped rise: pelvis narrows toward the crotch so no flat panel
-    # hangs between the leg lofts (gap G8) — but v3: depth must stay
-    # OUTSIDE the torso pelvis bottom or skin pokes through the
-    # front as a triangle (gap G14). Seat/crotch depth factors are
-    # therefore tied to hip_depth with the pelvis bottom covered.
+    waistband_top_z = waistband_z + WAISTBAND_HEIGHT
     crotch_z = m.z_hip - m.thigh_radius * 0.85
-    return PantsSpec(
-        waist=Ring(z=waistband_z,
-                   half_width=m.waist_width / 2 + PANTS_EASE,
-                   half_depth=m.waist_depth / 2 + PANTS_EASE),
-        hip=Ring(z=m.z_hip,
-                 half_width=m.hip_width / 2 + PANTS_EASE,
-                 half_depth=m.hip_depth / 2 + PANTS_EASE),
-        thigh_radius=m.thigh_radius + PANTS_LEG_EASE,
-        knee_radius=m.knee_radius + PANTS_LEG_EASE,
-        calf_radius=m.shin_radius + PANTS_LEG_EASE,
-        ankle_radius=m.ankle_radius + PANTS_LEG_EASE + 0.004,
-        crotch_z=crotch_z,
+    waist = Ring(z=waistband_z,
+                 half_width=m.waist_width / 2 + BOTTOM_EASE,
+                 half_depth=m.waist_depth / 2 + BOTTOM_EASE)
+    hip = Ring(z=m.z_hip, half_width=m.hip_width / 2 + BOTTOM_EASE,
+               half_depth=m.hip_depth / 2 + BOTTOM_EASE)
+    # Jeans taper: thigh -> knee -> calf -> ankle, straighter than
+    # the skin leg (board straight-leg jeans), ordering preserved.
+    thigh_r = m.thigh_radius + LEG_EASE + 0.001
+    knee_r = max(m.knee_radius + LEG_EASE + 0.002, thigh_r * 0.68)
+    calf_r = max(m.shin_radius + LEG_EASE, knee_r * 1.04)
+    ankle_r = max(m.ankle_radius + LEG_EASE + 0.002, calf_r * 0.78)
+    if style == "shorts":
+        hem_z = m.z_knee + m.thigh_length * 0.30  # above the knee
+        cuff_h, cuff_r = SHORTS_HEM_BAND, thigh_r * 0.94
+    elif style == "skirt":
+        hem_z = {"knee": m.z_knee - 0.02,
+                 "midi": (m.z_knee + m.z_ankle) / 2,
+                 "long": m.z_ankle + 0.06}[m.skirt_length]
+        cuff_h, cuff_r = 0.0, 0.0
+    else:  # jeans
+        hem_z = m.z_ankle + 0.02
+        cuff_h, cuff_r = JEANS_CUFF_HEIGHT, ankle_r + 0.003
+    skirt_rings: tuple[Ring, ...] = ()
+    if style == "skirt":
+        skirt_rings = (
+            Ring(z=waistband_top_z, half_width=waist.half_width,
+                 half_depth=waist.half_depth),
+            hip,
+            Ring(z=(m.z_hip + hem_z) / 2,
+                 half_width=m.hip_width / 2 + SKIRT_FLARE * 0.6,
+                 half_depth=m.hip_depth / 2 + SKIRT_FLARE * 0.45),
+            Ring(z=hem_z,
+                 half_width=m.hip_width / 2 + SKIRT_FLARE,
+                 half_depth=m.hip_depth / 2 + SKIRT_FLARE * 0.75),
+        )
+    jeans = style == "jeans"
+    return BottomSpec(
+        style=style,
+        waist=waist, hip=hip,
         seat=Ring(z=m.z_hip - m.thigh_radius * 0.45,
-                  half_width=m.hip_width * 0.46 + PANTS_EASE,
-                  half_depth=m.hip_depth * 0.50 + PANTS_EASE),
+                  half_width=m.hip_width * 0.46 + BOTTOM_EASE,
+                  half_depth=m.hip_depth * 0.50 + BOTTOM_EASE),
         crotch=Ring(z=crotch_z,
-                    half_width=abs(m.joint_hip[0]) + m.thigh_radius * 0.55,
+                    half_width=abs(m.joint_hip[0])
+                    + m.thigh_radius * 0.55,
                     half_depth=max(m.hip_depth * 0.42,
-                                   m.pelvis_bottom_half_depth + PANTS_EASE)
-                    + PANTS_EASE),
+                                   m.pelvis_bottom_half_depth
+                                   + BOTTOM_EASE) + BOTTOM_EASE),
+        crotch_z=crotch_z,
+        thigh_radius=thigh_r, knee_radius=knee_r,
+        calf_radius=calf_r, ankle_radius=ankle_r,
         inseam=crotch_z - m.z_ankle,
         rise=waistband_z - crotch_z,
         waistband_z=waistband_z,
-        waistband_top_z=waistband_z + PANTS_WAISTBAND_HEIGHT,
+        waistband_top_z=waistband_top_z,
         hem_z=hem_z,
+        belt_z=waistband_z + 0.002 if jeans else 0.0,
+        belt_height=BELT_HEIGHT if jeans else 0.0,
+        belt_half_width=waist.half_width + BELT_OFFSET if jeans else 0.0,
+        belt_half_depth=waist.half_depth + BELT_OFFSET if jeans else 0.0,
+        buckle_width=0.045 if jeans else 0.0,
+        buckle_height=0.028 if jeans else 0.0,
+        fly_width=0.018 if jeans else 0.0,
+        fly_length=(waistband_top_z - crotch_z - 0.02) if jeans else 0.0,
+        pocket_length=m.height_m * 0.062 if jeans else 0.0,
+        pocket_width=0.012 if jeans else 0.0,
+        pocket_x=m.hip_width * 0.30 if jeans else 0.0,
+        pocket_top_z=m.z_hip + 0.03 if jeans else 0.0,  # below top hem
+        cuff_height=cuff_h, cuff_radius=cuff_r,
+        skirt_rings=skirt_rings,
+        skirt_hem_z=hem_z if style == "skirt" else 0.0,
     )
 
 
+def pants_spec(m: Measurements) -> BottomSpec:
+    return bottom_spec(m)
+
+
 def shoe_spec(m: Measurements) -> ShoeSpec:
-    """Shoe box dimensions from foot measurements plus named ease."""
+    """Sneaker dims from foot measurements plus named ease (G45)."""
+    length = m.foot_length + SHOE_LENGTH_EASE
+    height = m.foot_height + SHOE_HEIGHT_EASE
     return ShoeSpec(
-        length=m.foot_length + SHOE_LENGTH_EASE,
+        length=length,
         width=m.foot_width + 2 * SHOE_WIDTH_EASE,
-        height=m.foot_height + SHOE_HEIGHT_EASE,
+        height=height,
         sole_thickness=SOLE_THICKNESS,
+        toe_cap_length=length * 0.32,
+        toe_cap_height=height * 0.55,
+        collar_height=0.020,
+        collar_radius=m.ankle_radius + 0.020,  # clears shin at collar z
     )
 
 
@@ -336,9 +545,9 @@ _HAIR_EDGE_CONTROLS = (
     (50.0,  0.72, 0.995),   # temple recessed (edge higher/tighter)
     (65.0,  0.64, 1.020),   # sideburn point (dip, in front of ear)
     (85.0,  0.67, 1.030),   # side above the ear
-    (110.0, 0.62, 1.035),   # behind ear, descending
-    (140.0, 0.54, 1.040),   # back of skull
-    (180.0, 0.48, 1.035),   # nape
+    (110.0, 0.62, 1.055),   # behind ear (v7 G46: back coverage up)
+    (140.0, 0.54, 1.070),   # back of skull
+    (180.0, 0.48, 1.075),   # nape
 )
 
 
@@ -412,13 +621,22 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
             # bulges slightly at t=0.3 so the widest silhouette
             # (~width_ratio x head) sits above the ears, then
             # closes over the crown.
+            # v7 G46: gentler upper shrink — v6 (0.94/0.70/0.40)
+            # crossed inside the skull at the back-upper quadrant
+            # and skin poked through the hair in Bruk's back shot.
             factor = _interp(t, ((0.0, 1.0),
                                  (0.30, hair.width_ratio / 1.03),
-                                 (0.55, 0.94), (0.78, 0.70),
-                                 (0.92, 0.40), (1.0, 0.17)))
+                                 (0.55, 0.98), (0.78, 0.82),
+                                 (0.92, 0.50), (1.0, 0.20)))
             radius = edge_r * factor
-            ring.append((center_x + math.sin(theta) * hw * radius,
-                         center_y - math.cos(theta) * hd * radius,
+            # v7 G46: quiff forward/side shift applies by frontness
+            # only — shifting the whole ring pulled back points
+            # inside the skull.
+            frontness = max(0.0, math.cos(theta))
+            ring.append((center_x * frontness
+                         + math.sin(theta) * hw * radius,
+                         center_y * frontness
+                         - math.cos(theta) * hd * radius,
                          m.z_chin + hh * z_frac))
         rings.append(ring)
     # Underside tuck ring: edge scaled inside the skull, dropped
@@ -485,5 +703,5 @@ def hair_spec(m: Measurements) -> HairSpec:
 
 def wardrobe_for(m: Measurements) -> Wardrobe:
     """All garment specs for one measurement set."""
-    return Wardrobe(shirt=shirt_spec(m), pants=pants_spec(m),
+    return Wardrobe(top=top_spec(m), bottom=bottom_spec(m),
                     shoes=shoe_spec(m), hair=hair_spec(m))

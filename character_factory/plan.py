@@ -8,7 +8,7 @@ is sound (no step depends on a later or missing step), and
 blender_build.py executes exactly this list, printing each step as it
 runs, so a build log can be audited against the plan line by line.
 
-Wardrobe steps (07-09) depend only on 01_measure, not on the body
+Wardrobe steps (07-09, v7 outfit system) depend only on 01_measure, not on the body
 mesh: garment dimensions are calculated from measurements, never
 copied from body faces. That is the whole point of owning the
 measurement model.
@@ -54,29 +54,29 @@ PLAN: tuple[Step, ...] = (
          depends_on=("02_body", "03_head_face", "04_hands_feet", "05_rig"),
          inputs=("Body/head/hand/foot meshes", "Armature bone names"),
          outputs=("Vertex groups with joint blending, armature modifiers",)),
-    Step("07_shirt", "Build shirt from wardrobe spec (torso rings + sleeves)",
+    Step("07_top", "Build top outfit (tee + open outer layer panels)",
          depends_on=("01_measure", "05_rig"),
-         inputs=("ShirtSpec from wardrobe.py (body dims + ease)",),
-         outputs=("Shirt mesh, weighted to torso/arm bones",)),
-    Step("08_pants", "Build pants from wardrobe spec (pelvis + leg rings)",
+         inputs=("TopSpec from wardrobe.py (body dims + ease/layer offset)",),
+         outputs=("Tee/outer panel/sleeve meshes, weighted to torso/arm bones",)),
+    Step("08_bottom", "Build bottom outfit (jeans/shorts/skirt + belt)",
          depends_on=("01_measure", "05_rig"),
-         inputs=("PantsSpec from wardrobe.py (body dims + ease)",),
-         outputs=("Pants mesh, weighted to hips/leg bones",)),
-    Step("09_shoes", "Build shoes from wardrobe spec",
+         inputs=("BottomSpec from wardrobe.py (body dims + ease)",),
+         outputs=("Bottom/belt/leg or skirt meshes, weighted to hips/leg bones",)),
+    Step("09_shoes", "Build sneakers from wardrobe spec (sole/toe cap/collar)",
          depends_on=("01_measure", "05_rig"),
          inputs=("ShoeSpec from wardrobe.py (foot dims + ease)",),
-         outputs=("Shoe meshes, weighted to foot bones",)),
+         outputs=("Sneaker meshes, weighted to foot bones",)),
     Step("10_hair", "Build hair cap from wardrobe spec",
          depends_on=("01_measure", "03_head_face", "05_rig"),
          inputs=("HairSpec from wardrobe.py (head radii + offset)",),
          outputs=("Hair mesh, weighted to head bone",)),
     Step("11_materials", "Apply flat-colour materials from spec",
-         depends_on=("02_body", "03_head_face", "07_shirt", "08_pants",
+         depends_on=("02_body", "03_head_face", "07_top", "08_bottom",
                      "09_shoes", "10_hair"),
          inputs=("Spec colours (hex) with defaults", "All meshes"),
-         outputs=("Skin/Shirt/Pants/Shoes/Hair/Eye materials applied",)),
+         outputs=("Skin/Top/InnerTop/Bottom/Belt/Shoes/Sole/Hair/Eye materials",)),
     Step("12_validate", "Validate build against measurements",
-         depends_on=("06_skin_weights", "07_shirt", "08_pants", "09_shoes",
+         depends_on=("06_skin_weights", "07_top", "08_bottom", "09_shoes",
                      "10_hair", "11_materials"),
          inputs=("Measurements", "Wardrobe specs", "Built objects/armature"),
          outputs=("build_report dict (objects, bones, height check, "
