@@ -28,7 +28,7 @@ This factory inverts that:
    construction** (lofted elliptical rings, density by
    `detail_level`, smooth-by-angle shading) — no decimation.
 
-**Honest status: v8 — detail pass on the approved base.**
+**Honest status: v9 — polish (shading crash fixed, board proportions).**
 v1–v7 built on Bruk's machine; each screenshot studied against a
 reference (`REFERENCE.md` G1–G56) before the next build. Bruk
 approved the hands/fingers (locked, unchanged) and v5's face
@@ -51,8 +51,16 @@ denser lofts (32-side torso/head/hair at high), smooth-by-angle
 shading, hair strand grooves, face micro-detail (nostrils, iris
 ring/pupil/highlight, eyelid crease), clothing stitch/seams/
 zipper/buttons/belt loops/rivets/drawstrings, shoe laces/eyelets,
-and a step-12 poly-count report. Hand shape locked; nails skipped
-deliberately. Shape-key expressions,
+and a step-12 poly-count report. v9: the v8 screenshot exposed a
+module-level crash that meant v8 never built (old .blend opened) —
+fixed with an AST regression test; shading is now plain smooth +
+Smooth-by-Angle (no WeightedNormal). Also: inner tee hem at belt
+line above the jacket hem, opening curves in at the waist, collar
+ends tucked to the panel, belt/stitch only when visible, pocket
+stitch flush on the ellipse, rolled jacket sleeves, straight-leg
+jeans, chunky sneakers, `proportion_style` stylized (6.8 heads,
+examples) vs realistic (7.5), bigger quiff/fringe, angular face.
+Hand shape locked; nails skipped deliberately. Shape-key expressions,
 pose-space garment validation, more variants and animation remain
 Phases 2–4 — see `PLAN.md`.
 
@@ -76,6 +84,8 @@ Phases 2–4 — see `PLAN.md`.
 | `tucked` | true/false | tee ends inside waistband, belt shows (v7) |
 | `skirt_length` | `knee`/`midi`/`long` | skirt hem (v7) |
 | `detail_level` | `low`/`medium`/`high` | poly density + micro-detail (v8; default medium, examples high) |
+| `proportion_style` | `realistic`/`stylized` | 7.5 vs 6.8 adult head units (v9; examples stylized) |
+| `outer_sleeve` | `full`/`rolled` | jacket/hoodie sleeve to wrist or rolled below elbow (v9) |
 
 Proportions use the classical **head-unit system**: height ÷ head
 height is ~5.0 at age 4, ~5.75 at 7, ~7.5 for an adult — so a child
@@ -169,4 +179,4 @@ If Blender isn't on PATH on macOS:
 | `example_*.json` | Board outfits: adult male/female, child, elder, elder female |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
-| `REFERENCE.md` | Reference study, gap tables G1–G48, verification + purpose checks |
+| `REFERENCE.md` | Reference study, gap tables G1–G64, verification + purpose checks |

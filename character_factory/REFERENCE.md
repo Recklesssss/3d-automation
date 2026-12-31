@@ -597,3 +597,52 @@ texture-level stitching, shape keys, pose-space validation.
 | Wardrobe auto-built | Layered garment specs | + measured micro-detail (stitch/groove/button/lace sizes scale with body) |
 | Stylized realism (board) | Correct base, flat facets | Smooth-shaded, denser, strand/seam/hardware detail like the board |
 | Deterministic | 13 steps | Same; step 12 poly report makes density auditable |
+
+---
+
+# v9 — polish (v8 screenshot + board resent as emphasis)
+
+Evidence: v8 screenshot (jacket+tee+jeans reads, but flat facets,
+tee to crotch, collar chunks, floating stitch line, orange pocket
+sticks, cap hair) and the board resent: rolled jacket sleeves,
+stylized ~6.5-7 head proportions with substantial quiff, straight
+jeans, chunky sneakers, angular eyes/very thick brows/strong jaw.
+Hands LOCKED.
+
+## Gap table G57-G64
+
+| # | Flaw | Root cause (diagnosed) | v9 fix |
+|---|---|---|---|
+| G57 | Smooth shading not reading; big flat facets at detail high | **v8 never built**: stray module-level `_density(ctx)["garment_sides"]=16` crashed blender_build at import (ctx and _density undefined there), so the opened .blend was the previous v7 build. Secondary: WeightedNormal keep_sharp + FACE_AREA_WITH_ANGLE at 38deg can re-facet | Line removed; AST regression test (no module-level _density/ctx). Shading policy table (measurements.SHADING_POLICY): all polys use_smooth, clear custom split normals, Blender 4.1+ shade_smooth_by_angle defensive with plain-smooth fallback, NO WeightedNormal; boxes stay flat. Panel/tee/bottom/sleeve rows subdivided |
+| G58 | Tee hangs below jacket to crotch, white panel too long/wide | Inner tee used plain-tee hem (hip-15mm), jacket hem hip-5mm: tee below jacket | Inner tee hem at belt line (waist-5mm, waist dims, no hip ring), jacket/hoodie hem hip-25mm: inner above outer by ~145mm (hero). Opening factors curve in at waist (0.22 chest-half) and V to neck (0.48); lapel 28->38mm |
+| G59 | Black collar chunks floating at neck sides | Collar arc ends at 55/305deg, radius neck+20mm, 16mm tube, over the tee slope inside the opening | outer_collar_points(): ends land on panel slope front edge (opening[-1], slope z), slimmer tapered tube (10mm ends) |
+| G60 | Blue stitch line floating across tee waist; buckle on tee front | Waistband stitch band radius waist+8.5mm > tee waist ring waist+6mm: poked through tee front. Fly trim tube 18mm wide read as buckle/stick | belt_visible() gates belt/buckle/waistband stitch/belt loops/rivets (tucked or hem above waistband only; hero false). Fly 8mm flush stitch material. Tee stitch at actual hem, stitch_light |
+| G61 | Orange pocket sticks poking diagonally | Pocket tube (12mm, trim) at fixed depth factors up to ~11mm proud of pelvis ellipse | pocket_points() solves ellipse y at each x (+1.2mm), 7mm stitch tube flush |
+| G62 | Hair short cap, fringe/grooves invisible | Swept volume 0.16 HH, asym 0.09 HH, groove radius 1.6mm | Volume 0.18 HH, asym 0.13 HH (fringe ~20mm at +-45deg), width 1.075x, groove radius 2.6mm/offset 2.8mm |
+| G63 | Board proportions/sleeves not matched: 7.5 heads, full sleeves, skinny-ish jeans | Realistic head units; jacket sleeve to wrist; ankle 0.78x calf | proportion_style realistic/stylized (adult 7.5/6.8 heads, child table scaled; landmarks/face/hair recompute, examples stylized). outer_sleeve full/rolled: rolled = below elbow + 45mm cuff, forearms show (hero+child). Jeans straight: knee 0.74x thigh, ankle 0.88x calf. Chunky sneakers: sole 20mm, wider/taller |
+| G64 | Face softer than board | Brow 0.055 HH, eye 0.23 HW roundish, nose 0.26 HW trapezoid, neutral mouth slit | Brow thickness 0.066 HH / width 0.29 HW, eye 0.24 HW x flatter rectangle, nose 0.24 HW + refined tip section, jaw 0.88, neutral mouth corner lift 0.18 |
+
+## v9 verification — what is left
+
+89 tests pass (11 new V9PolishTests: AST crash regression, shading
+policy, hem order/opening curve, collar ends, belt/stitch
+visibility, pocket ellipse flush, rolled sleeve/straight jeans,
+proportion styles both + hand ratios locked, hair fringe/volume/
+grooves, face board read, examples stylized/rolled). py_compile
+clean. Hero numbers (stylized, rolled): 6.8 heads, head 262mm,
+tee hem z1.063 vs jacket hem z0.918, openings 46/44/38/44/55/68/
+82mm, sleeve 349mm rolled (vs ~546 full), belt_visible=False.
+Visual pending Bruk's rebuild — FIRST confirm the build actually
+runs (STEP lines + BUILD OK; v8 crashed silently into old blend):
+smooth shading, rolled cuff, tee/jacket hem order, collar ends,
+no floating stitch/pocket sticks, bigger head/quiff read.
+Left: shape keys, pose-space validation, nails (locked hands).
+
+## v9 purpose comparison
+
+| Purpose | v8 | v9 |
+|---|---|---|
+| Own measurements | + detail_level | + proportion_style + outer_sleeve as validated fields; shading policy is a table |
+| Wardrobe auto-built | Layered + micro-detail | Hem order/opening curve/collar ends/belt visibility/pocket ellipse all measured functions |
+| Stylized realism (board) | Base approved, detail unseen (build crash) | Board proportions (6.8 heads), rolled sleeves, straight jeans, chunky sneakers, angular face, substantial quiff |
+| Deterministic | 13 steps, poly report | Same; step 12 reports proportion/sleeve/belt_visible/hem_order/shading policy |

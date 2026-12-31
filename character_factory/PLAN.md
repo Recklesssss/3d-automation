@@ -394,3 +394,21 @@ micro-detail. 5. Hair grooves on the continuous surface.
 8. Examples detail_level=high, step-12 poly report, V8 tests,
 docs. **Exit:** 78 tests pass; Bruk rebuilds high examples and
 screenshots face/hair/outfit close-ups.
+
+---
+
+## Phase 3 continued — v9 polish (this iteration)
+
+**Entry:** v8 screenshot defects + board resent (rolled sleeves,
+stylized proportions). Gaps G57-G64. Hands LOCKED.
+
+Ordered build: 1. Diagnose shading (module-level crash found —
+v8 never built; WeightedNormal removed, shading policy table,
+AST regression test). 2. Hem order + opening curve + lapels.
+3. Collar ends tucked. 4. belt_visible() gating + flush pocket/
+fly stitch. 5. Rolled sleeves + straight jeans + chunky sneakers.
+6. proportion_style stylized (6.8 heads) in examples.
+7. Hair fringe/volume/grooves + face angular push. 8. Panel/tee/
+bottom/sleeve row subdiv, step-12 v9 report, V9 tests, docs.
+**Exit:** 89 tests pass; Bruk rebuilds (confirm BUILD OK) and
+screenshots full body + face in Material Preview.
