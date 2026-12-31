@@ -1400,7 +1400,7 @@ def step_07_top(ctx):
         # Hood mass resting behind neck/shoulders + side pockets.
         hood = make_ellipsoid(
             ctx, "Hood",
-            (0, m.head_depth * 0.40, m.z_neck_base + 0.01),
+            (0, m.head_depth * 0.46, m.z_neck_base - 0.015),
             (outer.hood_half_width, outer.hood_half_depth,
              outer.hood_height / 2))
         plan_weights(ctx, hood, uniform_weights(hood, "chest"))
