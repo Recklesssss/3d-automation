@@ -34,6 +34,13 @@ dip, nape drop; crown forward/up at front), smaller (1.065x head
 width, 0.16 HH volume). Collar skin ring fixed (7mm neckline,
 collar-base ring, no torso top cap disc); hip skin fixed (shirt
 hip ring, pants leg clears thigh skin).
+v7 (G41-G48, Bruk: "the top and pants are not it"; hands LOCKED,
+face kept): outfit system from the board — tee (short sleeves,
+integrated crew collar, hip hem, optional tucked) under open
+jacket/hoodie/cardigan panels with lapel/front band + cuff/hood;
+jeans (waistband/belt/buckle/fly/pockets/taper/cuff), shorts,
+A-line skirt; sneakers (contrasting sole, toe cap, ankle collar).
+Hair back coverage fixed (skin patch through back of hair, G46).
 """
 
 from __future__ import annotations
@@ -66,9 +73,15 @@ GARMENT_SIDES = 16  # v5 G35
 
 DEFAULT_COLORS = {
     "skin": "#c98e6a",
-    "shirt": "#3f6fb5",
-    "pants": "#333a45",
-    "shoes": "#222222",
+    # v7 outfit colours (G45/G47); legacy shirt/pants spec colours
+    # are mapped onto top/bottom in step 11.
+    "top": "#2e3138",
+    "inner_top": "#e8e6e0",
+    "bottom": "#33527e",
+    "belt": "#4a3421",
+    "shoes": "#f0ede6",
+    "sole": "#c9c4ba",
+    "trim": "#c98a3d",
     "hair": "#1f140d",  # v6 G37: darker, less grey wash
     "eyes": "#1a1a1a",
     "eye_white": "#f2ede6",
@@ -299,9 +312,11 @@ def step_02_body(ctx):
         (m.z_shoulder, m.shoulder_width * 0.42, m.chest_depth * 0.44),
         ((m.z_shoulder + m.z_neck_base) / 2,
          m.neck_radius * 1.9, m.neck_radius * 1.55),  # v3: under shirt slope
-        # v6 G38: top ring tucked under the collar-base ring; the
-        # v5 1.45x ring + cap disc showed as a skin ring in collar.
-        (m.z_neck_base, m.neck_radius * 1.22, m.neck_radius * 1.22),
+        # v7 G42: top ring small + low so it stays inside the tee
+        # slope/collar cone (v6 1.22x at neck_base poked through
+        # the shrinking collar rings as a skin ring/choker).
+        (m.z_neck_base - 0.01, m.neck_radius * 1.08,
+         m.neck_radius * 1.08),
     ]
     obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings),
                               TORSO_SIDES, cap_end=False)
@@ -779,159 +794,475 @@ def step_06_skin_weights(ctx):
     print(f"    skinned objects: {len(ctx['objects'])}")
 
 
-def step_07_shirt(ctx):
-    m, shirt = ctx["m"], ctx["wardrobe"].shirt
-    rings = [(r.z, r.half_width, r.half_depth) for r in shirt.rings]
-    # v5 G35: straight hem band — duplicate hem ring one band-height
-    # up at identical size, so the front hangs straight instead of
-    # tapering to the pointed flap in Bruk's v4 front screenshot.
-    hem = rings[0]
-    rings = [hem, (hem[0] + shirt.hem_band_height, hem[1], hem[2])] \
-        + rings[1:]
-    obj, ring_idx = make_loft(ctx, "Shirt", vertical_sections(rings),
-                              GARMENT_SIDES, cap_start=False, cap_end=False)
-    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
-    plan_weights(ctx, obj, ring_weights(ring_idx, [
-        {"hips": 0.7, "spine": 0.3}, {"hips": 0.6, "spine": 0.4},
-        {"hips": 0.4, "spine": 0.6}, {"spine": 1.0},
-        {"spine": 0.5, "chest": 0.5}, {"chest": 1.0},
-        {"chest": 1.0}, {"chest": 0.7, "neck": 0.3},
-        {"chest": 0.4, "neck": 0.6},
-        {"neck": 0.7, "chest": 0.3}, {"neck": 1.0},
-    ], len(obj.data.vertices)))
-    apply_rig(ctx, obj)
-    ctx["material_of"]["Shirt"] = "shirt"
+def _torso_weights(m, z):
+    """Skin weights for a garment ring at height z (landmark blend)."""
+    if z < m.z_hip:
+        return {"hips": 0.7, "spine": 0.3}
+    if z < m.z_waist:
+        return {"hips": 0.35, "spine": 0.65}
+    if z < m.z_chest:
+        return {"spine": 0.6, "chest": 0.4}
+    if z < m.z_shoulder:
+        return {"chest": 1.0}
+    if z < m.z_neck_base:
+        return {"chest": 0.6, "neck": 0.4}
+    return {"neck": 0.8, "chest": 0.2}
 
+
+def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
+            material):
+    """Sleeve loft: tee short / cardigan 3/4 / jacket long (G41).
+
+    Cap starts inside the torso slope overlapping the top body
+    (no skin deltoid patch, G27); length/end from wardrobe spec
+    kind: 'short' ends mid-upper-arm, 'three_quarter' mid-forearm,
+    'long' at the wrist with a cuff band segment.
+    """
+    m = ctx["m"]
+    sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
+    el = m.joint_elbow if sign > 0 else mirror(m.joint_elbow)
+    wr = m.joint_wrist if sign > 0 else mirror(m.joint_wrist)
+    fore = Vector(wr) - Vector(el)
+    fore_dir = fore.normalized()
+    cap = (sh[0] * 0.78, sh[1], sh[2] + m.upper_arm_radius * 0.22)
+    cap_mid = lerp_point(cap, sh, 0.55)
+    points = [(cap, r_top * 0.94), (cap_mid, r_top * 1.02),
+              (sh, r_top)]
+    weights = [{f"clavicle.{side}": 0.55, "chest": 0.45},
+               {f"clavicle.{side}": 0.35, f"upper_arm.{side}": 0.65},
+               {f"upper_arm.{side}": 0.85, f"clavicle.{side}": 0.15}]
+    if kind == "short":
+        end = lerp_point(sh, el, 0.55)
+        band_start = lerp_point(sh, el, 0.55 - band_h
+                                / m.upper_arm_length)
+        points += [(lerp_point(sh, el, 0.30),
+                    m.upper_arm_radius + 0.006),
+                   (band_start, r_end), (end, r_end + 0.002)]
+        weights += [{f"upper_arm.{side}": 1.0}] * 3
+    else:
+        points += [(lerp_point(sh, el, 0.35),
+                    m.upper_arm_radius + 0.008),
+                   (el, r_elbow)]
+        weights += [{f"upper_arm.{side}": 1.0},
+                    {f"upper_arm.{side}": 0.5,
+                     f"forearm.{side}": 0.5}]
+        if kind == "three_quarter":
+            end = lerp_point(el, wr, 0.45)
+            band_start = tuple(Vector(end) - fore_dir * band_h)
+            points += [(lerp_point(el, wr, 0.20),
+                        m.forearm_radius + 0.007),
+                       (band_start, r_end), (end, r_end + 0.002)]
+            weights += [{f"forearm.{side}": 1.0}] * 3
+        else:  # long, cuff band at wrist
+            cuff_end = tuple(Vector(wr) - fore_dir * 0.005)
+            cuff_start = tuple(Vector(cuff_end) - fore_dir * band_h)
+            points += [(lerp_point(el, wr, 0.45),
+                        m.forearm_radius + 0.008),
+                       (cuff_start, r_end),
+                       (cuff_end, r_end + 0.002)]
+            weights += [{f"forearm.{side}": 1.0},
+                        {f"forearm.{side}": 0.9, f"hand.{side}": 0.1},
+                        {f"forearm.{side}": 0.8, f"hand.{side}": 0.2}]
+    obj, ring_idx = make_loft(ctx, f"Sleeve.{side}",
+                              limb_sections(points), LIMB_SIDES,
+                              cap_start=False, cap_end=False)
+    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    plan_weights(ctx, obj, ring_weights(ring_idx, weights,
+                                        len(obj.data.vertices)))
+    apply_rig(ctx, obj)
+    ctx["material_of"][obj.name] = material
+    return obj
+
+
+def _outer_panel(ctx, outer, side, sign):
+    """One open front panel: angle grid front-edge -> back centre.
+
+    Ring dims + opening offsets from OuterSpec (measured layer
+    offset over the tee, G41). Front is -Y; phi 0 = front centre,
+    pi = back centre, where both panels meet.
+    """
+    m = ctx["m"]
+    col_fracs = (0.0, 0.14, 0.28, 0.42, 0.56, 0.70, 0.84, 0.93, 1.0)
+    verts, faces, rings = [], [], []
+    for ring, opening in zip(outer.rings, outer.opening_half_widths):
+        phi0 = math.asin(min(0.95, opening / ring.half_width))
+        phis = tuple(phi0 + (math.pi - phi0) * f for f in col_fracs)
+        row = []
+        for phi in phis:
+            row.append(len(verts))
+            verts.append((sign * ring.half_width * math.sin(phi),
+                          -ring.half_depth * math.cos(phi), ring.z))
+        rings.append(row)
+    # Rows may differ in column count (opening widens upward);
+    # connect by normalised column fraction.
+    for r in range(len(rings) - 1):
+        a, b = rings[r], rings[r + 1]
+        for i in range(len(a) - 1):
+            faces.append((a[i], a[i + 1], b[i + 1], b[i]))
+    obj = make_custom_mesh(ctx, f"OuterPanel.{side}", verts, faces)
+    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    per_vertex = [dict() for _ in verts]
+    for ring, row in zip(outer.rings, rings):
+        for vi in row:
+            per_vertex[vi] = _torso_weights(m, ring.z)
+    plan_weights(ctx, obj, per_vertex)
+    apply_rig(ctx, obj)
+    ctx["material_of"][obj.name] = "top"
+
+    # Lapel (jacket, upper rings) / front band (hoodie, cardigan):
+    # a folded strip along the front edge, offset outward.
+    start = 4 if outer.style == "jacket_tee" else 0
+    verts, faces, rows = [], [], []
+    for ring, opening in zip(outer.rings[start:],
+                             outer.opening_half_widths[start:]):
+        phi0 = math.asin(min(0.95, opening / ring.half_width))
+        phi1 = phi0 + outer.lapel_width / ring.half_width
+        row = []
+        for phi, scale in ((phi0, 1.0), (phi1, 1.035)):
+            row.append(len(verts))
+            verts.append((sign * ring.half_width * math.sin(phi) * scale,
+                          -ring.half_depth * math.cos(phi) * scale,
+                          ring.z))
+        rows.append(row)
+    for r in range(len(rows) - 1):
+        faces.append((rows[r][0], rows[r][1],
+                      rows[r + 1][1], rows[r + 1][0]))
+    label = "Lapel" if outer.style == "jacket_tee" else "FrontBand"
+    strip = make_custom_mesh(ctx, f"{label}.{side}", verts, faces)
+    strip.modifiers.new(name="Solidify",
+                        type="SOLIDIFY").thickness = 0.003
+    per_vertex = [dict() for _ in verts]
+    for ring, row in zip(outer.rings[start:], rows):
+        for vi in row:
+            per_vertex[vi] = _torso_weights(m, ring.z)
+    plan_weights(ctx, strip, per_vertex)
+    apply_rig(ctx, strip)
+    ctx["material_of"][strip.name] = "top"
+
+
+def step_07_top(ctx):
+    m, top = ctx["m"], ctx["wardrobe"].top
+    tee = top.inner
+    rings = [(r.z, r.half_width, r.half_depth) for r in tee.rings]
+    if not tee.tucked:
+        # Straight hem band: duplicate hem ring one band up.
+        hem = rings[0]
+        rings = [hem, (hem[0] + tee.hem_band_height, hem[1], hem[2])] \
+            + rings[1:]
+    obj, ring_idx = make_loft(ctx, "Tee", vertical_sections(rings),
+                              GARMENT_SIDES, cap_start=False,
+                              cap_end=False)
+    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    plan_weights(ctx, obj, ring_weights(
+        ring_idx, [_torso_weights(m, r[0]) for r in rings],
+        len(obj.data.vertices)))
+    apply_rig(ctx, obj)
+    ctx["material_of"]["Tee"] = "inner_top" if top.outer else "top"
+
+    if top.outer is None:
+        for side, sign in (("L", 1), ("R", -1)):
+            _sleeve(ctx, side, sign, "short", tee.sleeve_radius_top,
+                    tee.sleeve_radius_hem, tee.sleeve_radius_hem,
+                    tee.sleeve_hem_band, "top")
+        print(f"    top_style=tee tucked={tee.tucked}")
+        return
+
+    outer = top.outer
     for side, sign in (("L", 1), ("R", -1)):
-        sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
-        el = m.joint_elbow if sign > 0 else mirror(m.joint_elbow)
-        wr = m.joint_wrist if sign > 0 else mirror(m.joint_wrist)
-        # v2: sleeve follows deltoid -> upper arm -> elbow -> cuff
-        # taper from measured radii + small ease (gap G5).
-        # v4 (G27): sleeve cap starts INSIDE the torso slope, above
-        # and medial to the shoulder joint, overlapping the shirt
-        # body — no skin deltoid patch exposed at the joint.
-        # v5 G35: rounded cap — start lower/less medial, two-step
-        # radius ramp; v4 cap poked up as a pointed epaulette.
-        cap = (sh[0] * 0.78, sh[1], sh[2] + m.upper_arm_radius * 0.22)
-        cap_mid = lerp_point(cap, sh, 0.55)
-        obj, ring_idx = make_loft(ctx, f"Sleeve.{side}", limb_sections([
-            (cap, shirt.sleeve_radius_top * 0.94),
-            (cap_mid, shirt.sleeve_radius_top * 1.02),
-            (sh, shirt.sleeve_radius_top),
-            (lerp_point(sh, el, 0.35),
-             m.upper_arm_radius + 0.005),
-            (el, shirt.sleeve_radius_elbow),
-            (lerp_point(el, wr, 0.45), m.forearm_radius + 0.005),
-            (wr, shirt.sleeve_radius_cuff),
-        ]), LIMB_SIDES, cap_start=False, cap_end=False)
-        obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
-        plan_weights(ctx, obj, ring_weights(ring_idx, [
-            {f"clavicle.{side}": 0.55, "chest": 0.45},
-            {f"clavicle.{side}": 0.35, f"upper_arm.{side}": 0.65},
-            {f"upper_arm.{side}": 0.85, f"clavicle.{side}": 0.15},
-            {f"upper_arm.{side}": 1.0},
-            {f"upper_arm.{side}": 0.5, f"forearm.{side}": 0.5},
-            {f"forearm.{side}": 1.0},
-            {f"forearm.{side}": 0.8, f"hand.{side}": 0.2},
-        ], len(obj.data.vertices)))
-        apply_rig(ctx, obj)
-        ctx["material_of"][obj.name] = "shirt"
+        _outer_panel(ctx, outer, side, sign)
+        kind = ("three_quarter" if outer.style == "cardigan"
+                else "long")
+        _sleeve(ctx, side, sign, kind, outer.sleeve_radius_top,
+                outer.sleeve_radius_elbow, outer.sleeve_radius_cuff,
+                outer.cuff_band_height, "top")
+
+    # Collar arc behind the neck (jacket/cardigan collar, hoodie
+    # hood rim): tube from front-side around the back.
+    r = m.neck_radius + 0.020
+    arc_pts = []
+    for deg in (55, 90, 130, 180, 230, 270, 305):
+        a = math.radians(deg)
+        arc_pts.append(((math.sin(a) * r, -math.cos(a) * r,
+                         m.z_neck_base + 0.028
+                         - 0.010 * max(0.0, -math.cos(a))),
+                        0.016, 0.013))
+    collar, collar_rings = tapered_tube(
+        ctx, "OuterCollar", arc_pts, Vector((0, 0, 1)),
+        Vector((0, 1, 0)), sides=8)
+    plan_weights(ctx, collar, ring_weights(
+        collar_rings, [{"chest": 0.5, "neck": 0.5}] * len(collar_rings),
+        len(collar.data.vertices)))
+    apply_rig(ctx, collar)
+    ctx["material_of"]["OuterCollar"] = "top"
+
+    if outer.style == "hoodie":
+        # Hood mass resting behind neck/shoulders + side pockets.
+        hood = make_ellipsoid(
+            ctx, "Hood",
+            (0, m.head_depth * 0.40, m.z_neck_base + 0.01),
+            (outer.hood_half_width, outer.hood_half_depth,
+             outer.hood_height / 2))
+        plan_weights(ctx, hood, uniform_weights(hood, "chest"))
+        apply_rig(ctx, hood)
+        ctx["material_of"]["Hood"] = "top"
+        for side, sign in (("L", 1), ("R", -1)):
+            pocket = make_box(
+                ctx, f"HoodiePocket.{side}",
+                (sign * (outer.opening_half_widths[1]
+                         + outer.pocket_width / 2 + 0.008),
+                 -(m.hip_depth / 2 + 0.014), outer.pocket_z),
+                (outer.pocket_width, 0.014, outer.pocket_height))
+            plan_weights(ctx, pocket,
+                         uniform_weights(pocket, "hips"))
+            apply_rig(ctx, pocket)
+            ctx["material_of"][pocket.name] = "top"
+    print(f"    top_style={top.style} tucked={tee.tucked} "
+          f"sleeve_len={top.sleeve_length:.3f}")
 
 
-def step_08_pants(ctx):
-    m, pants = ctx["m"], ctx["wardrobe"].pants
-    # v2: shaped seat/crotch rings (narrow, shallow) instead of a
-    # flat panel hanging between the legs (gap G8).
-    rings = [
-        (pants.crotch.z, pants.crotch.half_width, pants.crotch.half_depth),
-        (pants.seat.z, pants.seat.half_width, pants.seat.half_depth),
-        (pants.hip.z, pants.hip.half_width, pants.hip.half_depth),
-        (pants.waist.z, pants.waist.half_width, pants.waist.half_depth),
-        # v3: waistband band above the waist landmark, under the
-        # shirt hem (gap G14).
-        (pants.waistband_top_z, pants.waist.half_width * 0.98,
-         pants.waist.half_depth * 0.98),
-    ]
-    obj, ring_idx = make_loft(ctx, "Pants", vertical_sections(rings),
-                              GARMENT_SIDES, cap_start=False, cap_end=False)
+def _band(ctx, name, z_bottom, height, half_w, half_d, material,
+          bone="hips"):
+    """Short vertical loft band (waistband/belt/cuff overlay)."""
+    m = ctx["m"]
+    obj, ring_idx = make_loft(ctx, name, vertical_sections([
+        (z_bottom, half_w, half_d),
+        (z_bottom + height, half_w, half_d),
+    ]), GARMENT_SIDES, cap_start=False, cap_end=False)
     obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
-    plan_weights(ctx, obj, ring_weights(ring_idx, [
-        {"hips": 1.0}, {"hips": 1.0},
-        {"hips": 0.85, "spine": 0.15}, {"spine": 0.7, "hips": 0.3},
-        {"spine": 0.8, "hips": 0.2},
-    ], len(obj.data.vertices)))
+    plan_weights(ctx, obj, ring_weights(
+        ring_idx, [_torso_weights(m, z_bottom)] * 2,
+        len(obj.data.vertices)))
     apply_rig(ctx, obj)
-    ctx["material_of"]["Pants"] = "pants"
+    ctx["material_of"][name] = material
+    return obj
+
+
+def step_08_bottom(ctx):
+    m, bottom = ctx["m"], ctx["wardrobe"].bottom
+
+    if bottom.style == "skirt":
+        rings = [(r.z, r.half_width, r.half_depth)
+                 for r in reversed(bottom.skirt_rings)]
+        obj, ring_idx = make_loft(ctx, "Skirt",
+                                  vertical_sections(rings),
+                                  GARMENT_SIDES, cap_start=False,
+                                  cap_end=False)
+        obj.modifiers.new(name="Solidify",
+                          type="SOLIDIFY").thickness = 0.003
+        plan_weights(ctx, obj, ring_weights(
+            ring_idx, [_torso_weights(m, r[0]) for r in rings],
+            len(obj.data.vertices)))
+        apply_rig(ctx, obj)
+        ctx["material_of"]["Skirt"] = "bottom"
+        _band(ctx, "Waistband", bottom.waistband_z,
+              bottom.waistband_top_z - bottom.waistband_z,
+              bottom.waist.half_width + 0.001,
+              bottom.waist.half_depth + 0.001, "bottom")
+        print(f"    bottom_style=skirt length={m.skirt_length} "
+              f"hem_z={bottom.hem_z:.3f}")
+        return
+
+    # Jeans/shorts pelvis: shaped seat/crotch, waistband on top.
+    rings = [
+        (bottom.crotch.z, bottom.crotch.half_width,
+         bottom.crotch.half_depth),
+        (bottom.seat.z, bottom.seat.half_width,
+         bottom.seat.half_depth),
+        (bottom.hip.z, bottom.hip.half_width, bottom.hip.half_depth),
+        (bottom.waist.z, bottom.waist.half_width,
+         bottom.waist.half_depth),
+        (bottom.waistband_top_z, bottom.waist.half_width * 0.99,
+         bottom.waist.half_depth * 0.99),
+    ]
+    obj, ring_idx = make_loft(ctx, "Bottom", vertical_sections(rings),
+                              GARMENT_SIDES, cap_start=False,
+                              cap_end=False)
+    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    plan_weights(ctx, obj, ring_weights(
+        ring_idx, [_torso_weights(m, r[0]) for r in rings],
+        len(obj.data.vertices)))
+    apply_rig(ctx, obj)
+    ctx["material_of"]["Bottom"] = "bottom"
+    _band(ctx, "Waistband", bottom.waistband_z,
+          bottom.waistband_top_z - bottom.waistband_z,
+          bottom.waist.half_width + 0.001,
+          bottom.waist.half_depth + 0.001, "bottom")
+
+    if bottom.style == "jeans" and m.tucked_top:
+        # Belt/buckle only when visible (tucked top); under an
+        # untucked tee/jacket they would poke through the fabric.
+        _band(ctx, "Belt", bottom.belt_z, bottom.belt_height,
+              bottom.belt_half_width, bottom.belt_half_depth, "belt")
+        buckle = make_box(
+            ctx, "BeltBuckle",
+            (0, -(bottom.belt_half_depth + 0.004),
+             bottom.belt_z + bottom.belt_height / 2),
+            (bottom.buckle_width, 0.008, bottom.buckle_height))
+        plan_weights(ctx, buckle, uniform_weights(buckle, "spine"))
+        apply_rig(ctx, buckle)
+        ctx["material_of"]["BeltBuckle"] = "trim"
+    if bottom.style == "jeans":
+        # Fly seam strip down the front centre, starting below
+        # the top hem when untucked.
+        fly_top_z = (bottom.waistband_top_z - 0.004 if m.tucked_top
+                     else min(bottom.waistband_top_z - 0.004,
+                              ctx["wardrobe"].top.hem_z + 0.01))
+        fly, fly_rings = tapered_tube(ctx, "Fly", [
+            ((0, -(bottom.waist.half_depth + 0.003), fly_top_z),
+             bottom.fly_width / 2, 0.003),
+            ((0, -(bottom.hip.half_depth + 0.003), m.z_hip),
+             bottom.fly_width / 2, 0.003),
+            ((0, -(bottom.crotch.half_depth + 0.003),
+              bottom.crotch_z + 0.02), bottom.fly_width / 2, 0.003),
+        ], Vector((1, 0, 0)), Vector((0, 1, 0)), sides=8)
+        plan_weights(ctx, fly, ring_weights(
+            fly_rings, [{"hips": 1.0}] * len(fly_rings),
+            len(fly.data.vertices)))
+        apply_rig(ctx, fly)
+        ctx["material_of"]["Fly"] = "trim"
+        # Front pocket arcs: angled strips on the front hips.
+        for side, sign in (("L", 1), ("R", -1)):
+            pocket, pocket_rings = tapered_tube(
+                ctx, f"Pocket.{side}", [
+                    ((sign * bottom.pocket_x * 0.55,
+                      -(bottom.waist.half_depth * 0.94),
+                      bottom.pocket_top_z),
+                     bottom.pocket_width / 2, 0.003),
+                    ((sign * bottom.pocket_x,
+                      -(bottom.hip.half_depth * 0.90),
+                      bottom.pocket_top_z - bottom.pocket_length * 0.55),
+                     bottom.pocket_width / 2, 0.003),
+                    ((sign * (bottom.pocket_x + 0.018),
+                      -(bottom.hip.half_depth * 0.76),
+                      bottom.pocket_top_z - bottom.pocket_length),
+                     bottom.pocket_width / 2, 0.003),
+                ], Vector((1, 0, 0)), Vector((0, 1, 0)), sides=8)
+            plan_weights(ctx, pocket, ring_weights(
+                pocket_rings, [{"hips": 1.0}] * len(pocket_rings),
+                len(pocket.data.vertices)))
+            apply_rig(ctx, pocket)
+            ctx["material_of"][pocket.name] = "trim"
 
     for side, sign in (("L", 1), ("R", -1)):
         hip = m.joint_hip if sign > 0 else mirror(m.joint_hip)
         knee = m.joint_knee if sign > 0 else mirror(m.joint_knee)
         ankle = m.joint_ankle if sign > 0 else mirror(m.joint_ankle)
-        hem = (ankle[0], ankle[1], pants.hem_z)
-        # Leg loft starts INSIDE the pelvis (above hip joint) so it
-        # overlaps the seat/crotch rings — no exposed centre panel.
         top = (hip[0], hip[1], m.z_hip + m.thigh_radius * 0.55)
-        calf = lerp_point(knee, ankle, 0.28)
-        obj, ring_idx = make_loft(ctx, f"PantsLeg.{side}", limb_sections([
-            (top, pants.thigh_radius),  # v6 G39: was 0.96x, thigh skin poked through
-            (lerp_point(hip, knee, 0.42), pants.thigh_radius),
-            (knee, pants.knee_radius),
-            (calf, pants.calf_radius),
-            (hem, pants.ankle_radius),
-        ]), LIMB_SIDES, cap_start=False, cap_end=False)
-        obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
-        plan_weights(ctx, obj, ring_weights(ring_idx, [
-            {f"thigh.{side}": 0.8, "hips": 0.2},
-            {f"thigh.{side}": 1.0},
-            {f"thigh.{side}": 0.5, f"shin.{side}": 0.5},
-            {f"shin.{side}": 1.0},
-            {f"shin.{side}": 1.0},
-        ], len(obj.data.vertices)))
+        if bottom.style == "shorts":
+            hem = (hip[0], hip[1], bottom.hem_z)
+            band_top = (hip[0], hip[1],
+                        bottom.hem_z + bottom.cuff_height)
+            points = [(top, bottom.thigh_radius),
+                      (lerp_point(hip, knee, 0.30),
+                       bottom.thigh_radius),
+                      (band_top, bottom.cuff_radius),
+                      (hem, bottom.cuff_radius + 0.002)]
+            weights = [{f"thigh.{side}": 0.8, "hips": 0.2},
+                       {f"thigh.{side}": 1.0},
+                       {f"thigh.{side}": 1.0},
+                       {f"thigh.{side}": 1.0}]
+        else:  # jeans: taper thigh->knee->calf->cuff
+            hem = (ankle[0], ankle[1], bottom.hem_z)
+            cuff_top = (ankle[0], ankle[1],
+                        bottom.hem_z + bottom.cuff_height)
+            calf = lerp_point(knee, ankle, 0.28)
+            points = [(top, bottom.thigh_radius),
+                      (lerp_point(hip, knee, 0.42),
+                       bottom.thigh_radius),
+                      (lerp_point(hip, knee, 0.82),
+                       bottom.knee_radius * 1.12),
+                      (knee, bottom.knee_radius),
+                      (calf, bottom.calf_radius),
+                      (cuff_top, bottom.ankle_radius),
+                      (hem, bottom.cuff_radius)]
+            weights = [{f"thigh.{side}": 0.8, "hips": 0.2},
+                       {f"thigh.{side}": 1.0},
+                       {f"thigh.{side}": 1.0},
+                       {f"thigh.{side}": 0.5, f"shin.{side}": 0.5},
+                       {f"shin.{side}": 1.0},
+                       {f"shin.{side}": 1.0},
+                       {f"shin.{side}": 1.0}]
+        obj, ring_idx = make_loft(ctx, f"BottomLeg.{side}",
+                                  limb_sections(points), LIMB_SIDES,
+                                  cap_start=False, cap_end=False)
+        obj.modifiers.new(name="Solidify",
+                          type="SOLIDIFY").thickness = 0.003
+        plan_weights(ctx, obj, ring_weights(ring_idx, weights,
+                                            len(obj.data.vertices)))
         apply_rig(ctx, obj)
-        ctx["material_of"][obj.name] = "pants"
+        ctx["material_of"][obj.name] = "bottom"
+    print(f"    bottom_style={bottom.style} hem_z={bottom.hem_z:.3f}")
 
 
 def step_09_shoes(ctx):
     m, shoe = ctx["m"], ctx["wardrobe"].shoes
     for side, sign in (("L", 1), ("R", -1)):
         ankle = m.joint_ankle if sign > 0 else mirror(m.joint_ankle)
-        # v2: tapered loft heel-collar -> mid -> low toe, not a tall
-        # uniform box (gap G10). Sections run heel (+Y) to toe (-Y);
-        # character faces -Y, ankle sits ~28% from the heel.
+        # Sneaker (G45): tapered upper heel->toe, contrasting sole,
+        # toe-cap overlay, ankle collar band. Faces -Y.
         heel_y = shoe.length * 0.28
         toe_y = -shoe.length * 0.72
         u, v = Vector((1, 0, 0)), Vector((0, 0, 1))
-        def section(y_frac, width_scale, height_scale):
+
+        def section(y_frac, width_scale, height_scale, grow=0.0):
             y = heel_y + (toe_y - heel_y) * y_frac
             cz = shoe.sole_thickness + shoe.height * height_scale / 2
             return (Vector((ankle[0], y, cz)),
-                    shoe.width / 2 * width_scale,
-                    shoe.height / 2 * height_scale, u, v)
+                    shoe.width / 2 * width_scale + grow,
+                    shoe.height / 2 * height_scale + grow, u, v)
+
         upper, _ = make_loft(ctx, f"Shoe.{side}", [
             section(0.0, 0.82, 1.00),    # heel / ankle collar
             section(0.30, 1.00, 0.84),   # midfoot
             section(0.62, 0.96, 0.62),   # forefoot
             section(0.86, 0.80, 0.42),   # toe box taper
-            section(1.0, 0.48, 0.24),    # toe tip, closes small (G16)
+            section(1.0, 0.48, 0.24),    # toe tip
         ], LIMB_SIDES)
         plan_weights(ctx, upper, uniform_weights(upper, f"foot.{side}"))
         apply_rig(ctx, upper)
         ctx["material_of"][upper.name] = "shoes"
 
-        # v3: sole follows the upper taper in 4 sections, widest at
-        # midfoot, narrow at toe — no flat disc caps (gap G16).
+        toe_frac = 1.0 - shoe.toe_cap_length / shoe.length
+        toe, _ = make_loft(ctx, f"ToeCap.{side}", [
+            section(toe_frac, 0.94, 0.58, grow=0.0025),
+            section(0.86, 0.80, 0.42, grow=0.0025),
+            section(1.0, 0.48, 0.24, grow=0.0025),
+        ], LIMB_SIDES)
+        plan_weights(ctx, toe, uniform_weights(toe, f"foot.{side}"))
+        apply_rig(ctx, toe)
+        ctx["material_of"][toe.name] = "sole"
+
         sole_sections = []
-        for frac, w_scale in ((0.0, 0.86), (0.35, 1.0),
-                              (0.72, 0.94), (1.0, 0.55)):
+        for frac, w_scale in ((0.0, 0.88), (0.35, 1.02),
+                              (0.72, 0.96), (1.0, 0.58)):
             y = heel_y + (toe_y - heel_y) * frac
             sole_sections.append(
                 (Vector((ankle[0], y, shoe.sole_thickness / 2)),
-                 shoe.width / 2 * w_scale, shoe.sole_thickness / 2, u, v))
-        sole, _ = make_loft(ctx, f"Sole.{side}", sole_sections, LIMB_SIDES)
+                 shoe.width / 2 * w_scale, shoe.sole_thickness / 2,
+                 u, v))
+        sole, _ = make_loft(ctx, f"Sole.{side}", sole_sections,
+                            LIMB_SIDES)
         plan_weights(ctx, sole, uniform_weights(sole, f"foot.{side}"))
         apply_rig(ctx, sole)
-        ctx["material_of"][sole.name] = "shoes"
+        ctx["material_of"][sole.name] = "sole"
+
+        collar, collar_rings = make_loft(ctx, f"ShoeCollar.{side}", [
+            (Vector((ankle[0], 0.012,
+                     shoe.sole_thickness + shoe.height
+                     - shoe.collar_height / 2)),
+             shoe.collar_radius, shoe.collar_radius * 0.95,
+             Vector((1, 0, 0)), Vector((0, 1, 0))),
+            (Vector((ankle[0], 0.012,
+                     shoe.sole_thickness + shoe.height
+                     + shoe.collar_height / 2)),
+             shoe.collar_radius, shoe.collar_radius * 0.95,
+             Vector((1, 0, 0)), Vector((0, 1, 0))),
+        ], LIMB_SIDES, cap_start=False, cap_end=False)
+        plan_weights(ctx, collar, ring_weights(
+            collar_rings, [{f"foot.{side}": 0.6, f"shin.{side}": 0.4}] * 2,
+            len(collar.data.vertices)))
+        apply_rig(ctx, collar)
+        ctx["material_of"][collar.name] = "trim"
 
 
 def _hair_continuous(ctx):
@@ -1179,9 +1510,19 @@ def _hex_to_linear(hex_color: str):
 
 def step_11_materials(ctx):
     colors = dict(DEFAULT_COLORS)
-    colors.update(ctx["spec"].get("colors") or {})
+    spec_colors = dict(ctx["spec"].get("colors") or {})
+    # v7 G47: legacy colour keys map onto the outfit system —
+    # shirt -> top (outer layer or tee), pants -> bottom. Explicit
+    # new keys always win.
+    if "shirt" in spec_colors and "top" not in spec_colors:
+        spec_colors["top"] = spec_colors["shirt"]
+    if "pants" in spec_colors and "bottom" not in spec_colors:
+        spec_colors["bottom"] = spec_colors["pants"]
+    colors.update(spec_colors)
     materials = {}
     for key, hex_color in colors.items():
+        if key in ("shirt", "pants"):
+            continue  # legacy aliases, already mapped above
         mat = bpy.data.materials.new(name=f"CF_{key}")
         mat.use_nodes = True
         bsdf = mat.node_tree.nodes["Principled BSDF"]
@@ -1207,40 +1548,49 @@ def step_11_materials(ctx):
 
 def step_12_validate(ctx):
     m, w = ctx["m"], ctx["wardrobe"]
+    top, bottom = w.top, w.bottom
     head = ctx["objects"]["Head"]
     head_top = max((head.matrix_world @ v.co).z for v in head.data.vertices)
     height_error = abs(head_top - m.height_m)
     # Garment clearance proven from specs: every garment radius/ring
-    # must exceed the body dimension it covers.
+    # must exceed the body dimension it covers (v7 outfit, G41-45).
+    tee_chest = max(top.inner.rings, key=lambda r: r.half_width)
     clearances = {
-        "shirt_chest": w.shirt.rings[4].half_width - m.chest_width / 2,
-        "shirt_waist": w.shirt.rings[2].half_width - m.waist_width / 2,
-        "sleeve": w.shirt.sleeve_radius_top - m.upper_arm_radius,
-        "pants_hip": w.pants.hip.half_width - m.hip_width / 2,
-        "pants_thigh": w.pants.thigh_radius - m.thigh_radius,
-        "pants_knee": w.pants.knee_radius - m.knee_radius,
-        "pants_calf": w.pants.calf_radius - m.shin_radius,
-        "sleeve_elbow": w.shirt.sleeve_radius_elbow - m.elbow_radius,
+        "tee_chest": tee_chest.half_width - m.chest_width / 2,
+        "tee_sleeve": top.inner.sleeve_radius_top - m.upper_arm_radius,
+        "bottom_hip": bottom.hip.half_width - m.hip_width / 2,
+        "bottom_front_coverage": (bottom.crotch.half_depth
+                                  - m.pelvis_bottom_half_depth),
+        "neckline_clearance": (top.inner.neckline_radius
+                               - m.neck_radius),
+        "collar_clearance": top.inner.collar_radius - m.neck_radius,
         "shoe_length": w.shoes.length - m.foot_length,
-        # v3: shirt hem must overlap pants waistband (G14), pants
-        # front must cover the pelvis bottom in depth (G14), and
-        # neckline clearance must stay small (G15, checked as >0
-        # here and bounded above in pure-Python tests).
-        "shirt_pants_overlap": w.pants.waistband_top_z - w.shirt.hem_z,
-        "pants_front_coverage": (w.pants.crotch.half_depth
-                                 - m.pelvis_bottom_half_depth),
-        "neckline_clearance": w.shirt.neckline_radius - m.neck_radius,
         "hair_cap": w.hair.cap_half_width - m.head_width / 2,
-        # v6: collar-base covers torso top ring (G38); shirt hem
-        # outside pants hip and pants leg outside thigh skin (G39).
-        "collar_base_coverage": (w.shirt.collar_base_radius
-                                 - m.neck_radius * 1.22),
-        "hem_over_pants_hip": (w.shirt.rings[0].half_width
-                               - w.pants.hip.half_width),
-        "pants_leg_over_thigh": (
-            (abs(m.joint_hip[0]) + w.pants.thigh_radius)
-            - (abs(m.joint_hip[0]) + m.thigh_radius * 1.04)),
+        "bottom_leg_over_thigh": bottom.thigh_radius
+        - m.thigh_radius * 1.04,
     }
+    if top.outer is not None:
+        # Layer offset: outer panels measurably outside the tee.
+        # OuterSpec.layer_offset is the measured panel-over-tee
+        # ease difference baked into every panel ring.
+        clearances["layer_offset"] = top.outer.layer_offset
+        clearances["outer_sleeve_elbow"] = (
+            top.outer.sleeve_radius_elbow - m.elbow_radius)
+    if bottom.style == "jeans":
+        clearances["belt_over_waistband"] = (
+            bottom.belt_half_width - bottom.waist.half_width)
+        clearances["jeans_knee"] = bottom.knee_radius - m.knee_radius
+        clearances["jeans_calf"] = bottom.calf_radius - m.shin_radius
+    if top.inner.tucked:
+        # Tucked tee hem inside waistband, belt visible above it.
+        clearances["tucked_hem_inside"] = (
+            bottom.waist.half_width - top.inner.rings[0].half_width)
+    else:
+        # Untucked hem overlaps waistband, outside bottom hip.
+        clearances["hem_overlap"] = (bottom.waistband_top_z
+                                     - top.inner.hem_z)
+        clearances["hem_over_bottom_hip"] = (
+            top.inner.rings[0].half_width - bottom.hip.half_width)
     report = {
         "objects": sorted(ctx["objects"]),
         "object_count": len(ctx["objects"]),
@@ -1252,7 +1602,6 @@ def step_12_validate(ctx):
         "garment_clearances_m": clearances,
         "clearance_ok": all(c > 0 for c in clearances.values()),
         "plan_steps_executed": [s.id for s in PLAN],
-        # v4: style selections + face checks (inset eyes, G21).
         "hair_style": m.hair_style,
         "facial_hair": m.facial_hair,
         "accessory": m.accessory,
@@ -1260,18 +1609,22 @@ def step_12_validate(ctx):
         "eye_protrusion_m": m.eye_protrusion,
         "eye_inset_ok": m.eye_protrusion <= 0.004,
         "hair_volume_height_m": m.hair_volume_height,
-        # v5: sculpted-hair + crew-neck + hem checks (G28/G34/G35).
         "fringe_asymmetry_m": w.hair.fringe_asymmetry,
         "quiff_forward_m": w.hair.quiff_forward,
-        "collar_height_m": w.shirt.collar_z - w.shirt.neckline_z,
-        "neck_visible_m": m.z_chin - w.shirt.collar_z,
-        "hem_band_height_m": w.shirt.hem_band_height,
-        # v6: continuous-hair + coverage checks (G36-G40). Bald
-        # has no hair object; width ratio is the spec target.
         "hair_width_ratio": w.hair.width_ratio,
         "hair_objects": sorted(n for n in ctx["objects"]
                                if n.startswith("Hair")),
-        "collar_clearance_m": w.shirt.collar_radius - m.neck_radius,
+        # v7 outfit report (G41-G48).
+        "top_style": m.top_style,
+        "bottom_style": m.bottom_style,
+        "tucked_top": m.tucked_top,
+        "skirt_length": m.skirt_length,
+        "top_sleeve_length_m": top.sleeve_length,
+        "top_hem_z_m": top.hem_z,
+        "bottom_hem_z_m": bottom.hem_z,
+        "collar_height_m": top.inner.collar_z - top.inner.neckline_z,
+        "neck_visible_m": m.z_chin - top.inner.collar_z,
+        "collar_clearance_m": clearances["collar_clearance"],
     }
     ctx["report"] = report
     print(f"    height_error={height_error:.4f}m "
@@ -1301,8 +1654,8 @@ STEP_FUNCTIONS = {
     "04_hands_feet": step_04_hands_feet,
     "05_rig": step_05_rig,
     "06_skin_weights": step_06_skin_weights,
-    "07_shirt": step_07_shirt,
-    "08_pants": step_08_pants,
+    "07_top": step_07_top,
+    "08_bottom": step_08_bottom,
     "09_shoes": step_09_shoes,
     "10_hair": step_10_hair,
     "11_materials": step_11_materials,
