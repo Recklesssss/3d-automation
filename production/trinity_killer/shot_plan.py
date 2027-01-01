@@ -21,6 +21,75 @@ RESOLUTION_HORIZONTAL = (1920, 1080)    # alternate config, same shots
 LENSES_MM = (24, 35, 50, 85)
 
 # ---------------------------------------------------------------------------
+# Vertical framing (Bruk stills 2027-01-01: still_0001 face
+# overfilled/cropped, still_0172 subjects tiny in a middle band).
+# Root cause: camera distances were eyeballed as if horizontal.
+# At 1080x1920 Blender's sensor fit is VERTICAL: the 24 mm sensor
+# height maps to frame height, so frame height at distance d is
+# d * 24 / lens_mm and frame WIDTH is only 9/16 of that. An 85 mm
+# ECU at 0.62 m frames 0.175 m tall -- less than the boy's head.
+# Every shot now declares subject_height_m + fill (fraction of
+# frame HEIGHT the subject occupies); build_scenes derives the
+# camera distance from framing_distance_m(), never by eye.
+# ---------------------------------------------------------------------------
+SENSOR_WIDTH_MM = 36.0
+SENSOR_HEIGHT_MM = 24.0
+
+# Fill bands by shot size (fraction of frame height). WS subjects
+# are smaller by design but the environment must fill the frame;
+# still_0172's ~0.18 people-fill is below every band.
+FILL_BANDS = {
+    "ECU": (0.65, 0.90), "CU": (0.60, 0.90), "MS": (0.65, 0.92),
+    "INSERT": (0.60, 0.92), "TWO": (0.65, 0.88), "WS": (0.38, 0.75),
+}
+
+
+def vertical_frame_height_m(distance_m, lens_mm):
+    """Frame height (m) at distance, vertical 1080x1920."""
+    return distance_m * SENSOR_HEIGHT_MM / lens_mm
+
+
+def framing_distance_m(lens_mm, subject_height_m, fill):
+    """Camera distance so subject fills `fill` of frame height."""
+    return subject_height_m / (fill * SENSOR_HEIGHT_MM / lens_mm)
+
+
+# Per-shot framing, keyed by shot index (1-based, edit order):
+# (shot_size, subject_height_m, fill). Subject height is the
+# framed extent (ECU/CU = head+shoulders, MS = waist-up, WS =
+# people+machines / set feature), measured from character_factory
+# measurements (boy 1.38 m, head 0.234 m; Arthur 1.75 m).
+FRAMING = {
+    1: ("ECU", 0.42, 0.72),    # boy head+hair+shoulders
+    2: ("ECU", 0.34, 0.78),    # boy face, eyes to chin+hair
+    3: ("WS", 1.90, 0.62),     # arcade row: people+machines
+    4: ("MS", 1.38, 0.82),     # boy full height at cabinet
+    5: ("MS", 0.95, 0.80),     # Arthur waist-up
+    6: ("MS", 1.10, 0.80),     # Arthur approaching, OTS boy
+    7: ("CU", 0.45, 0.72),     # Arthur head+shoulders
+    8: ("TWO", 1.35, 0.88),    # boy looking up + Arthur gesture
+    9: ("WS", 1.90, 0.50),     # walk to exit, door in frame
+    10: ("ECU", 0.40, 0.75),   # boy waking face
+    11: ("MS", 1.00, 0.80),    # starts on boy, pulls to room (WS by end)
+    12: ("INSERT", 1.50, 0.85),  # locked door section+handle
+    13: ("INSERT", 0.55, 0.75),  # folded pajamas on chair
+    14: ("INSERT", 0.70, 0.70),  # train + track circle
+    15: ("MS", 1.00, 0.80),    # Arthur across table, boy FG
+    16: ("CU", 0.42, 0.75),    # boy reaction head+shoulders
+    17: ("MS", 1.05, 0.82),    # Arthur dolly-in
+    18: ("INSERT", 0.38, 0.70),  # hands arranging objects
+    19: ("TWO", 1.35, 0.80),   # symmetrical table two-shot
+    20: ("WS", 4.20, 0.62),    # foundation + house frame
+    21: ("WS", 2.20, 0.75),    # crane to foundation edge
+    22: ("INSERT", 1.20, 0.85),  # cement plane rising
+    23: ("MS", 1.05, 0.82),    # woman waist-up
+    24: ("MS", 1.05, 0.82),    # mother waist-up
+    25: ("MS", 1.00, 0.80),    # father + hammer table
+    26: ("WS", 1.90, 0.68),    # staged family blocking
+    27: ("WS", 2.40, 0.72),    # dolly-out, boy ends small
+}
+
+# ---------------------------------------------------------------------------
 # Voice-over: exact script lines, one per scene.
 # ---------------------------------------------------------------------------
 VOICE_OVER = {
@@ -121,7 +190,7 @@ SHOTS = [
           "Cold controlled overhead; corners fall to black",
           "cut to door", "bed creak"),
     _shot(4, 4, 0.4, 50, "Locked door, handle still; boy looks at it",
-          "No movement from door; boy small in frame edge",
+          "No movement from door; handle still, boy implied off-frame",
           "Light slit under door",
           "cut to pajamas", "faint house hum"),
     _shot(4, 4, 1.0, 50, "Cowboy pajamas folded neat; hold",
@@ -215,6 +284,11 @@ def timeline() -> list[dict]:
     for i, shot in enumerate(SHOTS, 1):
         frames = shot_frames(shot)
         entry = dict(shot)
+        size, subject_h, fill = FRAMING[i]
+        entry.update(shot_size=size, subject_height_m=subject_h,
+                     fill=fill,
+                     camera_distance_m=framing_distance_m(
+                         shot["lens_mm"], subject_h, fill))
         entry.update(index=i, start_frame=frame,
                      end_frame=frame + frames - 1,
                      start_s=(frame - 1) / FPS,
@@ -317,6 +391,27 @@ BG_CAST = [
 ]
 
 
+# Representative shot per scene for the --stills gate: ONE still
+# per scene at that shot's mid-frame, so Bruk gates all 8 scenes
+# at once instead of discovering scene 5 problems after rendering
+# 2156 frames.
+STILL_SHOT_BY_SCENE = {1: 1, 2: 3, 3: 7, 4: 11, 5: 15, 6: 19,
+                       7: 21, 8: 26}
+
+
+def scene_still_frames() -> list[dict]:
+    """[{scene, shot, frame}] mid-shot still per scene, in order."""
+    by_index = {e["index"]: e for e in timeline()}
+    out = []
+    for scene in range(1, 9):
+        entry = by_index[STILL_SHOT_BY_SCENE[scene]]
+        assert entry["scene"] == scene
+        out.append({"scene": scene, "shot": entry["index"],
+                    "frame": (entry["start_frame"]
+                              + entry["end_frame"]) // 2})
+    return out
+
+
 def validate() -> list[str]:
     problems = []
     if set(VOICE_OVER) != set(range(1, 9)):
@@ -342,6 +437,19 @@ def validate() -> list[str]:
     runtime = total_runtime_s()
     if not (55 <= runtime <= 85):
         problems.append(f"runtime {runtime:.1f}s outside 55-85s target")
+    # Vertical framing audit: every shot declares subject+fill
+    # inside its shot-size band (still_0001/0172 regression).
+    if set(FRAMING) != set(range(1, len(SHOTS) + 1)):
+        problems.append("FRAMING must cover every shot exactly")
+    for i, (size, subject_h, fill) in FRAMING.items():
+        lo, hi = FILL_BANDS[size]
+        if not (lo <= fill <= hi):
+            problems.append(
+                f"shot {i} {size} fill {fill} outside {lo}-{hi}")
+        if subject_h <= 0:
+            problems.append(f"shot {i} subject height must be > 0")
+    if set(STILL_SHOT_BY_SCENE) != set(range(1, 9)):
+        problems.append("still gate must cover scenes 1-8")
     # New view at least every ~4 s (retention rule).
     if max(shot_duration_s(s) for s in SHOTS) > 4.5:
         problems.append("a shot runs >4.5s without a new view")
