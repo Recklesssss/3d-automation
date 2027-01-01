@@ -502,11 +502,18 @@ def _load_gait():
     """Extract pure gait functions from build_scenes (imports bpy)."""
     with open(os.path.join(TK, "build_scenes.py")) as fh:
         tree = ast.parse(fh.read())
-    keep = {"gait_phase", "walk_cycle_params"}
+    keep = {"gait_phase", "walk_cycle_params", "lateral_axis",
+            "facing_vector", "facing_deg_for_direction",
+            "quat_axis_angle", "quat_mul", "quat_conjugate",
+            "quat_rotate_vector", "basis_apply",
+            "local_axis_for_armature_axis", "swing_quaternion",
+            "armature_swing_quaternion", "_cross", "_dot",
+            "_normalized"}
     nodes = [n for n in tree.body
              if isinstance(n, ast.FunctionDef) and n.name in keep]
     consts = [n for n in tree.body if isinstance(n, ast.Assign)
-              and getattr(n.targets[0], "id", "").startswith("GAIT_")]
+              and getattr(n.targets[0], "id", "").startswith(
+                  ("GAIT_", "REST_"))]
     ns = {"math": __import__("math")}
     exec(compile(ast.Module(body=consts + nodes, type_ignores=[]),
                  "gait", "exec"), ns)
@@ -610,3 +617,159 @@ class WalkClothFaceTests(unittest.TestCase):
         total = sum(sp.vo_word_count(s) for s in range(1, 9))
         self.assertTrue(150 <= total <= 165)
         self.assertTrue(65 <= sp.total_runtime_s() <= 80)
+
+
+class WalkAxisTests(unittest.TestCase):
+    """Bruk frame_0429: smoothness/idea right, animation wrong --
+    legs crossed/twisted, knee wrong way, stiff arms, glasses
+    offset, skin hole at knee. Root causes: walk facing angles
+    sign-flipped vs travel (sideways walk) + pose-bone matrix
+    resets decomposing children against stale parents."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.g = _load_gait()
+        with open(os.path.join(TK, "build_scenes.py")) as fh:
+            cls.source = fh.read()
+
+    def test_lateral_axis_is_hinge(self):
+        g = self.g
+        self.assertEqual(g["lateral_axis"](), (1.0, 0.0, 0.0))
+        # Facing east (+X): lateral axis points north (+Y).
+        lat = g["lateral_axis"]((1.0, 0.0, 0.0))
+        self.assertAlmostEqual(lat[1], 1.0, places=9)
+
+    def test_facing_deg_matches_travel(self):
+        g = self.g
+        for dx, dy in [(1, 0), (0, 1), (0, -1), (-1, 0),
+                       (-1.35, 1.45), (2.25, -1.05), (2.0, -1.95),
+                       (-1.4, 1.7), (3.5, -0.4), (4.75, -1.2)]:
+            deg = g["facing_deg_for_direction"](dx, dy)
+            fv = g["facing_vector"](deg)
+            n = (dx * dx + dy * dy) ** 0.5
+            self.assertAlmostEqual(fv[0], dx / n, places=9)
+            self.assertAlmostEqual(fv[1], dy / n, places=9)
+        # East is +90 (old code used -90: backward walk).
+        self.assertAlmostEqual(
+            g["facing_deg_for_direction"](1, 0), 90.0, places=9)
+        # Every apply_walk facing is derived from travel, and the
+        # old sign-flipped angles are gone.
+        self.assertGreaterEqual(
+            self.source.count("facing_deg_for_direction("), 8)
+        for old in ("140, 155", "155, -105", "-105, -90",
+                    "180, -100", "-100, -90", "-35, -18"):
+            self.assertNotIn(old, self.source)
+
+    def test_swing_tip_forward_knee_backward_no_crossing(self):
+        g = self.g
+        down = (0.0, 0.0, -1.0)
+        for hip_x in (0.09, -0.09):  # L / R hip offsets
+            for deg in range(-30, 31, 5):
+                q = g["armature_swing_quaternion"](deg)
+                tip = g["quat_rotate_vector"](q, down)
+                # No sideways drift: feet stay under hips.
+                self.assertAlmostEqual(tip[0], 0.0, places=9)
+                self.assertAlmostEqual(hip_x + tip[0], hip_x,
+                                       places=9)
+                if deg < 0:   # forward swing: tip toward -Y
+                    self.assertLess(tip[1], 0)
+                elif deg > 0:  # knee flexion: tip backward +Y
+                    self.assertGreater(tip[1], 0)
+        # Gait signs: thigh forward = negative, knee always >= 0
+        # (flexes backward only, never hyperextends forward).
+        gait = g["gait_phase"]
+        for i in range(100):
+            s = gait(i / 100)
+            self.assertGreaterEqual(s["knee_l"], 0)
+            self.assertGreaterEqual(s["knee_r"], 0)
+            self.assertGreaterEqual(s["forearm_l"], -26.01)
+            self.assertLessEqual(s["forearm_l"], -11.99)
+
+    def test_local_axis_conversion_any_rest_basis(self):
+        g = self.g
+        # Simulated bone rest bases: identity, thigh-like (Y down),
+        # rolled 40deg about Y, and a general rotation. For each,
+        # R_rest @ local_axis == armature lateral axis, and the
+        # local swing quaternion reproduces the armature swing.
+        def basis_from_quat(q):
+            return tuple(g["quat_rotate_vector"](q, e) for e in
+                         ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+        bases = [
+            ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+            ((1, 0, 0), (0, 0, -1), (0, 1, 0)),  # Y = down leg
+            basis_from_quat(g["quat_axis_angle"]((0, 1, 0), 40)),
+            basis_from_quat(g["quat_mul"](
+                g["quat_axis_angle"]((1, 0, 0), 70),
+                g["quat_axis_angle"]((0, 0, 1), -25))),
+        ]
+        lat = g["lateral_axis"]()
+        for basis in bases:
+            local = g["local_axis_for_armature_axis"](basis, lat)
+            back = g["basis_apply"](basis, local)
+            for a, b in zip(back, lat):
+                self.assertAlmostEqual(a, b, places=9)
+            for deg in (-22.0, 38.0):
+                q_local = g["swing_quaternion"](basis, deg)
+                q_arm = g["armature_swing_quaternion"](deg)
+                v_local = (0.1, -0.9, 0.2)
+                via_local = g["basis_apply"](
+                    basis, g["quat_rotate_vector"](q_local, v_local))
+                via_arm = g["quat_rotate_vector"](
+                    q_arm, g["basis_apply"](basis, v_local))
+                for a, b in zip(via_local, via_arm):
+                    self.assertAlmostEqual(a, b, places=9)
+
+    def test_reset_updates_between_bones(self):
+        # Stale-parent decomposition was half the twist: reset and
+        # rotation must update the depsgraph per bone.
+        self.assertIn("def _reset_pose_bones", self.source)
+        self.assertIn("_reset_pose_bones(char, GAIT_BONES)",
+                      self.source)
+        self.assertIn("lateral_axis()", self.source)
+        self.assertIn('"chest"', self.source.split(
+            "GAIT_BONES =")[1].split(")")[0])
+
+    def test_knee_clearance_and_glasses_layout(self):
+        from character_factory import wardrobe as wd
+        from character_factory.measurements import measure
+        for spec in ({"age": 52, "accessory": "glasses",
+                      "top_style": "cardigan"},
+                     {"age": 35}, {"age": 10, "height_m": 1.38}):
+            m = measure(spec)
+            bottom = wd.bottom_spec(m)
+            stations = wd.pants_leg_stations(m, bottom)
+            for st in stations:
+                self.assertGreaterEqual(
+                    st["radius"] - st["skin_radius"],
+                    wd.LEG_EASE - 1e-9)
+            # Knee stations (weight blend across joint) get the
+            # full knee bend ease.
+            knee_st = [st for st in stations
+                       if "shin" in st["weights"]
+                       and "thigh" in st["weights"]]
+            self.assertEqual(len(knee_st), 3)
+            for st in knee_st:
+                self.assertGreaterEqual(
+                    st["radius"] - st["skin_radius"],
+                    wd.KNEE_LEG_EASE - 1e-9)
+            self.assertGreaterEqual(
+                bottom.knee_radius - m.knee_radius,
+                wd.KNEE_LEG_EASE - 1e-9)
+        m = measure({"age": 52, "accessory": "glasses"})
+        lay = wd.glasses_layout(m)
+        # Temple ends over the ear, outside the lens outer edge,
+        # near head half-width (not buried inside the skull).
+        end = lay["temple_points"][-1]
+        self.assertGreater(end[0], lay["outer_x"])
+        self.assertAlmostEqual(end[0], m.head_width / 2 - 0.004,
+                               places=9)
+        self.assertAlmostEqual(end[1], lay["ear_y"] + 0.012,
+                               places=9)
+        # Frame plane only GLASSES_FRONT_OFFSET off the face.
+        self.assertAlmostEqual(
+            lay["face_front_y"] - lay["eye_y"],
+            wd.GLASSES_FRONT_OFFSET, places=9)
+        # Bridge spans inner frame edges.
+        self.assertGreaterEqual(lay["bridge_width"] / 2,
+                                lay["inner_x"])
+
