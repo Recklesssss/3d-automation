@@ -110,6 +110,12 @@ NECKLINE_CLEARANCE = 0.006  # crew opening over neck (G42)
 COLLAR_CLEARANCE = 0.008  # collar band outer radius over neck;
                           # band sits ON the tee loft (one mesh)
 COLLAR_HEIGHT = 0.012     # crew band height (not a turtleneck)
+CREW_DIP = 0.012          # neckline below neck base; collar top
+                          # lands AT neck base (was chin-30mm clamp:
+                          # on the stylized child chin ~= neck base,
+                          # so the clamp dropped the whole neckline
+                          # to shoulder height and bare trapezius
+                          # showed between neck, yoke and tee)
 LAYER_OFFSET = 0.011      # outer panel/sleeve over inner tee:
                           # measured, so layers never z-fight (G41)
 LAPEL_WIDTH = 0.038       # v9: lapels must read (board)       # jacket lapel fold width
@@ -360,20 +366,33 @@ def shoulder_yoke_stations(m: Measurements,
     """
     joint_x = m.joint_shoulder[0]
     deltoid = m.upper_arm_radius * DELTOID_RADIUS_RATIO
-    medial_x = m.neck_radius * 0.85
+    # Medial end TUCKED INTO the collar band (x inside the neck,
+    # top just below collar top, depth = collar depth): the cap
+    # is buried in the garment, so no torn/irregular edge where
+    # yoke meets skin (Bruk close-ups after slim yoke). It emerges
+    # gradually as depth grows to torso shoulder depth.
+    medial_x = m.neck_radius * 0.55
     lateral_x = joint_x + deltoid * SHOULDER_YOKE_OVERLAP
+    collar_top_z = m.z_neck_base  # neckline dip + band height
+    collar_depth = m.neck_radius + COLLAR_CLEARANCE
+    shoulder_depth = m.chest_depth * 0.44 + TEE_EASE
     # Eight stations, smooth taper: section feathers into the
-    # torso slope medially and the sleeve cap laterally (no
+    # collar medially and the sleeve cap laterally (no
     # shelf/step, no capped-ellipsoid pad edge).
-    fracs = (0.0, 0.15, 0.32, 0.50, 0.68, 0.82, 0.92, 1.0)
+    fracs = (0.0, 0.12, 0.25, 0.38, 0.50, 0.60, 0.70, 0.79,
+             0.87, 0.93, 0.97, 1.0)
     weights = (
         {"chest": 0.75, "neck": 0.25},
         {"chest": 0.80, "clav": 0.20},
-        {"chest": 0.70, "clav": 0.22, "upper": 0.08},
+        {"chest": 0.72, "clav": 0.21, "upper": 0.07},
+        {"chest": 0.63, "clav": 0.24, "upper": 0.13},
         {"chest": 0.55, "clav": 0.27, "upper": 0.18},
-        {"chest": 0.40, "clav": 0.28, "upper": 0.32},
-        {"chest": 0.30, "clav": 0.25, "upper": 0.45},
-        {"chest": 0.24, "clav": 0.22, "upper": 0.54},
+        {"chest": 0.49, "clav": 0.28, "upper": 0.23},
+        {"chest": 0.42, "clav": 0.28, "upper": 0.30},
+        {"chest": 0.35, "clav": 0.26, "upper": 0.39},
+        {"chest": 0.29, "clav": 0.24, "upper": 0.47},
+        {"chest": 0.25, "clav": 0.22, "upper": 0.53},
+        {"chest": 0.22, "clav": 0.21, "upper": 0.57},
         {"chest": 0.20, "clav": 0.20, "upper": 0.60},
     )
     stations = []
@@ -381,16 +400,25 @@ def shoulder_yoke_stations(m: Measurements,
         x = medial_x + (lateral_x - medial_x) * frac
         skin_top = _shoulder_skin_top_z(m, x)
         dome = math.sin(math.pi * frac) ** 0.8
-        # Slim natural section (was half-height 0.78x deltoid,
-        # half-depth up to 2.0x deltoid -- a pad): top still
-        # clears skin by ease+layer at every station, but the
-        # ellipse now hugs the shoulder line and tapers at
-        # both ends into torso/sleeve.
+        # Slim natural section: HEIGHT hugs the shoulder line
+        # (pad look was height), but DEPTH follows the torso:
+        # collar depth medially -> shoulder depth mid-yoke ->
+        # deltoid depth laterally. The slim-yoke depth
+        # (0.95x deltoid everywhere) was a narrow strip over a
+        # wide chest, so its medial edge tore across the skin.
         taper = 0.62 + 0.38 * dome
         half_height = deltoid * 0.48 * taper + layer_offset
-        half_depth = ((deltoid * 0.95 + SHOULDER_YOKE_EASE)
-                      * (0.76 + 0.24 * dome) + layer_offset)
-        top_z = skin_top + SHOULDER_YOKE_EASE + layer_offset
+        depth_in = collar_depth + (shoulder_depth - collar_depth) \
+            * _smoothstep(frac / 0.50)
+        depth_out = shoulder_depth + (
+            deltoid * 0.95 + SHOULDER_YOKE_EASE - shoulder_depth) \
+            * _smoothstep((frac - 0.50) / 0.50)
+        half_depth = (depth_in if frac <= 0.50 else depth_out) \
+            + layer_offset
+        if frac == 0.0:
+            top_z = collar_top_z - 0.002 + layer_offset
+        else:
+            top_z = skin_top + SHOULDER_YOKE_EASE + layer_offset
         stations.append({
             "frac": frac, "x": x, "z": top_z - half_height,
             "half_depth": half_depth, "half_height": half_height,
@@ -430,13 +458,19 @@ def shoulder_coverage_audit(m: Measurements) -> dict:
         "yoke_lateral_x": yoke[-1]["x"],
         "yoke_lateral_past_joint_m": (
             yoke[-1]["x"] - m.joint_shoulder[0]),
+        # Exposed stations only: station 0 is tucked inside
+        # the collar band by design (below collar top).
         "yoke_min_top_clearance_m": min(
-            s["top_z"] - s["skin_top_z"] for s in yoke),
+            s["top_z"] - s["skin_top_z"] for s in yoke[1:]),
+        "yoke_medial_top_below_collar_m": (
+            m.z_neck_base - yoke[0]["top_z"]),
+        "yoke_medial_half_depth_m": yoke[0]["half_depth"],
         "yoke_max_upper_weight": max(
             s["weights"].get("upper", 0.0) for s in yoke),
+        # Exposed top only (station 0 tucked in collar).
         "yoke_top_slope_max": max(
             abs(b["top_z"] - a["top_z"]) / (b["x"] - a["x"])
-            for a, b in zip(yoke, yoke[1:])),
+            for a, b in zip(yoke[1:], yoke[2:])),
         "yoke_max_half_height_ratio": max(
             s["half_height"] for s in yoke) / deltoid,
         "yoke_max_half_depth_ratio": max(
@@ -814,10 +848,50 @@ class Wardrobe:
                 "pants": self.pants.to_dict()}
 
 
+def skin_torso_rings(m: Measurements) -> tuple[Ring, ...]:
+    """Skin torso loft rings -- ONE source for builder + audits.
+
+    blender_build step 02 lofts the torso from these; garment
+    rings and chest_coverage_audit() derive from the same list,
+    so garment-vs-skin clearance is exact by construction.
+    """
+    return (
+        Ring(m.pelvis_bottom_z, m.pelvis_bottom_half_width,
+             m.pelvis_bottom_half_depth),
+        Ring((m.pelvis_bottom_z + m.z_hip) / 2,
+             m.hip_width * 0.47, m.hip_depth * 0.47),
+        Ring(m.z_hip, m.hip_width / 2, m.hip_depth / 2),
+        Ring((m.z_hip + m.z_waist) / 2,
+             (m.hip_width + m.waist_width) / 4,
+             (m.hip_depth + m.waist_depth) / 4),
+        Ring(m.z_waist, m.waist_width / 2, m.waist_depth / 2),
+        Ring((m.z_waist + m.z_chest) / 2,
+             (m.waist_width + m.chest_width) / 4,
+             (m.waist_depth + m.chest_depth) / 4),
+        Ring(m.z_chest, m.chest_width / 2, m.chest_depth / 2),
+        Ring((m.z_chest + m.z_shoulder) / 2,
+             m.shoulder_width * UPPER_CHEST_RATIO,
+             m.chest_depth * 0.46),
+        Ring(m.z_shoulder,
+             m.shoulder_width * SHOULDER_LINE_RATIO,
+             m.chest_depth * 0.44),
+        Ring((m.z_shoulder + m.z_neck_base) / 2,
+             m.neck_radius * 1.9, m.neck_radius * 1.55),
+        Ring(m.z_neck_base - 0.01, m.neck_radius * 1.08,
+             m.neck_radius * 1.08),
+    )
+
+
 def _neckline(m: Measurements) -> tuple[float, float]:
-    """Crew neckline (z, radius): low at neck base, below chin."""
-    z = min(m.z_neck_base + 0.002, m.z_chin - 0.030)  # v7: low crew
-    return z, m.neck_radius + NECKLINE_CLEARANCE
+    """Crew neckline (z, radius): CREW_DIP below neck base.
+
+    Collar top (neckline + COLLAR_HEIGHT) lands at neck base.
+    The old chin-30mm clamp collapsed on stylized children
+    (chin ~= neck base): neckline fell to shoulder height and
+    a bare trapezius triangle showed above the tee.
+    """
+    return (m.z_neck_base - CREW_DIP,
+            m.neck_radius + NECKLINE_CLEARANCE)
 
 
 def _torso_rings(m: Measurements, ease: float, hem_z: float,
@@ -832,9 +906,43 @@ def _torso_rings(m: Measurements, ease: float, hem_z: float,
     """
     neckline_z, neckline_r = _neckline(m)
     collar_r = m.neck_radius + COLLAR_CLEARANCE
-    shoulder_z = min(m.z_shoulder + m.height_m * 0.012,
-                     neckline_z - 0.045)
-    slope_z = min((m.z_shoulder + neckline_z) / 2, neckline_z - 0.022)
+    cov = ease + SHOULDER_COVERAGE_EASE
+    trap_z = (m.z_shoulder + m.z_neck_base) / 2
+    trap = Ring(z=trap_z,
+                half_width=m.neck_radius * 1.9 + cov,
+                half_depth=m.neck_radius * 1.55 + cov)
+    # Crew opening is OVAL (wider than deep, like a real
+    # neckline): a circular ring of neck+clearance sat INSIDE
+    # the skin trapezius width at neckline height, so skin
+    # poked through both sides of the collar.
+    # Outer layer transitions toward neckline + layer offset so
+    # panel-over-tee clearance survives the taper.
+    layer = ease - TEE_EASE
+    neckline_hw = (m.neck_radius * 1.36 + NECKLINE_CLEARANCE
+                   + layer)
+    # Depth neck+10mm: skin chest depth at neckline height is
+    # still trapezius-sloped (neck+~7mm), so neck+6mm let the
+    # chest front poke through the collar edge.
+    neckline = Ring(z=neckline_z, half_width=neckline_hw,
+                    half_depth=m.neck_radius + 0.010 + layer)
+    # Two rounded transition rings trap -> neckline, dims lerped:
+    # the old single slope ring (depth 1.90x neck radius, far
+    # deeper than the 1.55x skin) + jump to neckline radius read
+    # as a flat white disc/shelf from above, with skin chest
+    # poking through its front. Garment now follows the skin
+    # trapezius surface (+ease) all the way to the collar.
+    transitions = tuple(
+        Ring(z=trap_z + (neckline_z - trap_z) * f,
+             # +4mm ease bump: diagonal clearance vs the skin
+             # trapezius ellipse dips below zero on a straight
+             # lerp (ellipse radii do not lerp linearly).
+             half_width=trap.half_width
+             + (neckline_hw - trap.half_width) * f + 0.004,
+             half_depth=trap.half_depth
+             + (m.neck_radius + 0.010 + layer
+                - trap.half_depth) * f
+             + 0.004)
+        for f in (0.38, 0.72))
     upper = [
         Ring(z=m.z_waist, half_width=m.waist_width / 2 + ease,
              half_depth=m.waist_depth / 2 + ease),
@@ -843,31 +951,23 @@ def _torso_rings(m: Measurements, ease: float, hem_z: float,
              half_depth=(m.waist_depth + m.chest_depth) / 4 + ease),
         Ring(z=m.z_chest, half_width=m.chest_width / 2 + ease,
              half_depth=m.chest_depth / 2 + ease),
-        # v9.2 shoulder coverage: rings at the skin torso's own
-        # upper-chest/shoulder ratios + ease. v7's 0.36x shoulder
-        # ring sat inside the 0.42x skin shoulder (and the chest
-        # ring inside the 0.40x upper chest), so skin triangles
-        # showed over the top edge beside the sleeve cap.
+        # Shoulder coverage: garment rings at the skin torso's
+        # own upper-chest/shoulder ratios + ease (v9.2).
         Ring(z=(m.z_chest + m.z_shoulder) / 2,
              half_width=(m.shoulder_width * UPPER_CHEST_RATIO
-                         + ease + SHOULDER_COVERAGE_EASE),
+                         + cov),
              half_depth=m.chest_depth * 0.46 + ease),
-        Ring(z=shoulder_z,
+        Ring(z=m.z_shoulder,
              half_width=(m.shoulder_width * SHOULDER_LINE_RATIO
-                         + ease + SHOULDER_COVERAGE_EASE),
-             half_depth=m.chest_depth * 0.50 + ease),
-        Ring(z=slope_z,
-             # frame_0001: slope ring widened/deepened so the
-             # garment surface meets the yoke with no skin
-             # shoulder-blade triangle between collar and cap.
-             half_width=(max(m.shoulder_width * 0.32,
-                             m.neck_radius * 2.05)
-                         + ease + SHOULDER_COVERAGE_EASE),
-             half_depth=m.neck_radius * 1.90 + ease),
-        Ring(z=neckline_z, half_width=neckline_r,
-             half_depth=neckline_r),
-        Ring(z=neckline_z + COLLAR_HEIGHT, half_width=collar_r,
-             half_depth=collar_r),
+                         + cov),
+             half_depth=m.chest_depth * 0.44 + ease),
+        trap,
+        *transitions,
+        neckline,
+        Ring(z=neckline_z + COLLAR_HEIGHT,
+             half_width=(m.neck_radius * 1.36 + COLLAR_CLEARANCE
+                         + layer),
+             half_depth=m.neck_radius + 0.012 + layer),
     ]
     if tucked:
         # Hem inside the waistband: narrower than the bottom waist
@@ -935,8 +1035,9 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
     # width: near-parallel front edges widening to the neck (V).
     chest_half = m.chest_width / 2
     # v9: opening curves in at waist, V opens to neck (board)
-    # One per panel ring (hem..slope, incl. v9.2 upper-chest ring).
-    opening_factors = (0.38, 0.34, 0.24, 0.26, 0.30, 0.34, 0.40, 0.48)
+    # One per panel ring (hem..neck transition rings).
+    opening_factors = (0.38, 0.34, 0.24, 0.26, 0.30, 0.34,
+                       0.40, 0.42, 0.38, 0.34)
     openings = tuple(chest_half * f for f in opening_factors)
     rolled = m.outer_sleeve == "rolled" and style != "cardigan"
     # Cuff radius from the skin at the sleeve END station (v9.2).
@@ -988,6 +1089,75 @@ def top_spec(m: Measurements) -> TopSpec:
     return TopSpec(style=m.top_style, inner=tee_spec(m),
                    outer=outer_spec(m))
 
+
+
+def _ellipse_radius(half_width: float, half_depth: float,
+                    phi: float) -> float:
+    """Ellipse radius at angle phi (0 = front, pi/2 = side)."""
+    return 1.0 / math.sqrt(
+        (math.sin(phi) / half_width) ** 2
+        + (math.cos(phi) / half_depth) ** 2)
+
+
+def _ring_at(rings: tuple[Ring, ...], z: float) -> Ring:
+    """Loft-interpolated ring dims at height z (clamped)."""
+    if z <= rings[0].z:
+        return rings[0]
+    if z >= rings[-1].z:
+        return rings[-1]
+    for a, b in zip(rings, rings[1:]):
+        if a.z <= z <= b.z:
+            t = (z - a.z) / max(1e-9, b.z - a.z)
+            return Ring(z, a.half_width + (b.half_width
+                                           - a.half_width) * t,
+                        a.half_depth + (b.half_depth
+                                        - a.half_depth) * t)
+    return rings[-1]  # pragma: no cover
+
+
+def chest_coverage_audit(m: Measurements) -> dict:
+    """Numeric chest/trapezius coverage proof for one body.
+
+    Samples the skin torso surface chest -> neck base at dense
+    heights x angles and measures radial clearance of the inner
+    tee loft (which covers centre-front under every outer style;
+    the outer opening is an intentional V over it, never bare
+    skin). Also bounds the neckline dip, collar height, and the
+    upper-ring transition slope (the flat-disc shelf was a
+    depth jump: slope ring 1.90x neck radius -> neckline).
+    """
+    top = top_spec(m)
+    skin = skin_torso_rings(m)
+    garment = top.inner.rings
+    min_clearance = math.inf
+    steps = 60
+    for i in range(steps + 1):
+        z = m.z_chest + (m.z_neck_base - 0.01 - m.z_chest) * i / steps
+        s_ring, g_ring = _ring_at(skin, z), _ring_at(garment, z)
+        for j in range(36):
+            phi = 2 * math.pi * j / 36
+            clearance = (
+                _ellipse_radius(g_ring.half_width,
+                                g_ring.half_depth, phi)
+                - _ellipse_radius(s_ring.half_width,
+                                  s_ring.half_depth, phi))
+            min_clearance = min(min_clearance, clearance)
+    upper = [r for r in garment if r.z >= m.z_chest]
+    return {
+        "min_chest_clearance_m": min_clearance,
+        "neckline_dip_m": m.z_neck_base - top.inner.neckline_z,
+        "collar_top_above_neck_base_m": (
+            top.inner.collar_z - m.z_neck_base),
+        "max_upper_depth_slope": max(
+            abs(b.half_depth - a.half_depth) / (b.z - a.z)
+            for a, b in zip(upper, upper[1:])),
+        "max_upper_width_slope": max(
+            abs(b.half_width - a.half_width) / (b.z - a.z)
+            for a, b in zip(upper, upper[1:])),
+        "outer_opening_top_m": (
+            top.outer.opening_half_widths[-1]
+            if top.outer else 0.0),
+    }
 
 # Legacy entry point: the old shirt is today's tee.
 def shirt_spec(m: Measurements) -> TeeSpec:
@@ -1440,8 +1610,8 @@ def outer_collar_points(m: Measurements, outer: OuterSpec):
     for deg in (65, 95, 130, 180, 230, 265, 295):
         a = math.radians(deg)
         pts.append((math.sin(a) * r, -math.cos(a) * r,
-                    m.z_neck_base + 0.020
-                    - 0.008 * max(0.0, -math.cos(a))))
+                    m.z_neck_base + 0.006
+                    - 0.006 * max(0.0, -math.cos(a))))
     pts.append((-outer.collar_end_x, outer.collar_end_y,
                 outer.collar_end_z))
     return pts
