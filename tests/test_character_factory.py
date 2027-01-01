@@ -1479,12 +1479,13 @@ class ShoulderCoverageTests(unittest.TestCase):
         self.assertIn("def _shoulder_yoke", src)
         self.assertIn("InnerShoulderYoke", src)
         self.assertIn("ShoulderYoke.", src)
-        self.assertIn("shoulder_cap_overlap(m)", src)
         self.assertIn("SHOULDER_YOKE_LAYER_OFFSET", src)
-        # Sleeve medial rim closed (no open cut edge).
+        # Sleeve extracted from arm skin incl. shoulder cap
+        # faces (closed deltoid, no open cut edge) -- v11.
         sleeve = src[src.index("def _sleeve"):]
         sleeve = sleeve[:sleeve.index("def _shoulder_yoke")]
-        self.assertIn("cap_start=True", sleeve)
+        self.assertIn("_extract_garment", sleeve)
+        self.assertIn("Sleeve.{side}", sleeve)
 
 
 if __name__ == "__main__":
@@ -1700,9 +1701,16 @@ class GarmentShellTests(unittest.TestCase):
                 root, "character_factory",
                 "blender_build.py")) as f:
             src = f.read()
-        # Pelvis + shorts built from skin-station shells.
-        self.assertIn("bottom_shell_rings(m, bottom)", src)
-        self.assertIn("shorts_leg_stations(m, bottom)", src)
+        # Garment bodies EXTRACTED from skin faces (v11), not
+        # calculated shells: no loft-shell builders remain.
+        self.assertIn("def _extract_garment", src)
+        self.assertIn("face_centroid_in_region", src)
+        self.assertIn("offset_along_normal", src)
+        self.assertIn("copy_vertex_weights", src)
+        self.assertIn("garment_extraction_plan", src)
+        self.assertNotIn("bottom_shell_rings(m, bottom)", src)
+        self.assertNotIn("shorts_leg_stations(m, bottom)", src)
+        self.assertNotIn("pants_leg_stations(m, bottom)", src)
         # Garment weights transferred from skin, not z-bands.
         self.assertIn("torso_skin_weights_at(m, z)", src)
         self.assertIn("skin_torso_stations(m)", src)
@@ -1818,3 +1826,244 @@ class InspectGarmentsTests(unittest.TestCase):
         self.assertIn("copy.animation_data_clear()", src)
         self.assertIn("inspect_modifier_kept(mod.type)", src)
         self.assertIn("Matrix.Translation", src)
+
+
+class GarmentExtractionTests(unittest.TestCase):
+    """v11: TRUE artist method -- duplicate actual skin faces.
+
+    Bruk inspected the v10 shirt/pants beside the character
+    and said they were not made how Blender artists make
+    clothes. He was right (calculated lofts). These tests pin
+    the extraction contract: face-region selection with
+    openings cut by exclusion, normal-offset ease, verbatim
+    weight copy, and builder wiring that duplicates polygons
+    from the skin objects (no shell-loft fallback).
+    """
+
+    def test_plan_pieces_sources_and_ease_all_styles(self):
+        from character_factory import wardrobe as wd
+        for body in ShoulderCoverageTests.BODIES:
+            for top_style in TOP_STYLES:
+                for bottom_style in BOTTOM_STYLES:
+                    m = measure({**body, "top_style": top_style,
+                                 "bottom_style": bottom_style})
+                    plan = wd.garment_extraction_plan(m)
+                    names = [p["name"] for p in plan]
+                    label = (body, top_style, bottom_style)
+                    # Shirt body + sleeves always extracted.
+                    for name in ("Tee", "Sleeve.L", "Sleeve.R"):
+                        self.assertIn(name, names, label)
+                    if top_style == "tee":
+                        self.assertNotIn("OuterPanel.L", names,
+                                         label)
+                    else:
+                        self.assertIn("OuterPanel.L", names, label)
+                        self.assertIn("OuterPanel.R", names, label)
+                    if bottom_style == "skirt":
+                        # Flare is not a skin surface: honest
+                        # loft leftover, no extraction piece.
+                        self.assertNotIn("Bottom", names, label)
+                    else:
+                        for name in ("Bottom", "BottomLeg.L",
+                                     "BottomLeg.R"):
+                            self.assertIn(name, names, label)
+                    for piece in plan:
+                        # Ease in pro range, beats Solidify.
+                        self.assertGreater(
+                            piece["ease"], wd.CLOTH_THICKNESS,
+                            (label, piece["name"]))
+                        self.assertLessEqual(
+                            piece["ease"], 0.020,
+                            (label, piece["name"]))
+                        for source in piece["sources"]:
+                            # Sources are skin objects only.
+                            self.assertIn(
+                                source["object"],
+                                ("Torso", "UpperArm.L",
+                                 "UpperArm.R", "Forearm.L",
+                                 "Forearm.R", "Thigh.L",
+                                 "Thigh.R", "Shin.L", "Shin.R"),
+                                (label, piece["name"]))
+                            region = source["region"]
+                            if region["kind"] == "torso":
+                                self.assertLess(
+                                    region["z_min"],
+                                    region["z_max"], label)
+                            else:
+                                self.assertGreaterEqual(
+                                    region["frac_min"], 0.0, label)
+                                self.assertLess(
+                                    region["frac_min"],
+                                    region["frac_max"], label)
+                                self.assertLessEqual(
+                                    region["frac_max"], 1.0, label)
+                    audit = wd.garment_extraction_audit(m)
+                    self.assertEqual(
+                        audit["weight_copy_diff"], 0.0, label)
+                    self.assertEqual(
+                        set(audit["piece_names"]), set(names),
+                        label)
+                    self.assertIn("skirt flare",
+                                  audit["loft_leftovers"], label)
+
+    def test_region_selection_cuts_openings(self):
+        from character_factory import wardrobe as wd
+        m = measure({**ADULT, "top_style": "jacket_tee",
+                     "bottom_style": "jeans"})
+        plan = {p["name"]: p
+                for p in wd.garment_extraction_plan(m)}
+        tee_region = plan["Tee"]["sources"][0]["region"]
+        # Neckline cut: face above neckline not selected,
+        # chest face selected, hem cut below hem.
+        self.assertFalse(wd.face_centroid_in_region(
+            (0.0, -0.05, m.z_neck_base + 0.05), tee_region))
+        self.assertTrue(wd.face_centroid_in_region(
+            (0.0, -0.05, m.z_chest), tee_region))
+        self.assertFalse(wd.face_centroid_in_region(
+            (0.0, -0.05, tee_region["z_min"] - 0.05),
+            tee_region))
+        # Jacket V: front-centre face excluded, front-side and
+        # back faces of the same half selected, other half not.
+        panel = plan["OuterPanel.L"]["sources"][0]["region"]
+        self.assertFalse(wd.face_centroid_in_region(
+            (0.0, -0.10, m.z_chest), panel))
+        self.assertTrue(wd.face_centroid_in_region(
+            (0.15, -0.05, m.z_chest), panel))
+        self.assertTrue(wd.face_centroid_in_region(
+            (0.05, 0.10, m.z_chest), panel))
+        self.assertFalse(wd.face_centroid_in_region(
+            (-0.15, -0.05, m.z_chest), panel))
+        # Sleeve cuff cut at the sleeve-end fraction.
+        sleeve = plan["Sleeve.L"]["sources"][0]["region"]
+        sh, el = m.joint_shoulder, m.joint_elbow
+        mid = tuple(sh[i] + (el[i] - sh[i]) * 0.5
+                    for i in range(3))
+        self.assertTrue(wd.face_centroid_in_region(mid, sleeve))
+        # Pants hem cut: ankle face not selected in shin region.
+        shin = plan["BottomLeg.L"]["sources"][1]["region"]
+        self.assertFalse(wd.face_centroid_in_region(
+            m.joint_ankle, shin))
+        self.assertTrue(wd.face_centroid_in_region(
+            m.joint_knee, shin))
+
+    def test_synthetic_skin_face_selection_nonempty(self):
+        # Simulate the builder's selection on synthetic torso
+        # skin quads (skin rings x sides, subdivided like the
+        # builder) for every outfit: every torso-sourced piece
+        # must select faces, and outer panels must select fewer
+        # than the full tee band (the V is really cut).
+        from character_factory import wardrobe as wd
+        for body in ShoulderCoverageTests.BODIES:
+            for top_style in TOP_STYLES:
+                for bottom_style in BOTTOM_STYLES:
+                    m = measure({**body, "top_style": top_style,
+                                 "bottom_style": bottom_style})
+                    rings = wd.skin_torso_rings(m)
+                    centroids = []
+                    sides = 24
+                    for a, b in zip(rings, rings[1:]):
+                        for k in range(3):
+                            z = a.z + (b.z - a.z) * (k + 0.5) / 3
+                            hw = a.half_width + (
+                                b.half_width - a.half_width) \
+                                * (k + 0.5) / 3
+                            hd = a.half_depth + (
+                                b.half_depth - a.half_depth) \
+                                * (k + 0.5) / 3
+                            for i in range(sides):
+                                ang = 2 * math.pi * i / sides
+                                centroids.append((
+                                    math.cos(ang) * hw,
+                                    math.sin(ang) * hd, z))
+                    label = (body, top_style, bottom_style)
+                    for piece in wd.garment_extraction_plan(m):
+                        for source in piece["sources"]:
+                            if source["object"] != "Torso":
+                                continue
+                            selected = sum(
+                                1 for c in centroids
+                                if wd.face_centroid_in_region(
+                                    c, source["region"]))
+                            self.assertGreater(
+                                selected, 0,
+                                (label, piece["name"]))
+                    if top_style != "tee":
+                        plan = {p["name"]: p for p in
+                                wd.garment_extraction_plan(m)}
+                        panel_n = sum(
+                            1 for c in centroids
+                            if wd.face_centroid_in_region(
+                                c, plan["OuterPanel.L"]
+                                ["sources"][0]["region"]))
+                        tee_n = sum(
+                            1 for c in centroids
+                            if wd.face_centroid_in_region(
+                                c, plan["Tee"]["sources"][0]
+                                ["region"]))
+                        # One panel (half + V cut) < full tee.
+                        self.assertLess(panel_n, tee_n, label)
+
+    def test_normal_offset_and_weight_copy_identity(self):
+        from character_factory import wardrobe as wd
+        # Alt+S: offset along the (unnormalised) normal by ease.
+        pt = wd.offset_along_normal((1.0, 0.0, 2.0),
+                                    (2.0, 0.0, 0.0), 0.006)
+        self.assertAlmostEqual(pt[0], 1.006, places=9)
+        self.assertAlmostEqual(pt[2], 2.0, places=9)
+        # Degenerate normal: no NaN, point unchanged.
+        self.assertEqual(
+            wd.offset_along_normal((1.0, 2.0, 3.0),
+                                   (0.0, 0.0, 0.0), 0.006),
+            (1.0, 2.0, 3.0))
+        # Weight copy: verbatim values, fresh dicts.
+        skin = [{"chest": 0.85, "neck": 0.15},
+                {"upper_arm.L": 0.8, "clavicle.L": 0.2}]
+        copied = wd.copy_vertex_weights(skin, [1, 0, 1])
+        self.assertEqual(copied[0], skin[1])
+        self.assertEqual(copied[1], skin[0])
+        copied[0]["chest"] = 9.9
+        self.assertNotIn("chest", skin[1])
+        # Knee ease profile for extracted legs.
+        self.assertEqual(wd.leg_extraction_ease("thigh", 0.5),
+                         wd.LEG_EASE)
+        self.assertEqual(wd.leg_extraction_ease("thigh", 0.92),
+                         wd.KNEE_LEG_EASE)
+        self.assertEqual(wd.leg_extraction_ease("shin", 0.04),
+                         wd.KNEE_LEG_EASE)
+        self.assertEqual(wd.leg_extraction_ease("shin", 0.5),
+                         wd.LEG_EASE)
+
+    def test_builder_duplicates_skin_faces(self):
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(os.path.join(
+                root, "character_factory",
+                "blender_build.py")) as f:
+            src = f.read()
+        # Actual polygon duplication from skin objects.
+        self.assertIn("def _extract_garment", src)
+        self.assertIn("for poly in mesh.polygons:", src)
+        self.assertIn("poly.center", src)
+        self.assertIn("vertex.normal", src)
+        self.assertIn("_skin_vertex_weights", src)
+        self.assertIn("vertex_groups", src)
+        # Every garment body goes through extraction.
+        for name in ('_extraction_piece(ctx, "Tee")',
+                     '_extraction_piece(ctx, "Bottom")',
+                     'f"Sleeve.{side}"',
+                     'f"OuterPanel.{side}"',
+                     'f"BottomLeg.{side}"'):
+            self.assertIn(name, src)
+        # Solidify + copied weights + loud empty selection.
+        extract = src[src.index("def _extract_garment"):]
+        extract = extract[:extract.index("def _extraction_piece")]
+        self.assertIn("_solidify(obj)", extract)
+        self.assertIn("copy_vertex_weights", extract)
+        self.assertIn("raise RuntimeError", extract)
+        # Step 12 reports + gates extraction; inspect copies
+        # are the extracted garments (steps 07/08 tracking).
+        self.assertIn("garment_extraction_audit(m)", src)
+        self.assertIn("extracted_garments", src)
+        self.assertIn("garment_extraction_ok", src)
+        self.assertIn('"07_top": "top"', src)
+        self.assertIn('"08_bottom": "bottom"', src)
