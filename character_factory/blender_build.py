@@ -10,8 +10,10 @@ Design rules honoured here:
 * Every dimension comes from measurements.py / wardrobe.py. This file
   contains shape *profiles* (e.g. head ring scale factors) but no body
   measurements of its own.
-* Garments are lofted from wardrobe specs (body dims + ease), never
-  copied from body faces.
+* Garments are offset shells of our own skin stations (v10, the
+  pro duplicate-faces workflow recreated procedurally): identical
+  stations + transferred weights, named ease, Solidify thickness,
+  covered skin masked. Never a foreign mesh.
 * Steps run in plan.PLAN order and print "STEP nn <id>" so the build
   log can be audited against the plan.
 
@@ -125,7 +127,10 @@ from character_factory.wardrobe import (  # noqa: E402
     detail_features, glasses_layout, hair_surface_points,
     leg_stations, outer_collar_points, pants_leg_stations,
     pocket_points, shoulder_cap_overlap, shoulder_yoke_stations,
-    skin_torso_rings, sleeve_stations, wardrobe_for)
+    bottom_shell_rings, covered_skin_mask, garment_shell_audit,
+    pose_stress_audit, shorts_leg_stations, skin_torso_rings,
+    skin_torso_stations, sleeve_stations, torso_skin_weights_at,
+    wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
 # v9 G57: a stray module-level _density(ctx) assignment here
@@ -213,6 +218,13 @@ def _detail(ctx, name, obj, material, bone_weights):
     apply_rig(ctx, obj)
     ctx["material_of"][obj.name] = material
     return obj
+
+def _solidify(obj):
+    """Cloth thickness (pro Solidify step): one named constant."""
+    mod = obj.modifiers.new(name="Solidify", type="SOLIDIFY")
+    mod.thickness = CLOTH_THICKNESS
+    return mod
+
 
 def _frame(axis: Vector) -> tuple[Vector, Vector]:
     """Two unit vectors perpendicular to axis (ring plane basis)."""
@@ -465,12 +477,9 @@ def step_02_body(ctx):
     # shading; landmark rings/radii unchanged.
     rings = [(r.z, r.half_width, r.half_depth)
              for r in skin_torso_rings(m)]
-    weights = [{"hips": 1.0}, {"hips": 0.9, "spine": 0.1},
-               {"hips": 0.8, "spine": 0.2}, {"hips": 0.4, "spine": 0.6},
-               {"spine": 1.0}, {"spine": 0.6, "chest": 0.4},
-               {"chest": 1.0}, {"chest": 0.95, "neck": 0.05},
-               {"chest": 0.85, "neck": 0.15},
-               {"chest": 0.5, "neck": 0.5}, {"neck": 1.0}]
+    # v10: weights from the same skin stations garment shells
+    # transfer from (wardrobe.SKIN_TORSO_WEIGHTS).
+    weights = [st["weights"] for st in skin_torso_stations(m)]
     rings, weights = _subdivide(rings, weights, d["ring_subdiv"])
     obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings),
                               d["torso_sides"], cap_end=False)
@@ -1034,18 +1043,14 @@ def step_06_skin_weights(ctx):
 
 
 def _torso_weights(m, z):
-    """Skin weights for a garment ring at height z (landmark blend)."""
-    if z < m.z_hip:
-        return {"hips": 0.7, "spine": 0.3}
-    if z < m.z_waist:
-        return {"hips": 0.35, "spine": 0.65}
-    if z < m.z_chest:
-        return {"spine": 0.6, "chest": 0.4}
-    if z < m.z_shoulder:
-        return {"chest": 1.0}
-    if z < m.z_neck_base:
-        return {"chest": 0.6, "neck": 0.4}
-    return {"neck": 0.8, "chest": 0.2}
+    """Garment ring weights = skin weights at that height (v10).
+
+    Pro workflow transfers body weights to the duplicated garment
+    faces; here torso_skin_weights_at is exact at skin stations
+    and interpolates like loft subdivision between them. The old
+    coarse z-band table disagreed with the skin at ring heights.
+    """
+    return torso_skin_weights_at(m, z)
 
 
 def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
@@ -1097,8 +1102,7 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
                               limb_sections(points),
                               _density(ctx)["garment_sides"],
                               cap_start=True, cap_end=False)
-    obj.modifiers.new(name="Solidify",
-                      type="SOLIDIFY").thickness = CLOTH_THICKNESS
+    _solidify(obj)
     plan_weights(ctx, obj, ring_weights(ring_idx, weights,
                                         len(obj.data.vertices)))
     apply_rig(ctx, obj)
@@ -1151,8 +1155,7 @@ def _shoulder_yoke(ctx, side, sign, layer_offset, material,
     obj, ring_idx = make_loft(ctx, name, sections,
                               _density(ctx)["garment_sides"],
                               cap_start=True, cap_end=True)
-    obj.modifiers.new(name="Solidify",
-                      type="SOLIDIFY").thickness = CLOTH_THICKNESS
+    _solidify(obj)
     plan_weights(ctx, obj, ring_weights(ring_idx, weights,
                                         len(obj.data.vertices)))
     apply_rig(ctx, obj)
@@ -1200,7 +1203,7 @@ def _outer_panel(ctx, outer, side, sign):
         for i in range(len(a) - 1):
             faces.append((a[i], a[i + 1], b[i + 1], b[i]))
     obj = make_custom_mesh(ctx, f"OuterPanel.{side}", verts, faces)
-    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    _solidify(obj)
     per_vertex = [dict() for _ in verts]
     for ring, row in zip(outer_rings, rings):
         for vi in row:
@@ -1229,8 +1232,7 @@ def _outer_panel(ctx, outer, side, sign):
                       rows[r + 1][1], rows[r + 1][0]))
     label = "Lapel" if outer.style == "jacket_tee" else "FrontBand"
     strip = make_custom_mesh(ctx, f"{label}.{side}", verts, faces)
-    strip.modifiers.new(name="Solidify",
-                        type="SOLIDIFY").thickness = 0.003
+    _solidify(strip)
     per_vertex = [dict() for _ in verts]
     for ring, row in zip(outer.rings[start:], rows):
         for vi in row:
@@ -1261,6 +1263,74 @@ def _stitch_band(ctx, name, z, half_w, half_d, material="stitch"):
                  half_w + off, half_d + off, material)
 
 
+def _apply_covered_skin_mask(ctx):
+    """Hide skin the garments cover (pro masking, v10).
+
+    Mask modifier + covered_by_garment vertex group per skin
+    object, ranges from wardrobe.covered_skin_mask (one ring of
+    skin kept inside collar/cuff/hem edges). Covered skin cannot
+    poke through cloth it no longer renders under; garment
+    openings (collar, cuff, hem, skirt) still show skin.
+    """
+    m = ctx["m"]
+    spec = covered_skin_mask(m)
+    ctx["masked_skin"] = {}
+
+    def frac_along(point, a, b):
+        axis = Vector(b) - Vector(a)
+        return ((Vector(point) - Vector(a)).dot(axis)
+                / max(1e-9, axis.length_squared))
+
+    def mask_object(name, keep):
+        obj = ctx["objects"].get(name)
+        if obj is None:
+            return
+        indices = [v.index for v in obj.data.vertices
+                   if keep(tuple(v.co))]
+        if not indices:
+            return
+        group = obj.vertex_groups.new(name="covered_by_garment")
+        group.add(indices, 1.0, "REPLACE")
+        mod = obj.modifiers.new(name="CoveredSkinMask", type="MASK")
+        mod.vertex_group = group.name
+        ctx["masked_skin"][name] = len(indices)
+
+    z_lo, z_hi = spec["torso_z"]
+    mask_object("Torso", lambda pt: z_lo <= pt[2] <= z_hi)
+    for side, sign in (("L", 1), ("R", -1)):
+        sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
+        el = m.joint_elbow if sign > 0 else mirror(m.joint_elbow)
+        wr = m.joint_wrist if sign > 0 else mirror(m.joint_wrist)
+        hip = m.joint_hip if sign > 0 else mirror(m.joint_hip)
+        knee = m.joint_knee if sign > 0 else mirror(m.joint_knee)
+        ankle = m.joint_ankle if sign > 0 else mirror(m.joint_ankle)
+        arm, leg = spec["arm"], spec["leg"]
+        if arm["upper_max_frac"] > 0:
+            mask_object(f"UpperArm.{side}", lambda pt, a=sh, b=el:
+                        frac_along(pt, a, b)
+                        <= arm["upper_max_frac"])
+        if arm["fore_max_frac"] > 0:
+            mask_object(f"Forearm.{side}", lambda pt, a=el, b=wr:
+                        frac_along(pt, a, b)
+                        <= arm["fore_max_frac"])
+        if leg["skirt_hem_z"] is not None:
+            hem_z = leg["skirt_hem_z"]
+            mask_object(f"Thigh.{side}",
+                        lambda pt, z=hem_z: pt[2] >= z)
+            mask_object(f"Shin.{side}",
+                        lambda pt, z=hem_z: pt[2] >= z)
+        else:
+            if leg["thigh_max_frac"] > 0:
+                mask_object(f"Thigh.{side}", lambda pt, a=hip, b=knee:
+                            frac_along(pt, a, b)
+                            <= leg["thigh_max_frac"])
+            if leg["shin_max_frac"] > 0:
+                mask_object(f"Shin.{side}", lambda pt, a=knee, b=ankle:
+                            frac_along(pt, a, b)
+                            <= leg["shin_max_frac"])
+    print(f"    covered skin masked: {ctx['masked_skin']}")
+
+
 def step_07_top(ctx):
     m, top = ctx["m"], ctx["wardrobe"].top
     tee = top.inner
@@ -1275,7 +1345,7 @@ def step_07_top(ctx):
     obj, ring_idx = make_loft(ctx, "Tee", vertical_sections(rings),
                               _density(ctx)["garment_sides"], cap_start=False,
                               cap_end=False)
-    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    _solidify(obj)
     plan_weights(ctx, obj, ring_weights(
         ring_idx, [_torso_weights(m, r[0]) for r in rings],
         len(obj.data.vertices)))
@@ -1437,7 +1507,7 @@ def _band(ctx, name, z_bottom, height, half_w, half_d, material,
         (z_bottom, half_w, half_d),
         (z_bottom + height, half_w, half_d),
     ]), _density(ctx)["garment_sides"], cap_start=False, cap_end=False)
-    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    _solidify(obj)
     plan_weights(ctx, obj, ring_weights(
         ring_idx, [_torso_weights(m, z_bottom)] * 2,
         len(obj.data.vertices)))
@@ -1456,8 +1526,7 @@ def step_08_bottom(ctx):
                                   vertical_sections(rings),
                                   _density(ctx)["garment_sides"], cap_start=False,
                                   cap_end=False)
-        obj.modifiers.new(name="Solidify",
-                          type="SOLIDIFY").thickness = 0.003
+        _solidify(obj)
         plan_weights(ctx, obj, ring_weights(
             ring_idx, [_torso_weights(m, r[0]) for r in rings],
             len(obj.data.vertices)))
@@ -1475,28 +1544,23 @@ def step_08_bottom(ctx):
                          bottom.waistband_z + 0.004,
                          bottom.waist.half_width,
                          bottom.waist.half_depth)
+        _apply_covered_skin_mask(ctx)
         print(f"    bottom_style=skirt length={m.skirt_length} "
               f"hem_z={bottom.hem_z:.3f}")
         return
 
-    # Jeans/shorts pelvis: shaped seat/crotch, waistband on top.
-    rings = [
-        (bottom.crotch.z, bottom.crotch.half_width,
-         bottom.crotch.half_depth),
-        (bottom.seat.z, bottom.seat.half_width,
-         bottom.seat.half_depth),
-        (bottom.hip.z, bottom.hip.half_width, bottom.hip.half_depth),
-        (bottom.waist.z, bottom.waist.half_width,
-         bottom.waist.half_depth),
-        (bottom.waistband_top_z, bottom.waist.half_width * 0.99,
-         bottom.waist.half_depth * 0.99),
-    ]
+    # Jeans/shorts pelvis shell (v10): skin torso stations
+    # pelvis->waist offset by BOTTOM_EASE, crotch boundary ring
+    # below, waistband top above -- duplicated skin faces,
+    # procedurally. Weights transfer via _torso_weights.
+    rings = [(r.z, r.half_width, r.half_depth)
+             for r in bottom_shell_rings(m, bottom)]
     rings, _rw = _subdivide(rings, [{}] * len(rings),
                             _density(ctx)["ring_subdiv"])
     obj, ring_idx = make_loft(ctx, "Bottom", vertical_sections(rings),
                               _density(ctx)["garment_sides"], cap_start=False,
                               cap_end=False)
-    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    _solidify(obj)
     plan_weights(ctx, obj, ring_weights(
         ring_idx, [_torso_weights(m, r[0]) for r in rings],
         len(obj.data.vertices)))
@@ -1591,18 +1655,19 @@ def step_08_bottom(ctx):
         ankle = m.joint_ankle if sign > 0 else mirror(m.joint_ankle)
         top = (hip[0], hip[1], m.z_hip + m.thigh_radius * 0.55)
         if bottom.style == "shorts":
-            hem = (hip[0], hip[1], bottom.hem_z)
-            band_top = (hip[0], hip[1],
-                        bottom.hem_z + bottom.cuff_height)
-            points = [(top, bottom.thigh_radius),
-                      (lerp_point(hip, knee, 0.30),
-                       bottom.thigh_radius),
-                      (band_top, bottom.cuff_radius),
-                      (hem, bottom.cuff_radius + 0.002)]
-            weights = [{f"thigh.{side}": 0.8, "hips": 0.2},
-                       {f"thigh.{side}": 1.0},
-                       {f"thigh.{side}": 1.0},
-                       {f"thigh.{side}": 1.0}]
+            # Shorts shell from shared thigh skin stations (v10):
+            # identical fractions/weights, skin + ease.
+            stations = shorts_leg_stations(m, bottom)
+            bone_of = {"thigh": f"thigh.{side}",
+                       "shin": f"shin.{side}", "hips": "hips"}
+            points = [((sign * st["point"][0], st["point"][1],
+                        st["point"][2]), st["radius"])
+                      for st in stations]
+            weights = [{bone_of[k]: w
+                        for k, w in st["weights"].items()}
+                       for st in stations]
+            points, weights = _subdivide(
+                points, weights, _density(ctx)["ring_subdiv"])
         else:  # jeans: stations from wardrobe.pants_leg_stations
             # (shared leg_stations with the skin: identical
             # fractions/weights, dense knee rings, knee ease +
@@ -1626,8 +1691,7 @@ def step_08_bottom(ctx):
                                   limb_sections(points),
                                   _density(ctx)["garment_sides"],
                                   cap_start=False, cap_end=False)
-        obj.modifiers.new(name="Solidify",
-                          type="SOLIDIFY").thickness = 0.003
+        _solidify(obj)
         plan_weights(ctx, obj, ring_weights(ring_idx, weights,
                                             len(obj.data.vertices)))
         apply_rig(ctx, obj)
@@ -1652,6 +1716,7 @@ def step_08_bottom(ctx):
             _detail(ctx, hem_stitch.name, hem_stitch, "stitch",
                     ring_weights(hs_rings, [weights[-1]] * 2,
                                  len(hem_stitch.data.vertices)))
+    _apply_covered_skin_mask(ctx)
     print(f"    bottom_style={bottom.style} hem_z={bottom.hem_z:.3f}")
 
 
@@ -1897,7 +1962,7 @@ def _facial_hair(ctx):
         beard = make_custom_mesh(
             ctx, "Beard" if m.facial_hair == "beard" else "Goatee",
             verts, faces)
-        beard.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+        _solidify(beard)
         plan_weights(ctx, beard, ring_weights(
             rings, [{"jaw": 1.0}] * len(rings), len(verts)))
         apply_rig(ctx, beard)
@@ -1967,7 +2032,7 @@ def _accessory(ctx):
                 faces.append((ring_idx[r][i], ring_idx[r][j],
                               ring_idx[r + 1][j], ring_idx[r + 1][i]))
         crown = make_custom_mesh(ctx, "CapCrown", verts, faces)
-        crown.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+        _solidify(crown)
         plan_weights(ctx, crown, ring_weights(
             ring_idx, [{"head": 1.0}] * len(ring_idx), len(verts)))
         apply_rig(ctx, crown)
@@ -2349,6 +2414,11 @@ def step_12_validate(ctx):
         "head_units": m.head_units,
         "outer_sleeve": m.outer_sleeve,
         "belt_visible": belt_visible(m, top, bottom),
+        # v10 garment shells: ease/clearance/weight identity,
+        # covered-skin mask, pose stress clearances.
+        "garment_shell": garment_shell_audit(m),
+        "pose_stress_clearance_m": pose_stress_audit(m),
+        "masked_skin_verts": ctx.get("masked_skin", {}),
         "inner_hem_z_m": top.inner.hem_z,
         "outer_hem_z_m": top.outer.hem_z if top.outer else None,
         "hem_order_ok": (top.outer is None
@@ -2383,7 +2453,18 @@ def step_12_validate(ctx):
           f"bones={report['bone_count']} objects={report['object_count']}")
     if unrigged:
         raise RuntimeError(f"unrigged mesh objects: {unrigged}")
-    if not report["height_ok"] or not report["clearance_ok"]:
+    shell = report["garment_shell"]
+    report["garment_shell_ok"] = (
+        shell["tee_shell_clearance_m"] > CLOTH_THICKNESS
+        and shell["bottom_shell_clearance_m"] > CLOTH_THICKNESS
+        and shell["sleeve_weight_diff"] == 0.0
+        and shell["pants_weight_diff"] == 0.0
+        and shell["torso_weight_diff"] == 0.0
+        and all(v > 0 for v in
+                report["pose_stress_clearance_m"].values())
+        and bool(report["masked_skin_verts"]))
+    if (not report["height_ok"] or not report["clearance_ok"]
+            or not report["garment_shell_ok"]):
         raise RuntimeError(f"validation failed: {report}")
 
 
