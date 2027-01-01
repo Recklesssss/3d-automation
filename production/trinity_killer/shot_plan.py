@@ -68,7 +68,7 @@ FRAMING = {
     6: ("MS", 1.10, 0.80),     # Arthur approaching, OTS boy
     7: ("CU", 0.45, 0.72),     # Arthur head+shoulders
     8: ("TWO", 1.35, 0.88),    # boy looking up + Arthur gesture
-    9: ("WS", 1.90, 0.50),     # walk to exit, door in frame
+    9: ("WS", 1.90, 0.56),     # tracking walk to exit, door enters
     10: ("ECU", 0.40, 0.75),   # boy waking face
     11: ("MS", 1.00, 0.80),    # starts on boy, pulls to room (WS by end)
     12: ("INSERT", 1.50, 0.85),  # locked door section+handle
@@ -180,9 +180,11 @@ SHOTS = [
           "Boy stands, leaves game mid-play",
           "Exit sign glow behind Arthur",
           "track with them", "cabinet game-over jingle, distant"),
-    _shot(3, 8, 0.8, 24, "Static wide: they walk out, camera stays",
-          "Silhouettes cross to exit door; door closes",
-          "Light cools/desaturates toward exit",
+    _shot(3, 8, 0.8, 24, "Tracking wide inside: camera tracks with "
+          "them to the exit door",
+          "Arthur leads, boy follows; exit sign/door enter frame; "
+          "door closes",
+          "Cold exit practical + rim; light cools toward exit",
           "cut to black on door close", "door latch; ambience cut dead"),
     # -- Scene 4: THE LOCKED ROOM (20 words) ---------------------------
     _shot(4, 5, 0.3, 85, "ECU eyes opening",
