@@ -121,10 +121,10 @@ class StyleModeTests(unittest.TestCase):
         self.assertIn("FLAT shading (board style", build)
         self.assertIn("TrouserCrease", build)
         self.assertIn('"style_mode": m.style_mode', build)
-        # Planar head: 7 board rings + stronger flattening.
-        self.assertIn("levels = [levels[i] for i in "
-                      "(0, 2, 4, 6, 7, 9, 10)]", parts)
-        self.assertIn("(0.55, 0.65)", parts)
+        # v19: board head is bone-built (head.py landmark rings),
+        # not section-lofted; see tests/test_head_bones.py.
+        self.assertIn("def _board_head_mesh(ctx):", parts)
+        self.assertIn("plan = head_planes(m)", parts)
 
 
 if __name__ == "__main__":
