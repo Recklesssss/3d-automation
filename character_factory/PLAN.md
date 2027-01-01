@@ -699,3 +699,20 @@ Asaro planes. REFERENCE.md v19.
    full suite + name audit; docs REFERENCE/PLAN/MODULES.
 Exit: Bruk board_man head close-up front + side vs board;
 profile steps (brow/socket/muzzle/chin/jaw angle) must read.
+
+## v20 — Board head rebuild (more sides, bone proportions)
+
+Entry: Bruk screenshots -- blocky, slab chin, vertical jaw
+wall, flat front wall, diamond eyes, helmet hair.
+1. measurements: BOARD_DENSITY up (18/18/18/12, hair 18x7),
+   board shading smooth-by-angle 55deg, cloth smoothing 2/3,
+   board-only feature factors (mouth/nose/brow/eye/chin).
+2. head.py: FRONT_SILHOUETTE + SIDE_PROFILE tables, 18
+   stations x 15 rings, oblique cheek fullness, jaw diagonal,
+   small chin box, staged front step-back.
+3. build_parts: jaw weights for new rings, almond eye curve,
+   thinner tapered brows, narrower nose wedge, muzzle-curved
+   slimmer lips. Hairline raised/shaped, swept narrower.
+4. tests test_head_bones/test_style_mode v20 + full suite.
+Exit: Bruk board_man front/side/three-quarter vs board;
+facets small with soft steps, jaw diagonal, no slab/wall.
