@@ -31,7 +31,8 @@ from mathutils import Matrix, Vector  # noqa: E402
 
 from character_factory.measurements import (detail_density,  # noqa: E402
                                             measure,
-                                            rig_queue_action)
+                                            rig_queue_action,
+                                            style_density)
 from character_factory.mobility import mobility_plan  # noqa: E402
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
@@ -339,11 +340,12 @@ def lerp_point(a, b, t):
 
 def step_01_measure(ctx):
     ctx["m"] = measure(ctx["spec"])
-    ctx["density"] = detail_density(ctx["m"].detail_level)
+    ctx["density"] = style_density(ctx["m"])  # v18 board density
     ctx["features"] = detail_features(ctx["m"])
     ctx["wardrobe"] = wardrobe_for(ctx["m"])
     m = ctx["m"]
-    print(f"    detail_level={m.detail_level} "
+    print(f"    style_mode={m.style_mode} "
+          f"detail_level={m.detail_level} "
           f"torso_sides={ctx['density']['torso_sides']} "
           f"hair_grooves={ctx['features']['hair_grooves']}")
     print(f"    height={m.height_m:.3f}m head_units={m.head_units:.2f} "
@@ -480,6 +482,11 @@ def _head_mesh(ctx):
         (0.95, hw * 0.66, hd * 0.72, hd * 0.05),
         (1.00, hw * 0.18, hd * 0.22, hd * 0.06),                 # crown
     ]
+    # v18 S5 board head: 7 planar section rings only (chin, jaw
+    # angle, cheekbone, brow ridge, forehead, skull, crown) --
+    # large flat bands, no refinement rings smoothing the planes.
+    if m.style_mode == "board":
+        levels = [levels[i] for i in (0, 2, 4, 6, 7, 9, 10)]
     # v8: denser sides + interpolated levels (chin/jaw/cheek
     # refinement rings); level profile itself unchanged.
     d = _density(ctx)
@@ -501,8 +508,12 @@ def _head_mesh(ctx):
             a = 2 * math.pi * i / sides
             sx, cy = math.sin(a), math.cos(a)   # cy=-1 is the face front
             # Superellipse: exponent <1 flattens front/side planes.
-            x = math.copysign(abs(sx) ** 0.78, sx) * half_w
-            y = math.copysign(abs(cy) ** 0.85, cy) * half_d + y_shift
+            # v18 board: stronger flattening (0.55/0.65) so forehead/
+            # cheek/jaw read as planes under flat shading.
+            _ex, _ey = ((0.55, 0.65) if m.style_mode == "board"
+                        else (0.78, 0.85))
+            x = math.copysign(abs(sx) ** _ex, sx) * half_w
+            y = math.copysign(abs(cy) ** _ey, cy) * half_d + y_shift
             ring.append(len(verts))
             verts.append((x, y, m.z_chin + frac * hh))
         rings.append(ring)
