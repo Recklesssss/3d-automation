@@ -1036,3 +1036,60 @@ not shape keys; lighting energies are studio starting points.
 Visual gate: Bruk builds `--preset board_man` (180cm, blue
 open shirt rolled, white tee, black trousers, belt, white
 sneakers) front/side/back + head close-up vs board.
+
+## v18 — STYLE_PLAN: why the board look did not happen, and the fix
+
+Bruk (2027-01-01, resent board): "no change on style". Correct.
+v17 adopted the board's PANELS (face/nose/brow/eye/hair/clothing
+library) but kept the v8/v9 rendering recipe underneath, and the
+v17 note above even misread the board as "faceted planes with
+smooth shading". Re-studying the board close-up/front/side/back:
+
+### How the board look actually comes to be (research conclusion)
+
+1. **Low segment counts.** Count silhouette breaks: torso/shirt
+   front is ~5-6 large planes across, sleeves ~6-8 around, trouser
+   legs ~6-8 around, hair mass ~10-14 large facets total across
+   the front. Nothing is a 32-side tube.
+2. **Flat shading.** Adjacent planes hold ONE value each; value
+   steps happen AT edges (forehead vs temple, cheek vs jaw,
+   shirt front vs side, trouser front vs crease). No gradient
+   across a plane. Smooth shading would erase exactly this.
+3. **Planar construction.** Head = forehead plane, brow shelf,
+   cheek planes, jaw plane, chin plane; hair = angular mass with
+   facet breaks, not strands; shirt = few large fold planes;
+   trousers straight with a front crease plane.
+4. **Flat matte colour** per garment/skin/hair; detail is
+   silhouette + a few modelled lines (collar, pocket, belt),
+   not micro-texture (no stitch rows/laces/grooves at this scale).
+5. **Studio light** (key/fill/rim) makes the flat planes separate
+   by value; lighting_preset already covers this (v17).
+
+Our factory was the opposite recipe: detail_level=high =
+32-side torso/garment/head lofts, 20-side limbs, ring/head
+subdivision x3, smooth-by-angle 38deg, cloth Laplacian smoothing
+x3 + seam smoothing x6, micro-detail on. Result: smooth tubes.
+Adding board panels on top could never change the style.
+
+### STYLE_PLAN — each change, why, exact modification
+
+| # | Change | Why (board evidence) | Exact modification |
+|---|---|---|---|
+| S1 | `style_mode` spec field: `board` / `smooth` | Style must be one switch, not scattered numbers; legacy/Trinity builds must not silently change | measurements.STYLE_MODES, validated enum, echoed on Measurements; default `smooth` (legacy), all 8 character presets opt into `board` + module `style/board` |
+| S2 | Board density table | Board segment counts (point 1) | BOARD_DENSITY: torso/garment 14 sides, head 12, limbs 10, hair 12 sides x 5 rings, panel 7 cols, tube 6, ellipsoid 10x6, ring/head subdiv 1, hair grooves/stitch/laces/face micro-detail 0. `style_density(m)` overrides detail_level in board mode; every density consumer (builder step 01, wardrobe detail_features, hair spec) goes through it |
+| S3 | Flat shading in board mode | Value steps at edges (point 2) | style_shading_policy: board = use_smooth False on every polygon, NO smooth-by-angle op (it would re-smooth), clear split normals, no WeightedNormal. Smooth mode = v9 policy unchanged |
+| S4 | Reduced cloth smoothing | Laplacian x3 + seam x6 rounds garment planes into tubes | cloth_smooth_iterations: board piece smoothing 1 (was 3), seam smoothing 2 (was 6, parameterised in cloth.py); seam still bridged/welded/weight-blended, audits unchanged |
+| S5 | Planar head | Forehead/cheek/jaw/chin planes (point 3) | Board head = 7 section rings (chin, jaw angle, cheekbone, brow ridge, forehead, skull, crown) instead of 11xsubdiv; superellipse exponent 0.55/0.65 (was 0.78/0.85) flattening front/side planes; flat shading (S3) makes each section band one value |
+| S6 | Angular hair/brows/eyes | Hair facet breaks; thick straight brows; angular eyes | Hair 12 sides x 5 rings + flat shading + grooves off; brow tube 6 sides (tube_sides) flat; eye almond prism already angular, iris ellipsoid drops to 10x6 flat |
+| S7 | Board proportions | 180cm standard, head ~1/7, slim torso, straight trousers | Board head-units table (adult 7.0, age-graded below); board_man stays 1.80m/open shirt rolled/trousers; proportion_style still recorded but board table wins in board mode |
+| S8 | Clothing planes + crease | Shirt fold planes, trouser crease plane | 14-side garment extraction + flat shading + S4 = large cloth planes; board trousers/jeans get a modelled front crease strip per leg (step 08, board mode only) |
+| S9 | Flat matte materials | Point 4 | Board mode forces material_preset effect to matte: roughness floor 0.85 (eyes/highlight/metal exempt), sheen/specular zeroed, subsurface off; flat palette colours unchanged |
+| S10 | Keep everything else | Rig/weights/cloth/gait/hands are approved | No rig, weight, gait, hand-geometry, seam-bridge or coverage-audit changes. Low density must still pass connected-cloth + coverage audits for all presets (float32 realistic-skin sweep) — if an audit bound was secretly density-dependent, fix the bound honestly and say so |
+
+Verification: tests/test_style_mode.py (density/shading policy,
+head-units/proportions, preset opt-in, cloth smoothing counts,
+builder wiring) + full suite + name audit. Visual gate: Bruk
+rebuilds board_man; front/side/back + head close-up vs board.
+Honest limit: procedural planes approximate hand-placed board
+facets; counts/shading/proportions are now the board recipe,
+exact facet placement is not a sculpt copy.
