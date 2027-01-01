@@ -5,7 +5,8 @@
     "head": "head/round",
     "hair": "hair/ponytail",
     "top": "top/tee",
-    "bottom": "bottom/jeans"
+    "bottom": "bottom/jeans",
+    "style": "style/board"
   },
   "spec": {
     "name": "round_face_woman",
@@ -36,6 +37,7 @@
       "chin": 0.75,
       "cheek": 1.1,
       "brow": 0.85
-    }
+    },
+    "style_mode": "board"
   }
 }
