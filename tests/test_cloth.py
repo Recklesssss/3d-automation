@@ -44,6 +44,21 @@ BODIES = (
 )
 
 
+
+def _builder_source(root):
+    """Whole builder source: blender_build.py + build_parts.py
+    (split for push size). Source-audit tests cover both;
+    build_parts' __future__ import is dropped so the
+    concatenation still parses as one module for AST audits."""
+    parts = []
+    for name in ("blender_build.py", "build_parts.py"):
+        with open(os.path.join(root, "character_factory", name)) as fh:
+            parts.append(fh.read())
+    parts[1] = parts[1].replace(
+        "from __future__ import annotations\n", "", 1)
+    return "\n".join(parts)
+
+
 class GarmentShellTests(unittest.TestCase):
     """v10: pro clothing workflow recreated procedurally.
 
@@ -216,10 +231,7 @@ class GarmentShellTests(unittest.TestCase):
     def test_builder_uses_shells_mask_and_solidify(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(
-                root, "character_factory",
-                "blender_build.py")) as f:
-            src = f.read()
+        src = _builder_source(root)
         # Garment bodies EXTRACTED from skin faces (v11), not
         # calculated shells: no loft-shell builders remain.
         self.assertIn("def _extract_connected_garment", src)
@@ -327,10 +339,7 @@ class InspectGarmentsTests(unittest.TestCase):
     def test_builder_tracks_steps_and_copies_unrigged(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(
-                root, "character_factory",
-                "blender_build.py")) as f:
-            src = f.read()
+        src = _builder_source(root)
         # Flag parsed by the pure module; default off.
         self.assertIn("parse_build_args(argv)", src)
         self.assertIn("args.inspect_garments", src)
@@ -560,10 +569,7 @@ class GarmentExtractionTests(unittest.TestCase):
     def test_builder_duplicates_skin_faces(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(
-                root, "character_factory",
-                "blender_build.py")) as f:
-            src = f.read()
+        src = _builder_source(root)
         # Actual skin polygons handed to reusable cloth pipeline.
         self.assertIn("def _extract_connected_garment", src)
         self.assertIn("build_connected_cloth(\n        layer, pieces, skin_meshes", src)
@@ -743,9 +749,7 @@ class ReusableClothTests(unittest.TestCase):
         self.assertTrue(0.2 <= audit["brim_leg_weight"] <= 0.3)
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(root, "character_factory",
-                               "blender_build.py")) as f:
-            src = f.read()
+        src = _builder_source(root)
         # Builder delegates to reusable cloth, shrinks covered
         # body, gates cloth, and builds no yoke/box pockets.
         for needle in ("build_connected_cloth(",
@@ -1054,9 +1058,7 @@ class ConnectedClothTests(unittest.TestCase):
     def test_builder_and_inspect_show_one_piece_shirt(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(root, "character_factory",
-                               "blender_build.py")) as fh:
-            src = fh.read()
+        src = _builder_source(root)
         # One builder object per layer (Tee/Outer/Bottom), so
         # --inspect-garments copies a one-piece shirt/pants.
         self.assertIn("make_custom_mesh(ctx, layer[\"name\"]",
