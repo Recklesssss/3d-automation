@@ -290,3 +290,15 @@ per-bone depsgraph updates, chest counter-yaw/roll + bent
 elbows, knee bend ease in pants stations, glasses temple arms
 angled out to the ears. Rebuild + preview; check a mid-walk
 frame from shot 6 (Arthur approach) before any final render.
+
+## Knee / exit / fingers fix (frames 0632/0597)
+
+Knee holes persisted because pants and skin leg stations had
+different fractions/weights; both now loft from shared
+`leg_stations()` (identical fractions/weights, dense knee
+rings, pants subdivided like skin, knee ease 20mm + 8mm forward
+offset). Shot 9 is now a tracking wide to the exit door with
+cold exit practicals and a dressed door/sign; floor strips
+dimmed. Fingers get a static relaxed curl in pose() (shape
+locked). Rebuild preview + stills; check frames ~597 (boy walk,
+fingers) and ~632 (exit walk, knees/framing) before final.
