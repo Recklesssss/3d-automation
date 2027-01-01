@@ -929,3 +929,22 @@ specifically the armhole/shoulder join and leg/crotch join.
 Honest leftovers unchanged: no cloth drape/wrinkle sculpting, no
 corrective shape keys; seam is a smooth slope, not a tailored
 armhole curve with easing.
+
+## v14 armhole notch fix (2027-01-01, Bruk screenshot)
+
+Bruk: "perfect but only that part is wrong" -- a notch/hole at
+the top of the sleeve join, sleeve inset with a step, inner tee
+showing as a white sliver. Root cause: the v13 armhole ellipse
+(0.98/0.96 x deltoid+ease, centre drop 0.46) cut too large/high,
+and seam smoothing pulled the bridge inside the torso slope.
+Fix: armhole cut smaller/lower (0.88/0.85, drop 0.54) so torso
+cloth overlaps the shoulder; 3 bridge rings bowed out to a
+target radius (loop-radius interpolation + 7.5mm bulge, plus
+4mm side bow on top/front/back sectors); bridge verts projected
+back out to target radius after seam smoothing. Audit per seam:
+surface_deviation_m (inward dip below target, gated <= 1.5mm),
+max_bridge_edge_m (<= 0.085m, low-detail loop spacing), and
+armhole_boundary_loops == 0 (only neck/hem/cuff/front/waist rim
+loops remain open). 180-combination sweep: 435 layers, 0
+failures, worst bridge edge 0.077m, deviation 0. Visual gate:
+Bruk's inspect screenshot of the armhole join.
