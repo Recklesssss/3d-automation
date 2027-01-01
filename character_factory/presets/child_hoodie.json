@@ -1,0 +1,41 @@
+{
+  "name": "child_hoodie",
+  "description": "Child in red hoodie + shorts (board child / Trinity boy base).",
+  "modules": {
+    "head": "head/child",
+    "hair": "hair/short",
+    "top": "top/hoodie",
+    "bottom": "bottom/shorts"
+  },
+  "spec": {
+    "name": "child_hoodie",
+    "gender": 0.5,
+    "age_years": 7,
+    "muscle": 0.3,
+    "weight": 0.45,
+    "hair_style": "short",
+    "facial_hair": "none",
+    "accessory": "none",
+    "expression": "smile",
+    "top_style": "hoodie",
+    "bottom_style": "shorts",
+    "colors": {
+      "skin": "#d9a37e",
+      "top": "#b53a3a",
+      "inner_top": "#e8e6e0",
+      "bottom": "#4a6e8a",
+      "shoes": "#3a5f9e",
+      "sole": "#f0ede6",
+      "hair": "#3a2415"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "outer_sleeve": "rolled",
+    "head": {
+      "jaw": 0.85,
+      "chin": 0.8,
+      "cheek": 1.12,
+      "brow": 0.8
+    }
+  }
+}
