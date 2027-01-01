@@ -127,8 +127,9 @@ class StyleModeTests(unittest.TestCase):
         self.assertIn("board smooth-by-angle", build)
         self.assertIn("TrouserCrease", build)
         self.assertIn('"style_mode": m.style_mode', build)
-        # v19: board head is bone-built (head.py landmark rings),
-        # not section-lofted; see tests/test_head_bones.py.
+        # v21: board head is a subdivided cube dragged by
+        # proportional pulls (head.py), not ring-lofted;
+        # see tests/test_head_bones.py.
         self.assertIn("def _board_head_mesh(ctx):", parts)
         self.assertIn("plan = head_planes(m)", parts)
 
