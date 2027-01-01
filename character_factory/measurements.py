@@ -366,13 +366,18 @@ def shading_policy(level: str) -> dict:
 # (shirt ~5-6 planes across, sleeves/legs ~6-8 around, hair
 # ~10-14 front facets). Overrides detail_level in board mode:
 # detail_level=high must NOT resurrect 32-side smooth tubes.
+# v20: Bruk board_man screenshots -- 14/12/10 + flat shading
+# read as Lego blocks, not the board. Board facets are SMALL
+# with soft value steps: more sides everywhere (torso/garment
+# 18, head 18 stations, limbs 12, hair 18x7) and smooth-by-
+# angle ~55deg so planes read without hard Lego edges.
 BOARD_DENSITY = dict(
-    torso_sides=14, garment_sides=14, head_sides=12,
-    limb_sides=10, hair_sides=12, hair_rings=5,
-    panel_cols=7, tube_sides=6, ellipsoid_segments=10,
-    ellipsoid_rings=6, ring_subdiv=1, head_subdiv=1,
-    smooth_angle_deg=12.0, hair_grooves=0,
-    stitch_strips=0, lace_pairs=0, face_detail=0)
+    torso_sides=18, garment_sides=18, head_sides=18,
+    limb_sides=12, hair_sides=18, hair_rings=7,
+    panel_cols=9, tube_sides=8, ellipsoid_segments=14,
+    ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
+    smooth_angle_deg=55.0, hair_grooves=3,
+    stitch_strips=1, lace_pairs=2, face_detail=1)
 
 
 def style_density(m) -> dict:
@@ -383,27 +388,33 @@ def style_density(m) -> dict:
 
 
 def style_shading_policy(m) -> dict:
-    """v18 S3: board = flat shading, value steps AT edges.
+    """Board shading (v20): smooth-by-angle ~55deg.
 
-    use_smooth False on every polygon and NO smooth-by-angle op
-    (the op would re-smooth the facets away). Smooth mode keeps
-    the v9 policy exactly.
+    v18 flat-everything + 12-14 sides read as Lego in Bruk's
+    screenshots; the board's facets are small with SOFT value
+    steps. Smooth polygons + a wide smooth-by-angle threshold
+    keeps plane breaks (brow shelf, jaw turn, shirt folds)
+    while rounding the small facet steps between them.
+    Smooth mode keeps the v9 policy exactly.
     """
     if m.style_mode == "board":
-        return dict(use_smooth=False, weighted_normal=False,
+        return dict(use_smooth=True, weighted_normal=False,
                     clear_custom_normals=True,
-                    smooth_by_angle_deg=None, box_flat=True,
-                    flat=True)
+                    smooth_by_angle_deg=BOARD_DENSITY[
+                        "smooth_angle_deg"],
+                    box_flat=True, flat=False, board=True)
     policy = shading_policy(m.detail_level)
     policy["flat"] = False
+    policy["board"] = False
     return policy
 
 
 def cloth_smooth_iterations(m) -> dict:
-    """v18 S4: board cloth keeps its planes (piece 1, seam 2);
+    """Board cloth smoothing (v20: piece 2, seam 3 at 18
+    sides -- v18 1/2 left Lego steps on the shirt);
     smooth legacy keeps artist smoothing (piece 3, seam 6)."""
     if m.style_mode == "board":
-        return {"piece": 1, "seam": 2}
+        return {"piece": 2, "seam": 3}
     return {"piece": 3, "seam": 6}
 
 
@@ -881,13 +892,25 @@ def measure(spec: dict) -> Measurements:
     # mouth/nose. Males: wider jaw, thicker brows. Elderly: brow
     # sits lower, ears slightly larger (board age progression).
     elder = min(1.0, max(0.0, (age - 50.0) / 30.0))
+    # v20 board proportions (Bruk close-up: slab chin, wide flat
+    # mouth, block nose, oversized brows, diamond eyes). Board
+    # close-up ratios are finer than the v9 bold-feature ratios;
+    # smooth legacy/Trinity keep v9 numbers untouched.
+    _board = style_mode == "board"
+    _f_mouth = 0.93 if _board else 1.0    # ~0.40 x head width
+    _f_nose = 0.84 if _board else 1.0     # ~0.20 x head width
+    _f_brow_w = 0.86 if _board else 1.0
+    _f_brow_t = 0.72 if _board else 1.0
+    _f_eye_w = 0.90 if _board else 1.0
+    _f_eye_h = 1.10 if _board else 1.0    # almond, not diamond
+    _f_chin = 0.80 if _board else 1.0
     _eye = EYE_TYPES[eye_type]
     _nose = NOSE_TYPES[nose_type]
     _brow = BROW_TYPES[brow_type]
     eye_width = head_width * EYE_WIDTH_RATIO * _lerp(1.18, 1.0, adult) \
-        * _eye["width"]
+        * _eye["width"] * _f_eye_w
     eye_height = head_height * EYE_HEIGHT_RATIO * _lerp(1.25, 1.0, adult) \
-        * _eye["height"]
+        * _eye["height"] * _f_eye_h
     jaw_half = head_width / 2 * _lerp(0.66, 0.88, adult) \
         * _lerp(0.95, 1.03, gender) * jaw_scale  # v9 board jaw
     # Cap inside the head silhouette: a square jaw may approach
@@ -906,9 +929,10 @@ def measure(spec: dict) -> Measurements:
         eye_protrusion=EYE_PROTRUSION,
         brow_z=z_chin + head_height * (FACE_BROW_Z - 0.02 * elder),
         brow_width=min(head_width * BROW_WIDTH_RATIO * brow_scale
-                       * _brow["width"], head_width * 0.38),
+                       * _brow["width"] * _f_brow_w,
+                       head_width * 0.38),
         brow_thickness=head_height * _lerp(0.046, 0.066, gender)
-        * brow_scale * _brow["thickness"],  # v9 thick
+        * brow_scale * _brow["thickness"] * _f_brow_t,
         iris_width=eye_width * IRIS_WIDTH_RATIO * _eye["iris"],
         iris_height=eye_height * 0.84 * _eye["iris"],
         brow_base_angle_deg=_lerp(5.0, 9.0, gender) * adult
@@ -919,18 +943,19 @@ def measure(spec: dict) -> Measurements:
         nose_base_z=z_chin + head_height
         * (FACE_NOSE_BASE_Z + _nose["base_dz"]),
         nose_width=head_width * NOSE_WIDTH_RATIO
-        * _lerp(0.85, 1.0, adult) * _nose["width"],
+        * _lerp(0.85, 1.0, adult) * _nose["width"] * _f_nose,
         nose_projection=head_depth * NOSE_PROJECTION_RATIO
         * _lerp(0.75, 1.0, adult) * _nose["projection"],
         mouth_z=z_chin + head_height * FACE_MOUTH_Z,
-        mouth_width=head_width * MOUTH_WIDTH_RATIO * _lerp(0.88, 1.0, adult),
+        mouth_width=head_width * MOUTH_WIDTH_RATIO * _lerp(0.88, 1.0, adult) * _f_mouth,
         mouth_height=head_height * _lerp(0.065, 0.075, 1.0 - gender),
         cheek_z=z_chin + head_height * FACE_CHEEK_Z,
         cheek_half_width=cheek_half,
         jaw_z=z_chin + head_height * FACE_JAW_Z,
         jaw_half_width=jaw_half,
         chin_half_width=min(
-            jaw_half * _lerp(0.48, 0.60, adult) * chin_scale,
+            jaw_half * _lerp(0.48, 0.60, adult) * chin_scale
+            * _f_chin,
             jaw_half * 0.85),
         chin_projection=head_depth * _lerp(0.05, 0.09, adult)
         * _lerp(0.9, 1.1, gender) * chin_scale,
@@ -939,7 +964,10 @@ def measure(spec: dict) -> Measurements:
         head_cheek_scale=cheek_scale, head_brow_scale=brow_scale,
         ear_height=head_height * EAR_HEIGHT_RATIO * (1.0 + 0.12 * elder),
         ear_width=head_depth * 0.16,  # v5 G33: tucked ears
-        hair_volume_height=head_height * HAIR_VOLUME_RATIOS[hair_style],
+        hair_volume_height=head_height
+        * HAIR_VOLUME_RATIOS[hair_style]
+        * (0.85 if _board and hair_style in ("swept", "quiff")
+           else 1.0),  # v20 board: swept mass, not helmet
         hair_style=hair_style, facial_hair=facial_hair,
         accessory=accessory, expression=expression,
         top_style=top_style, bottom_style=bottom_style,
