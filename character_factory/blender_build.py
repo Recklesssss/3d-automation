@@ -4,6 +4,12 @@ Usage (from repo root):
     blender --background --python character_factory/blender_build.py -- \
         --spec character_factory/example_spec.json --out build_output/hero
 
+Add --inspect-garments to also place unrigged copies of the top
+garments at x=+1.2m and the bottom garments at x=-1.2m (same
+height, INSPECT_Top_* / INSPECT_Bottom_*) so the shirt and pants
+can be inspected alone next to the character. Default off: the
+normal build is unchanged.
+
 Design rules honoured here:
 * Low-poly faceted style BY CONSTRUCTION (lofted elliptical rings,
   10-12 sides, flat shading) — no MakeHuman mesh, no decimation.
@@ -98,7 +104,6 @@ timing untouched; Trinity render already scheduled, future only.
 
 from __future__ import annotations
 
-import argparse
 import json
 import math
 import os
@@ -111,11 +116,13 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 import bpy  # noqa: E402  (only available inside Blender)
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 from character_factory.measurements import (detail_density,  # noqa: E402
                                             measure, rig_queue_action,
                                             shading_policy)
+from character_factory.inspect_garments import (  # noqa: E402
+    inspect_garment_plan, inspect_modifier_kept, parse_build_args)
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
@@ -2492,6 +2499,70 @@ def step_12_validate(ctx):
         raise RuntimeError(f"validation failed: {report}")
 
 
+def _add_inspect_garments(ctx):
+    """--inspect-garments: shirt right, pants left, for Bruk.
+
+    Duplicates exactly what steps 07_top / 08_bottom built
+    (tracked in ctx["inspect_sources"] by main), grouped in
+    INSPECT_Top_Garments / INSPECT_Bottom_Garments collections,
+    translated sideways at the SAME height. Copies are unrigged
+    (no parent, no Armature/Mask modifier, no vertex groups, no
+    animation) so posing the character never distorts them;
+    Solidify and materials are preserved so what Bruk inspects
+    is the real garment. Runs after step 12 validation, so the
+    copies never enter the rig/coverage gates.
+    """
+    sources = ctx.get("inspect_sources", {})
+    plan = inspect_garment_plan(sources.get("top", ()),
+                                sources.get("bottom", ()))
+    if not plan:
+        raise RuntimeError(
+            "--inspect-garments: no top/bottom objects tracked")
+    collections = {}
+    for entry in plan:
+        coll_name = entry["collection"]
+        if coll_name not in collections:
+            coll = bpy.data.collections.new(coll_name)
+            bpy.context.scene.collection.children.link(coll)
+            collections[coll_name] = coll
+        src = ctx["objects"][entry["source"]]
+        copy = src.copy()
+        if src.data is not None:
+            # Own mesh copy: material slots ride along, and
+            # editing/inspecting the copy cannot touch the worn
+            # garment.
+            copy.data = src.data.copy()
+        copy.name = entry["name"]
+        if copy.data is not None:
+            copy.data.name = entry["name"]
+        collections[coll_name].objects.link(copy)
+        # Reset all pose/rig influence, keep shape modifiers
+        # (Solidify cloth thickness stays visible).
+        copy.parent = None
+        copy.matrix_parent_inverse = Matrix.Identity(4)
+        for mod in list(copy.modifiers):
+            if not inspect_modifier_kept(mod.type):
+                copy.modifiers.remove(mod)
+        if hasattr(copy, "vertex_groups"):
+            copy.vertex_groups.clear()
+        if copy.animation_data is not None:
+            copy.animation_data_clear()
+        copy.hide_viewport = False
+        copy.hide_render = False
+        copy.matrix_world = (
+            Matrix.Translation(Vector(entry["offset"]))
+            @ src.matrix_world)
+    ctx["report"]["inspect_garments"] = [
+        {"source": e["source"], "name": e["name"],
+         "group": e["group"], "offset_x_m": e["offset"][0]}
+        for e in plan]
+    top_n = sum(1 for e in plan if e["group"] == "top")
+    print(f"    inspect garments: {top_n} top copies at "
+          f"x={plan[0]['offset'][0]:+.1f}m, "
+          f"{len(plan) - top_n} bottom copies at "
+          f"x={plan[-1]['offset'][0]:+.1f}m")
+
+
 def step_13_save(ctx):
     out = ctx["out_dir"]
     os.makedirs(out, exist_ok=True)
@@ -2523,10 +2594,7 @@ STEP_FUNCTIONS = {
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Parametric character factory")
-    parser.add_argument("--spec", required=True, help="character spec JSON path")
-    parser.add_argument("--out", required=True, help="output directory")
-    args = parser.parse_args(argv)
+    args = parse_build_args(argv)
 
     problems = validate_plan()
     if problems:
@@ -2544,10 +2612,21 @@ def main(argv):
 
     ctx = {"spec": spec, "out_dir": args.out, "collection": collection,
            "objects": {}, "weight_plans": {}, "material_of": {},
-           "pending_rig": [], "rigged_objects": set()}
+           "pending_rig": [], "rigged_objects": set(),
+           "inspect_sources": {"top": [], "bottom": []}}
     for step in PLAN:
         print(f"STEP {step.id} {step.title}")
+        before = set(ctx["objects"])
         STEP_FUNCTIONS[step.id](ctx)
+        # Track exactly what the garment steps built, in build
+        # order, for --inspect-garments (no-op cost when off).
+        group = {"07_top": "top", "08_bottom": "bottom"}.get(step.id)
+        if group:
+            ctx["inspect_sources"][group].extend(
+                name for name in ctx["objects"]
+                if name not in before)
+        if step.id == "12_validate" and args.inspect_garments:
+            _add_inspect_garments(ctx)
     print("BUILD OK")
 
 
