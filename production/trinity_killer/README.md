@@ -1,6 +1,6 @@
 # TRINITY KILLER — production package
 
-8 scenes, 27 shots, 2156 frames, 71.9 s at 30 fps, vertical
+8 scenes, 27 shots, 2238 frames, 74.6 s at 30 fps, vertical
 1080×1920 (primary; `--horizontal` = 1920×1080). Timing/cameras
 live in `shot_plan.py`; `build_scenes.py` builds one `.blend`
 with all 8 sets side by side, 27 marker-bound cameras, Eevee +
@@ -25,10 +25,10 @@ python -m unittest discover -s tests -v
 
 In the output you must see, in order:
 
-1. `RENDER CHECK meshes=... lights_renderable=... cameras_renderable=... active_camera=Cam01 frames=1-2156 resolution=1080x1920 fps=30 film_transparent=False format=PNG/RGB output=//frames/frame_`
+1. `RENDER CHECK meshes=... lights_renderable=... cameras_renderable=... active_camera=Cam01 frames=1-2238 resolution=1080x1920 fps=30 film_transparent=False format=PNG/RGB output=//frames/frame_`
 2. Eight `STILL scene=N shot=M frame F ...` lines, one per
-   scene, writing `stills\still_s1_0035.png` …
-   `still_s8_1999.png`
+   scene, writing `stills\still_s1_0029.png` …
+   `still_s8_2069.png`
 3. `CAMERA CHECK 27 cameras, distances ... f-stop >= 4.0`
 4. `BUILD OK`
 
@@ -38,7 +38,7 @@ do not render the animation yet.
 ## Step 2 — Check ALL 8 stills (the gate, saves hours)
 
 Open every file in `build_output\trinity_killer\stills\`
-(`still_s1_0035.png` … `still_s8_1999.png`, one mid-shot still
+(`still_s1_0029.png` … `still_s8_2069.png`, one mid-shot still
 per scene). Send all 8 to jeff before the long render. Check:
 
 - **S1 THE MARK** — boy's full face + hair + shoulders in frame,
@@ -64,7 +64,7 @@ per scene). Send all 8 to jeff before the long render. Check:
 
 No still may be a transparent checkerboard, grey, or BW. If any
 scene looks wrong, stop — fixing one camera/light and
-rebuilding is minutes; re-rendering 2156 frames is not.
+rebuilding is minutes; re-rendering 2238 frames is not.
 
 ## Step 3 — (Optional) Look inside the .blend
 
@@ -122,7 +122,7 @@ Assemble a preview mp4 exactly like Step 6, pointing ffmpeg at
 `frames_preview\frame_%04d.png`.
 
 Estimate before committing: time the first ~30 frames, then
-`total ≈ seconds-per-frame × 2156`. If preview is still slow,
+`total ≈ seconds-per-frame × 2238`. If preview is still slow,
 see "Speed checklist" below before blaming the scene.
 
 ### 4b. Build + render the final
@@ -134,9 +134,9 @@ see "Speed checklist" below before blaming the scene.
 
 (`--final` is the default; it is written out so the intent is
 clear. Or in the GUI: **Render → Render Animation**, `Ctrl+F12`;
-`F12` alone renders one frame.) 2156 PNGs land in
+`F12` alone renders one frame.) 2238 PNGs land in
 `build_output\trinity_killer\frames\` as `frame_0001.png` …
-`frame_2156.png`.
+`frame_2238.png`.
 
 ### 4c. Resume an interrupted render (do not re-render done frames)
 
@@ -150,7 +150,7 @@ away. If the render stopped around frame 150:
    **before** `--render-anim`:
 
 ```powershell
-& $blender --background build_output/trinity_killer/trinity_killer.blend -s 151 -e 2156 --render-anim
+& $blender --background build_output/trinity_killer/trinity_killer.blend -s 151 -e 2238 --render-anim
 ```
 
 Replace `151` with your last-complete-frame + 1. Same trick for
@@ -169,7 +169,7 @@ assembly — resume the final sequence with the final .blend.
 - Close other heavy apps (browser with many tabs, games,
   editors) — they compete for GPU/VRAM.
 - Render to an **internal SSD**, not a USB stick/slow HDD;
-  2156 PNGs is a lot of small writes.
+  2238 PNGs is a lot of small writes.
 - Laptop: plug in, set Windows power mode to Best performance,
   and disable sleep for the render duration.
 - Persistent Data is already on in both presets (geometry is
@@ -178,13 +178,28 @@ assembly — resume the final sequence with the final .blend.
 
 ## Step 5 — Voice-over
 
-Record (or generate) the VO exactly as written in `shot_plan.py`
-/ the bible sound map — 151 words, ~72 s, calm, music far under
-the voice. Save it as:
+The final script is `SCRIPT.md` (same text as `shot_plan.py`
+`VOICE_OVER`): **158 words, ~74.6 s planned** (60.8 s speech at
+2.6 wps + 13.8 s of holds), calm and cold, music far under the
+voice. For Google AI Studio, paste the **clean block** in
+`SCRIPT.md` §1 with the voice-direction prompt in §2. Do not
+paste the directed version (§3) blind — its `[pause]` markers
+may be read aloud; test the first line first.
+
+Save the take as:
 
 ```
 build_output\trinity_killer\vo.wav
 ```
+
+(or send the audio to jeff). A real take won't land on exactly
+74.6 s, and that's fine: **timing is re-fit to the actual
+`vo.wav` duration** — adjust shot holds first, then per-shot
+word allocation if a scene runs long, and rebuild so the camera
+markers cut on the real narration. Don't time-stretch the voice
+to fit the plan. Trim any leading/trailing silence (or report
+how much there is) so frame 1 lines up with the first word:
+"You have been marked, and you know it."
 
 ## Step 6 — Assemble the mp4 with ffmpeg
 
@@ -252,3 +267,12 @@ Work top to bottom; the first mismatch is the bug.
   `--stills` proof renders, `--preview`/`--final` speed
   presets, `RENDER CHECK` asserts).
 - `tests/test_trinity_killer.py` — plan/builder validation.
+
+
+## Script / voiceover
+
+Final VO is in `SCRIPT.md` (158 words, hook verbatim:
+"You have been marked, and you know it."). Copy-paste block for
+Google AI Studio + voice direction are there. If Bruk sends an
+audio file instead, save it as `build_output/trinity_killer/vo.wav`
+and timing will be re-fit to its actual duration.
