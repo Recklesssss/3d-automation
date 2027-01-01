@@ -95,6 +95,8 @@ from character_factory.measurements import (detail_density,  # noqa: E402
                                             measure, rig_queue_action,
                                             shading_policy)
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
+from character_factory.weights import (fill_unweighted,  # noqa: E402
+                                       ring_weights)
 from character_factory.wardrobe import (belt_visible,  # noqa: E402
                                         detail_features,
                                         hair_surface_points,
@@ -345,13 +347,11 @@ def plan_weights(ctx, obj, per_vertex):
     ctx["weight_plans"][obj.name] = per_vertex
 
 
-def ring_weights(rings, ring_bone_weights, total_verts):
-    """Expand per-ring {bone: weight} dicts to per-vertex dicts."""
-    per_vertex = [dict() for _ in range(total_verts)]
-    for ring, weights in zip(rings, ring_bone_weights):
-        for vi in ring:
-            per_vertex[vi] = dict(weights)
-    return per_vertex
+# ring_weights lives in character_factory/weights.py (pure Python,
+# unit-tested). It weights make_loft cap-centre vertices with their
+# ring -- leaving them empty was the hand-spike bug in Bruk's
+# still_0172: unweighted cap verts stay in the A-pose rest position
+# while the posed hand moves, stretching cap triangles into spikes.
 
 
 def uniform_weights(obj, bone):
@@ -379,6 +379,16 @@ def apply_rig(ctx, obj):
         return False
     per_vertex = ctx["weight_plans"].pop(obj.name, None)
     if per_vertex:
+        # Belt and braces (hand-spike fix): a vertex with no
+        # weights never follows the armature and spikes back to
+        # the rest pose under posing. Fill from nearest weighted
+        # neighbour; ring_weights already covers loft caps, so
+        # this should normally fill 0.
+        filled = fill_unweighted(
+            per_vertex, [tuple(v.co) for v in obj.data.vertices])
+        if filled:
+            print(f"    WARNING {obj.name}: {filled} unweighted "
+                  "verts filled from nearest neighbour")
         groups = {}
         for vi, weights in enumerate(per_vertex):
             for bone, w in weights.items():
@@ -527,7 +537,7 @@ def step_02_body(ctx):
                 (wr, m.wrist_radius)],
              [{f"forearm.{side}": 0.6, f"upper_arm.{side}": 0.4}]
              + [{f"forearm.{side}": 1.0}] * 4
-             + [{f"forearm.{side}": 0.6, f"hand.{side}": 0.4}]),
+             + [{f"forearm.{side}": 1.0}]),  # wrist ring rigid, no hand blend,
             (f"Thigh.{side}", [
                 (hip, m.thigh_radius * 1.04),
                 (lerp_point(hip, knee, 0.24), m.thigh_radius * 1.02),
@@ -547,7 +557,7 @@ def step_02_body(ctx):
                 (ankle, m.ankle_radius)],
              [{f"shin.{side}": 0.6, f"thigh.{side}": 0.4}]
              + [{f"shin.{side}": 1.0}] * 4
-             + [{f"shin.{side}": 0.6, f"foot.{side}": 0.4}]),
+             + [{f"shin.{side}": 1.0}]),  # ankle ring rigid, no foot blend,
         ]
         for name, points, limb_weights in limbs:
             points, limb_weights = _subdivide(
@@ -1126,9 +1136,9 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
                         m.forearm_radius + 0.008),
                        (cuff_start, r_end),
                        (cuff_end, r_end + 0.002)]
-            weights += [{f"forearm.{side}": 1.0},
-                        {f"forearm.{side}": 0.9, f"hand.{side}": 0.1},
-                        {f"forearm.{side}": 0.8, f"hand.{side}": 0.2}]
+            # Cuff rigidly on forearm: hand-weighted cuff verts
+            # tear/spike when the wrist bends (still_0172 audit).
+            weights += [{f"forearm.{side}": 1.0}] * 3
     points, weights = _subdivide(points, weights,
                                  _density(ctx)["ring_subdiv"])
     obj, ring_idx = make_loft(ctx, f"Sleeve.{side}",
@@ -2146,10 +2156,14 @@ def step_11_materials(ctx):
             # matte, low specular so dark hair stays dark.
             # v8: sheen instead of flat matte (board hair has a
             # soft highlight band) but keep dark colour reading.
-            _set_bsdf_input(bsdf, ("Roughness",), 0.72)
+            # still_0001: brows (hair material) read grey/white
+            # under the key -- sheen+specular washed the dark
+            # colour out. Matte and dark now; colour itself was
+            # already correct (#2a1a10 from the spec).
+            _set_bsdf_input(bsdf, ("Roughness",), 0.90)
             _set_bsdf_input(
-                bsdf, ("Specular IOR Level", "Specular"), 0.35)
-            _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"), 0.35)
+                bsdf, ("Specular IOR Level", "Specular"), 0.15)
+            _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"), 0.08)
         # v2: Solid viewport shows diffuse/object colour, not the
         # Principled node — set both or inspection is all grey (G11).
         mat.diffuse_color = _hex_to_linear(hex_color)
