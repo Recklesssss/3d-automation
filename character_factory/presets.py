@@ -43,7 +43,7 @@ from character_factory.measurements import (
     EXPRESSIONS, EYE_TYPES, FACE_TYPES, FACIAL_HAIR_STYLES,
     HAIR_STYLES, HEAD_SHAPE_BOUNDS, LIGHTING_PRESETS,
     MATERIAL_PRESETS, MOBILITY_STYLES, NOSE_TYPES,
-    PALETTE_NAMES, TOP_STYLES, measure)
+    PALETTE_NAMES, STYLE_MODES, TOP_STYLES, measure)
 
 PRESET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "presets")
@@ -93,7 +93,9 @@ for _kind, _styles, _field in (
         ("body", tuple(BODY_TYPES), "body_type"),
         ("palette", PALETTE_NAMES, "palette"),
         ("material", MATERIAL_PRESETS, "material_preset"),
-        ("lighting", LIGHTING_PRESETS, "lighting_preset")):
+        ("lighting", LIGHTING_PRESETS, "lighting_preset"),
+        # v18 style switch (board flat facets / smooth legacy).
+        ("style", STYLE_MODES, "style_mode")):
     for _style in _styles:
         MODULES[f"{_kind}/{_style}"] = _module(
             _kind, f"{_kind} style {_style!r}", spec_field=_field)
