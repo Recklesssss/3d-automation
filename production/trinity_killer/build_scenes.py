@@ -5,8 +5,9 @@ Usage (repo root):
         production/trinity_killer/build_scenes.py -- \
         --out build_output/trinity_killer --stills
     ... add --horizontal for 1920x1080 instead of 1080x1920.
-    --stills also renders frame 1 + an arcade frame to stills/
-    as immediate proof the render pipeline works.
+    --stills also renders ONE still per scene (8 stills, mid-shot
+    frame each, shot_plan.scene_still_frames) to stills/ so all
+    scenes are gated at once before the 2156-frame render.
 
 Design: ONE .blend, ONE timeline. The 8 sets are built side by
 side along +X (40 m apart, local lights only — no sun, so sets do
@@ -50,8 +51,11 @@ POSE_ARM_DOWN_DEG = 44.0
 TIMELINE = sp.timeline()
 SHOT = {e["index"]: e for e in TIMELINE}
 TOTAL_FRAMES = TIMELINE[-1]["end_frame"]
-# Proof stills: frame 1 (THE MARK face) + mid arcade-wide shot.
-STILL_FRAMES = (1, TIMELINE[2]["start_frame"] + 30)
+# Proof stills: ONE per scene, mid-shot frame (8 stills).
+# Bruk's first two stills caught ECU framing/DOF, arcade scale
+# and hand spikes -- gating only scenes 1-2 would have hidden
+# the same class of bug in scenes 3-8 until after full render.
+STILLS = sp.scene_still_frames()
 # Relative to the saved .blend (// = blend folder) so the output
 # path stays portable when the folder moves.
 RENDER_FILEPATH = "//frames/frame_"
@@ -280,7 +284,7 @@ def render_check(scene):
 
 
 def render_stills(scene, out_dir):
-    """Render proof stills (frame 1 + arcade) to stills/.
+    """Render proof stills (one per scene, 8 total) to stills/.
 
     Gives Bruk immediate proof without opening the GUI. Camera is
     set explicitly from the timeline markers (not left to frame
@@ -296,17 +300,20 @@ def render_stills(scene, out_dir):
              scene.camera)
     failures = []
     try:
-        for frame in STILL_FRAMES:
+        for still in STILLS:
+            frame = still["frame"]
             markers = [m for m in scene.timeline_markers
                        if m.camera is not None and m.frame <= frame]
             if markers:
                 scene.camera = max(markers, key=lambda m: m.frame).camera
             scene.frame_set(frame)
             scene.render.filepath = os.path.join(
-                stills_dir, f"still_{frame:04d}")
+                stills_dir,
+                f"still_s{still['scene']}_{frame:04d}")
             try:
                 bpy.ops.render.render(write_still=True)
-                print(f"    STILL frame {frame} camera="
+                print(f"    STILL scene={still['scene']} "
+                      f"shot={still['shot']} frame {frame} camera="
                       f"{scene.camera.name if scene.camera else None} "
                       f"-> {scene.render.filepath}.png")
             except Exception:
@@ -515,22 +522,36 @@ def room_shell(coll, ox, w, d, h, wall_hex, floor_hex, name):
     box(coll, f"{name}_Ceiling", (ox, 0, h), (w, d, 0.15), wall)
 
 
-def arcade_machine(coll, name, loc, rot_z, screen_hex, body_hex="#23242c"):
-    body = mat("arcade_body", body_hex, 0.7)
-    screen = mat(f"screen_{screen_hex}", "#101014", 0.3,
-                 emission=screen_hex, emission_strength=2.4)
-    trim = mat(f"trim_{screen_hex}", screen_hex, 0.5,
-               emission=screen_hex, emission_strength=0.7)
+def arcade_machine(coll, name, loc, rot_z, screen_hex, body_hex="#2e3040"):
+    # still_0172: plain dark boxes, small dim screens, no glow.
+    # Bigger emissive screen+marquee, coloured side strips, deck
+    # glow strip; emission strong enough to bloom (glare thresh
+    # 0.85) and to light the player's hands/face via practicals.
+    body = mat("arcade_body", body_hex, 0.55)
+    screen = mat(f"screen_{screen_hex}", "#101014", 0.25,
+                 emission=screen_hex, emission_strength=6.0)
+    trim = mat(f"trim_{screen_hex}", screen_hex, 0.4,
+               emission=screen_hex, emission_strength=3.2)
     grp = empty(coll, name, loc)
     grp.rotation_euler.z = rot_z
     parts = [
-        box(coll, f"{name}_Body", (0, 0, 0.85), (0.72, 0.8, 1.7), body),
-        box(coll, f"{name}_Screen", (0, -0.36, 1.18), (0.56, 0.06, 0.62),
-            screen, rot=(math.radians(-12), 0, 0)),
-        box(coll, f"{name}_Marquee", (0, -0.34, 1.62), (0.66, 0.06, 0.2),
+        box(coll, f"{name}_Body", (0, 0, 0.925), (0.74, 0.82, 1.85), body),
+        box(coll, f"{name}_Screen", (0, -0.38, 1.26), (0.62, 0.06, 0.74),
+            screen, rot=(math.radians(-10), 0, 0)),
+        box(coll, f"{name}_ScreenInner", (0, -0.415, 1.26),
+            (0.46, 0.03, 0.52), trim, rot=(math.radians(-10), 0, 0)),
+        box(coll, f"{name}_Marquee", (0, -0.37, 1.74), (0.70, 0.07, 0.28),
             trim),
-        box(coll, f"{name}_Deck", (0, -0.48, 0.82), (0.66, 0.3, 0.07), body,
+        box(coll, f"{name}_Deck", (0, -0.52, 0.84), (0.70, 0.34, 0.07), body,
             rot=(math.radians(10), 0, 0)),
+        box(coll, f"{name}_DeckGlow", (0, -0.66, 0.80), (0.62, 0.04, 0.05),
+            trim),
+        box(coll, f"{name}_SideL", (-0.385, -0.1, 1.05), (0.03, 0.55, 1.5),
+            trim),
+        box(coll, f"{name}_SideR", (0.385, -0.1, 1.05), (0.03, 0.55, 1.5),
+            trim),
+        box(coll, f"{name}_CoinGlow", (0, -0.43, 0.45), (0.3, 0.04, 0.18),
+            screen),
     ]
     for part in parts:
         part.parent = grp
@@ -543,9 +564,14 @@ def build_arcade(coll, ox, cold=False):
     palette = ["#22d3ee", "#e879f9", "#fbbf24", "#34d399", "#818cf8",
                "#fb7185"]
     for i, x in enumerate((-4.8, -3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6)):
+        hex_col = palette[i % len(palette)]
         screens.append(arcade_machine(
-            coll, f"Cabinet{i}", (ox + x, 3.4, 0), 0,
-            palette[i % len(palette)]))
+            coll, f"Cabinet{i}", (ox + x, 3.4, 0), 0, hex_col))
+        # Coloured practical per machine: screen glow on the
+        # player's hands/face/deck (still_0172 had none).
+        light(coll, f"CabinetGlow{i}", "POINT",
+              (ox + x, 2.78, 1.32), 16,
+              cf._hex_to_linear(hex_col)[:3])
     for i, y in enumerate((1.6, 0.2, -1.2)):
         screens.append(arcade_machine(
             coll, f"CabinetSide{i}", (ox - 5.6, y, 0),
@@ -557,15 +583,33 @@ def build_arcade(coll, ox, cold=False):
     sign = mat("exit_sign", "#101014", 0.4, emission="#34d399",
                emission_strength=2.0)
     box(coll, "ExitSign", (ox + 6.3, -0.6, 2.32), (0.08, 0.7, 0.22), sign)
-    # Practicals: coloured points + dim ceiling areas.
+    # Neon wall strips + floor guide strips: colour depth so the
+    # wide shot is not a dark band between empty floor/ceiling.
+    neon_m = mat("neon_magenta", "#140812", 0.4, emission="#e879f9",
+                 emission_strength=3.0)
+    neon_c = mat("neon_cyan", "#081214", 0.4, emission="#22d3ee",
+                 emission_strength=3.0)
+    box(coll, "NeonBackTop", (ox, 4.4, 2.85), (8.4, 0.06, 0.16), neon_m)
+    box(coll, "NeonBackLow", (ox, 4.4, 2.55), (8.4, 0.06, 0.08), neon_c)
+    box(coll, "FloorStripA", (ox, 1.85, 0.015), (9.5, 0.07, 0.03), neon_c)
+    box(coll, "FloorStripB", (ox, -0.7, 0.015), (9.5, 0.07, 0.03), neon_m)
+    # Foreground change machine: depth edge for the wide/track
+    # shots (global rule: foreground depth, never flat backs).
+    box(coll, "ChangeMachine", (ox - 2.3, 1.05, 0.58), (0.55, 0.45, 1.16),
+        mat("change_body", "#33364a", 0.55))
+    box(coll, "ChangeGlow", (ox - 2.3, 0.81, 0.95), (0.42, 0.04, 0.3),
+        neon_c)
+    # Practicals: coloured points + dim ceiling areas. Row glow
+    # reduced (still_0172 floor was a blown purple wash while
+    # people stayed dark); per-cabinet practicals do the work.
     cols = [(0.2, 0.8, 1.0), (1.0, 0.3, 0.9), (1.0, 0.7, 0.25)]
     for i, x in enumerate((-3.5, 0.0, 3.5)):
         light(coll, f"ArcadeGlow{i}", "POINT", (ox + x, 2.6, 2.0),
-              260 if not cold else 170, cols[i])
-    light(coll, "ArcadeCeiling", "AREA", (ox, -1, 3.3), 180,
+              130 if not cold else 85, cols[i])
+    light(coll, "ArcadeCeiling", "AREA", (ox, -1, 3.3), 110,
           (0.75, 0.82, 1.0) if cold else (0.9, 0.9, 1.0),
           target=(ox, -1, 0), size=5)
-    light(coll, "ArcadeRim", "SPOT", (ox + 4.5, 4.0, 2.8), 500,
+    light(coll, "ArcadeRim", "SPOT", (ox + 4.5, 4.0, 2.8), 380,
           (0.6, 0.75, 1.0), target=(ox, 0, 1.2), spot_deg=50)
     return screens, door
 
@@ -581,7 +625,7 @@ def flicker(screen_mats, frame_from, frame_to):
         sock = bsdf.inputs["Emission Strength"]
         frame = frame_from + (i % 7)
         while frame <= frame_to:
-            sock.default_value = 1.7 + 0.9 * ((frame // 9 + i) % 3) / 2
+            sock.default_value = 4.6 + 2.2 * ((frame // 9 + i) % 3) / 2
             sock.keyframe_insert("default_value", frame=frame)
             frame += 9
 
@@ -783,80 +827,113 @@ def build_family_room(coll, ox):
 
 
 # ---------------------------------------------------------------------------
-# Cameras: one per shot, keyframed dolly/track between two framings.
-# (start_loc, end_loc, start_target, end_target, fstop) in set-local
-# coords; set origin added at build time.
+# Cameras: one per shot. DISTANCE IS DERIVED, NEVER EYEBALLED.
+# Bruk stills: still_0001 ECU at 0.62 m framed 0.175 m tall
+# (face cropped, DOF blur, blown nose); still_0172 arcade wide
+# at ~7.5 m framed people at ~18% of frame height. Cause:
+# vertical 1080x1920 sensor fit is VERTICAL (24 mm sensor height
+# = frame height), so distances must come from
+# shot_plan.framing_distance_m(lens, subject_height, fill).
+# Each entry gives only target + direction; build_cameras places
+# the camera at target + dir.normalized * derived distance.
+# end_factor <1 dollies in, >1 pulls back (shot 11 room reveal,
+# shot 27 dolly-out). Focus empty sits ON the target (eyes for
+# ECU/CU), f-stop >= 4 everywhere so faces stay sharp and only
+# backgrounds blur.
+# (scene, target_a, dir_a, target_b, dir_b, fstop, end_factor)
+# Targets/dirs in set-local coords; set origin added at build.
 # ---------------------------------------------------------------------------
-def _cam(scene, a, b, ta, tb, fstop=2.8):
-    return {"scene": scene, "a": a, "b": b, "ta": ta, "tb": tb,
-            "fstop": fstop}
+def _cam(scene, ta, dir_a, tb, dir_b, fstop=4.0, end_factor=1.0):
+    assert fstop >= 4.0, "f-stop below 4 blurs faces (still_0001)"
+    return {"scene": scene, "ta": ta, "dir_a": dir_a, "tb": tb,
+            "dir_b": dir_b, "fstop": fstop, "end_factor": end_factor}
 
 
 CAMERAS = {
-    1: _cam(1, (0.18, -0.62, 1.30), (0.10, -0.42, 1.28),
-            (0, 0, 1.24), (0, 0, 1.26), 1.8),
-    2: _cam(1, (0.10, -0.42, 1.28), (0.05, -0.34, 1.27),
-            (0, 0, 1.26), (0, 0, 1.27), 1.8),
-    3: _cam(2, (-4.6, -5.2, 2.3), (-1.6, -5.0, 1.9),
-            (0, 2.0, 1.1), (-0.8, 2.2, 1.0), 4.0),
-    4: _cam(2, (-1.6, -4.2, 1.7), (-0.4, -2.6, 1.45),
-            (-1.2, 2.6, 1.0), (-1.2, 2.8, 0.95), 2.8),
-    5: _cam(2, (-0.4, -3.4, 1.6), (1.4, -3.0, 1.62),
-            (2.6, 0.4, 1.45), (2.2, 0.2, 1.5), 2.8),
-    6: _cam(3, (-1.7, 1.15, 1.5), (-1.55, 0.95, 1.48),
-            (0.4, -0.4, 1.45), (0.1, -0.2, 1.45), 2.8),
-    7: _cam(3, (0.55, -1.15, 1.62), (0.45, -0.95, 1.60),
-            (-0.2, 0.1, 1.52), (-0.2, 0.1, 1.52), 1.8),
-    8: _cam(3, (-2.2, 1.9, 0.75), (-1.7, 1.5, 0.95),
-            (-0.6, 0.2, 1.25), (0.6, -0.3, 1.3), 2.8),
-    9: _cam(3, (-3.6, -4.6, 2.0), (-3.6, -4.6, 2.0),
-            (2.5, -0.4, 1.1), (4.5, -0.6, 1.1), 4.0),
-    10: _cam(4, (-1.35, 1.15, 1.02), (-1.42, 1.05, 1.0),
-             (-1.6, 1.75, 0.92), (-1.6, 1.8, 0.95), 1.8),
-    11: _cam(4, (-1.42, 0.6, 1.25), (-0.4, -2.6, 1.9),
-             (-1.2, 1.4, 0.8), (-0.3, 1.2, 0.8), 4.0),
-    12: _cam(4, (0.2, -0.6, 1.35), (0.5, -0.4, 1.3),
-             (2.0, 2.4, 1.0), (2.0, 2.4, 1.0), 2.8),
-    13: _cam(4, (0.25, -0.55, 1.05), (0.45, -0.25, 0.92),
-             (0.9, 0.4, 0.58), (0.9, 0.4, 0.58), 2.0),
-    14: _cam(5, (-1.15, -0.85, 0.92), (-0.75, -1.05, 0.90),
-             (0.3, 0.25, 0.82), (0.1, 0.45, 0.85), 2.0),
-    15: _cam(5, (-0.55, -1.85, 1.32), (-0.35, -1.7, 1.30),
-             (0, 1.05, 1.18), (0, 1.05, 1.2), 2.0),
-    16: _cam(5, (0.42, -0.35, 1.22), (0.36, -0.28, 1.21),
-             (0, -1.05, 1.12), (0, -1.05, 1.12), 1.8),
-    17: _cam(6, (-0.5, -2.15, 1.38), (-0.28, -1.55, 1.32),
-             (0, 1.05, 1.2), (0, 1.05, 1.22), 2.0),
-    18: _cam(6, (0.75, 0.15, 1.22), (0.62, 0.3, 1.12),
-             (0.25, 0.55, 0.82), (0.1, 0.5, 0.82), 1.8),
-    19: _cam(6, (0, -3.1, 1.45), (0, -2.9, 1.42),
-             (0, 0.4, 1.05), (0, 0.4, 1.05), 4.0),
-    20: _cam(7, (-8.5, -10.5, 4.2), (-7.0, -9.0, 3.6),
-             (0, 0.8, 0.8), (0, 0.8, 0.8), 5.6),
-    21: _cam(7, (-4.6, -6.4, 3.2), (-2.6, -4.6, 1.5),
-             (0, -0.6, 0.55), (0.4, -1.4, 0.4), 4.0),
-    22: _cam(7, (1.7, -4.3, 0.55), (1.2, -3.9, 0.42),
-             (0, -2.0, 0.3), (0, -2.2, 0.35), 2.8),
-    23: _cam(8, (-1.55, -0.7, 1.5), (-1.85, -0.55, 1.48),
-             (-3.0, 1.0, 1.25), (-3.0, 1.0, 1.25), 2.8),
-    24: _cam(8, (1.7, -0.5, 1.52), (2.0, -0.35, 1.5),
-             (3.2, 2.2, 1.35), (3.2, 2.2, 1.35), 2.8),
-    25: _cam(8, (1.15, -0.75, 1.42), (1.35, -0.55, 1.4),
-             (2.45, 0.85, 0.95), (2.45, 0.85, 0.95), 2.0),
-    26: _cam(8, (-0.4, -3.6, 1.7), (-0.2, -3.9, 1.75),
-             (0.3, 1.2, 1.05), (0.3, 1.2, 1.05), 4.0),
-    27: _cam(8, (-0.2, -3.9, 1.75), (-0.2, -6.4, 2.15),
-             (0.3, 1.2, 1.05), (0.3, 1.0, 1.0), 5.6),
+    # S1 THE MARK: boy at origin facing -Y, eyes z=1.27.
+    1: _cam(1, (0, -0.02, 1.24), (0.16, -1, 0.10),
+            (0, -0.02, 1.25), (0.12, -1, 0.08), 5.6, 0.88),
+    2: _cam(1, (0, -0.03, 1.27), (0.10, -1, 0.05),
+            (0, -0.03, 1.27), (0.06, -1, 0.04), 5.6, 0.92),
+    # S2 ARCADE: boy (-1.2, 2.55) at cabinet, row along back wall.
+    # 3/4 angle along the row (vertical frame is narrow: a frontal
+    # wide can only show a band). Foreground change machine +
+    # empty cabinet at -2.4 give depth; shot 4 is boy profile.
+    3: _cam(2, (-1.0, 2.75, 1.02), (-0.62, -1, 0.22),
+            (-0.7, 2.75, 1.00), (-0.50, -1, 0.18), 5.6, 1.0),
+    4: _cam(2, (-1.2, 2.60, 0.82), (-1, -0.22, 0.14),
+            (-1.2, 2.60, 0.85), (-0.92, -0.35, 0.12), 4.0, 0.92),
+    5: _cam(2, (3.0, -0.8, 1.28), (-0.55, -1, 0.08),
+            (2.2, 0.1, 1.28), (-0.55, -1, 0.08), 4.0, 0.95),
+    # S3 APPROACH: Arthur (1.5,-0.6)->(0.15,0.85), boy (-1.2,2.55).
+    6: _cam(3, (1.5, -0.6, 1.28), (-0.45, 0.85, 0.18),
+            (0.15, 0.85, 1.28), (-0.45, 0.85, 0.18), 4.0, 1.0),
+    7: _cam(3, (0.15, 0.85, 1.56), (-0.38, 0.88, 0.14),
+            (0.15, 0.85, 1.56), (-0.35, 0.89, 0.13), 4.5, 0.94),
+    8: _cam(3, (-0.45, 1.35, 1.12), (-0.58, -0.78, -0.14),
+            (0.5, 0.5, 1.15), (-0.70, -0.70, -0.10), 4.0, 1.0),
+    9: _cam(3, (3.8, -0.55, 1.05), (-0.82, -0.52, 0.30),
+            (3.8, -0.55, 1.05), (-0.82, -0.52, 0.30), 5.6, 1.0),
+    # S4 LOCKED ROOM: boy sitting (-1.6,1.55), eyes z~1.19.
+    10: _cam(4, (-1.6, 1.50, 1.19), (0.30, -1, 0.14),
+             (-1.6, 1.50, 1.19), (0.26, -1, 0.12), 5.6, 0.94),
+    11: _cam(4, (-0.7, 1.10, 0.88), (0.28, -1, 0.30),
+             (-0.7, 1.10, 0.88), (0.28, -1, 0.30), 5.6, 2.0),
+    12: _cam(4, (0.7, 1.90, 1.02), (-0.30, -1, 0.10),
+             (0.7, 1.90, 1.02), (-0.26, -1, 0.09), 4.0, 0.96),
+    13: _cam(4, (0.9, 0.40, 0.58), (-0.32, -1, 0.42),
+             (0.9, 0.40, 0.58), (-0.28, -1, 0.38), 4.5, 0.88),
+    # S5/S6 TABLE: boy (0,-1.05) facing +Y eyes z~1.09,
+    # Arthur (0,1.05) facing -Y eyes z~1.19, table top z=0.74.
+    14: _cam(5, (0.25, 0.30, 0.82), (-0.85, -0.55, 0.10),
+             (-0.25, 0.35, 0.82), (-0.70, -0.70, 0.10), 4.0, 1.0),
+    15: _cam(5, (0, 1.05, 1.16), (-0.22, -1, 0.10),
+             (0, 1.05, 1.16), (-0.18, -1, 0.09), 4.0, 0.96),
+    16: _cam(5, (0, -1.05, 1.09), (0.42, 1, 0.10),
+             (0, -1.05, 1.09), (0.38, 1, 0.09), 4.5, 0.94),
+    17: _cam(6, (0, 1.05, 1.18), (-0.20, -1, 0.10),
+             (0, 1.05, 1.18), (-0.16, -1, 0.09), 4.0, 0.80),
+    18: _cam(6, (0.35, 0.50, 0.82), (0.65, -0.45, 0.62),
+             (0.25, 0.50, 0.82), (0.60, -0.40, 0.58), 4.5, 0.92),
+    19: _cam(6, (0, 0.25, 0.98), (0, -1, 0.16),
+             (0, 0.25, 0.98), (0, -1, 0.15), 4.5, 0.96),
+    # S7 FOUNDATION: slab centre (0,0.6), front edge y=-2.2.
+    20: _cam(7, (0, 0.90, 1.25), (-0.62, -1, 0.40),
+             (0, 0.90, 1.25), (-0.55, -1, 0.34), 8.0, 0.92),
+    21: _cam(7, (0, -0.40, 0.65), (-0.60, -1, 0.62),
+             (0.3, -1.50, 0.45), (-0.50, -1, 0.30), 5.6, 0.78),
+    22: _cam(7, (0, -2.15, 0.38), (0.42, -1, 0.16),
+             (0, -2.15, 0.38), (0.38, -1, 0.14), 5.6, 0.92),
+    # S8 FAMILY: woman (-2.55,1.0), mother (3.05,2.05),
+    # father (2.45,0.15) seated, boy (0.15,0.55).
+    23: _cam(8, (-2.55, 1.00, 1.25), (0.55, -1, 0.08),
+             (-2.55, 1.00, 1.25), (0.50, -1, 0.07), 4.0, 0.96),
+    24: _cam(8, (3.05, 2.05, 1.30), (-0.50, -1, 0.08),
+             (3.05, 2.05, 1.30), (-0.46, -1, 0.07), 4.0, 0.96),
+    25: _cam(8, (2.45, 0.55, 1.00), (-0.55, -1, 0.15),
+             (2.45, 0.55, 1.00), (-0.50, -1, 0.14), 4.0, 0.96),
+    26: _cam(8, (0.25, 1.05, 1.02), (-0.10, -1, 0.18),
+             (0.25, 1.05, 1.02), (-0.08, -1, 0.18), 5.6, 1.05),
+    27: _cam(8, (0.25, 1.05, 1.02), (-0.08, -1, 0.18),
+             (0.25, 1.05, 1.02), (-0.06, -1, 0.22), 5.6, 1.85),
 }
 
 
-def build_cameras(coll, focus_empty):
+def build_cameras(coll, focus_empty, horizontal=False):
     scene = bpy.context.scene
     for entry in TIMELINE:
         spec = CAMERAS[entry["index"]]
         ox = sp.SET_ORIGINS[spec["scene"]]
         data = bpy.data.cameras.new(f"Cam{entry['index']:02d}")
         data.lens = entry["lens_mm"]
+        # Pin sensor geometry the framing math assumes; fit
+        # VERTICAL for 1080x1920 so frame height = d*24/lens.
+        data.sensor_width = sp.SENSOR_WIDTH_MM
+        data.sensor_height = sp.SENSOR_HEIGHT_MM
+        try:
+            data.sensor_fit = "HORIZONTAL" if horizontal else "VERTICAL"
+        except Exception:
+            pass
         data.clip_start = 0.05
         data.clip_end = 120
         try:
@@ -867,20 +944,33 @@ def build_cameras(coll, focus_empty):
             pass
         cam = bpy.data.objects.new(f"Cam{entry['index']:02d}", data)
         coll.objects.link(cam)
-        for frame, loc_key, tgt_key in (
-                (entry["start_frame"], "a", "ta"),
-                (entry["end_frame"], "b", "tb")):
-            loc = spec[loc_key]
-            cam.location = (ox + loc[0], loc[1], loc[2])
+        # Derived distance: subject fills entry["fill"] of frame
+        # height at the start framing; end_factor dollies.
+        dist_a = entry["camera_distance_m"]
+        dist_b = dist_a * spec["end_factor"]
+        for frame, tgt_key, dir_key, dist in (
+                (entry["start_frame"], "ta", "dir_a", dist_a),
+                (entry["end_frame"], "tb", "dir_b", dist_b)):
             tgt = spec[tgt_key]
+            direction = Vector(spec[dir_key]).normalized()
+            loc = Vector(tgt) + direction * dist
+            cam.location = (ox + loc.x, loc.y, loc.z)
             look_at(cam, (ox + tgt[0], tgt[1], tgt[2]))
             cam.keyframe_insert("location", frame=frame)
             cam.keyframe_insert("rotation_euler", frame=frame)
+            # Focus ON the subject target (eyes for ECU/CU) --
+            # never a guessed empty position (still_0001 blur).
             focus_empty.location = (ox + tgt[0], tgt[1], tgt[2])
             focus_empty.keyframe_insert("location", frame=frame)
         marker = scene.timeline_markers.new(
             f"S{entry['scene']}_{entry['index']:02d}", frame=entry["start_frame"])
         marker.camera = cam
+    print(f"    CAMERA CHECK {len(TIMELINE)} cameras, distances "
+          f"{min(e['camera_distance_m'] for e in TIMELINE):.2f}-"
+          f"{max(e['camera_distance_m'] for e in TIMELINE):.2f} m, "
+          f"fills {min(e['fill'] for e in TIMELINE):.2f}-"
+          f"{max(e['fill'] for e in TIMELINE):.2f} of frame height, "
+          f"f-stop >= {min(c['fstop'] for c in CAMERAS.values()):.1f}")
 
 
 # ---------------------------------------------------------------------------
@@ -926,11 +1016,15 @@ def build(out_dir, horizontal=False, stills=False):
     box(collections[1], "VoidBack", (ox, 1.6, 1.6), (8, 0.15, 3.4),
         mat("void_wall", "#0d0d10", 1.0))
     boy1 = spawn("S1Boy", "boy_arcade", 1, "stand", (0, 0, 0))
-    light(collections[1], "MarkKey", "SPOT", (ox + 0.35, -0.25, 2.9),
-          900, (1.0, 0.94, 0.85), target=(ox, 0, 1.22), spot_deg=26)
-    light(collections[1], "MarkFill", "POINT", (ox - 1.2, -1.4, 1.4),
-          6, (0.7, 0.78, 1.0))
-    light(collections[1], "MarkRim", "SPOT", (ox - 0.7, 1.3, 2.1), 500,
+    # still_0001: 900 W spot 1.7 m overhead blew nose/forehead
+    # white. Key moved out+side, energy cut, cone widened so the
+    # face is half-lit, not a hotspot; fill up so shadow side
+    # still reads; rim down.
+    light(collections[1], "MarkKey", "SPOT", (ox + 0.95, -1.15, 2.65),
+          240, (1.0, 0.94, 0.85), target=(ox, 0, 1.18), spot_deg=36)
+    light(collections[1], "MarkFill", "POINT", (ox - 1.5, -1.9, 1.35),
+          20, (0.7, 0.78, 1.0))
+    light(collections[1], "MarkRim", "SPOT", (ox - 0.7, 1.3, 2.1), 240,
           (0.75, 0.85, 1.0), target=(ox, 0, 1.3), spot_deg=32)
     head_key(boy1, SHOT[1]["start_frame"], pitch_deg=4, yaw_deg=-7)
     head_key(boy1, SHOT[2]["start_frame"] + 12, pitch_deg=0, yaw_deg=0)
@@ -941,10 +1035,10 @@ def build(out_dir, horizontal=False, stills=False):
     print("SET 2 THE ARCADE")
     screens, _door = build_arcade(collections[2], sp.SET_ORIGINS[2])
     flicker(screens, SHOT[3]["start_frame"], SHOT[5]["end_frame"])
-    boy2 = spawn("S2Boy", "boy_arcade", 2, "play", (-1.2, 2.55, 0), 180)
+    boy2 = spawn("S2Boy", "boy_arcade", 2, "play", (-1.2, 2.55, 0), 172)
     arth2 = spawn("S2Arthur", "arthur", 2, "stand", (3.6, -1.6, 0), -35)
-    bg_spots = [(-3.6, 2.55, 180), (0.0, 2.55, 180), (2.4, 2.55, 180),
-                (-4.75, 0.2, 90), (1.2, 2.55, 180), (-2.4, 2.55, 180)]
+    bg_spots = [(-4.8, 2.55, 168), (0.0, 2.55, 192), (2.4, 2.55, 175),
+                (-4.75, 0.2, 90), (1.2, 2.55, 186), (3.6, 2.55, 170)]
     for i, (x, y, rz) in enumerate(bg_spots):
         bg = spawn(f"S2Bg{i}", f"bg{i}", 2, "play", (x, y, 0), rz)
         breathe(bg, SHOT[3]["start_frame"], SHOT[5]["end_frame"],
@@ -1050,6 +1144,11 @@ def build(out_dir, horizontal=False, stills=False):
     # -- Scene 8: THE FAMILY ------------------------------------------
     print("SET 8 THE FAMILY")
     build_family_room(collections[8], sp.SET_ORIGINS[8])
+    # Floor apron toward camera: shot 27 dollies out past the
+    # room floor edge; without this the frame bottom is void.
+    plane(collections[8], "FamilyApron",
+          (sp.SET_ORIGINS[8], -4.6, -0.005), (8.5, 3.4),
+          mat("family_apron", "#4a3a2c", 0.7))
     spawn("S8Woman", "woman", 8, "stand", (-2.55, 1.0, 0), 35)
     spawn("S8Mother", "mother", 8, "stand", (3.05, 2.05, 0), -160)
     spawn("S8Father", "father", 8, "sit", (2.45, 0.15, 0), 180,
@@ -1063,7 +1162,7 @@ def build(out_dir, horizontal=False, stills=False):
 
     # -- Cameras, timeline, render ------------------------------------
     print("CAMERAS + TIMELINE")
-    build_cameras(cam_coll, focus)
+    build_cameras(cam_coll, focus, horizontal=horizontal)
     res = (sp.RESOLUTION_HORIZONTAL if horizontal
            else sp.RESOLUTION_VERTICAL)
     configure_render(scene, res)
@@ -1186,8 +1285,8 @@ def main(argv):
     parser.add_argument("--horizontal", action="store_true")
     parser.add_argument("--stills", "--render-stills",
                         dest="stills", action="store_true",
-                        help="also render proof stills (frame 1 + "
-                             "arcade) to <out>/stills/")
+                        help="also render proof stills (one per "
+                             "scene, 8 total) to <out>/stills/")
     args = parser.parse_args(argv)
     problems = sp.validate()
     if problems:
