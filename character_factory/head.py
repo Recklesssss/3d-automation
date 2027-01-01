@@ -1,4 +1,4 @@
-"""Board head v21: subdivided cube + proportional pulls.
+"""Board head v22: faceted cage + proportional pulls.
 
 Bruk, after the v20 board_man screenshots: "worse now, watch
 YouTube." The ring/loft constructions (v18 sections, v19 bone
@@ -23,9 +23,11 @@ literally and procedurally:
    jaw underside up. Front/side loops are first scaled flat
    (the artist's flatten-the-face-plane step) so the face is
    a plane the features sit on, not a ball.
-5. One more Catmull-Clark pass (the subdiv modifier left on
-   while modelling), then bounds normalised to the measured
-   head box (width/depth/chin->crown exact, board 1/7 head).
+5. NO final subdiv pass (v22): Bruk's v21 screenshot read as
+   a smooth round blob with no facets -- the extra pass
+   erased the board planes. The 98v/96f cage IS the head,
+   flat-shaded in the builder; bounds normalised to the
+   measured head box (board 1/7 head).
 
 face_type bone parameters (FACE_BONE_PARAMS) survive as PULL
 STRENGTHS: square pulls the jaw angles out/down and the brow
@@ -90,7 +92,7 @@ FACE_BONE_PARAMS = {
 
 # Cage / final subdivision levels (see module docstring).
 CAGE_SUBDIV_LEVELS = 2     # subdiv applied, then applied again
-FINAL_SUBDIV_LEVELS = 1    # subdiv modifier left on
+FINAL_SUBDIV_LEVELS = 0    # v22: cage is the head (facets)
 
 
 def bone_params(m) -> dict:
@@ -207,21 +209,32 @@ def _pulls(m, b):
         # Chin dragged forward (row) + narrowed from the sides:
         # a chin, not the bottom pole of a blob.
         ("chin_forward", (0, -0.65, 0.06),
-         (0, -0.80 * hd * b["chin_forward"], -0.015 * hh),
-         0.52, 0.25),
+         (0, -0.95 * hd * b["chin_forward"], -0.015 * hh),
+         0.46, 0.25),
+        # v22: less narrowing -- v21 chin was a weak round nub
+        # (0.26x cheek); board chin is a defined box ~0.35x.
         ("chin_narrow", (0.62, -0.50, 0.02),
-         (-0.30 * hw / b["chin_box_x"], 0.10 * hd, 0), 0.52, 0),
+         (-0.18 * hw / b["chin_box_x"], 0.10 * hd, 0), 0.52, 0),
         # Jaw angle dragged out (square) or tucked in/up (oval):
         # face_type lives here, in the drag, not an outline.
-        ("jaw_angle", (0.88, 0.28, b["jaw_angle_z"]),
-         ((b["jaw_angle_x"] - 0.89) * 3.4 * hw, 0.03 * hd, 0),
-         0.55, 0),
+        # v22 stronger + more forward: v21 side jaw was weak/
+        # invisible. Angle dragged out and toward the face
+        # column so the jaw line reads in profile.
+        ("jaw_angle", (0.88, 0.20, b["jaw_angle_z"]),
+         ((b["jaw_angle_x"] - 0.89) * 6.0 * hw, -0.12 * hd, 0),
+         0.42, 0),
         ("masseter", (0.88, -0.28, 0.24),
-         ((b["masseter"] - 1.0) * 0.35 * hw, -0.02 * hd, 0),
-         0.50, 0),
+         (-0.02 * hw + (b["masseter"] - 1.0) * 0.50 * hw,
+          -0.04 * hd, 0),
+         0.40, 0),
+        # v22 cage corner row (z~0.29) bulges past the cheek
+        # without the final subdiv to smooth it in: taper the
+        # side in above the jaw angle (hollow under cheekbone).
+        ("side_taper", (0.98, 0.12, 0.30),
+         (-0.22 * hw, 0, 0), 0.34, 0),
         # Cheekbone dragged out and toward its turn depth.
         ("cheekbone", (0.90, -0.18, 0.44),
-         (0.06 * hw,
+         (0.12 * hw,
           (b["cheek_turn_y"] + 0.18) * 0.35 * hd - 0.05 * hd, 0),
          0.52, 0),
         # Temple / cranium width.
@@ -232,9 +245,9 @@ def _pulls(m, b):
         # Brow shelf row forward, sockets back: the step the
         # ring heads could never make at the eye's own x.
         ("brow_shelf", (0, -0.88, 0.62),
-         (0, -0.58 * hd * b["brow_shelf"], 0), 0.36, 0.55),
+         (0, -0.68 * hd * b["brow_shelf"], 0), 0.36, 0.55),
         ("socket", (eye_nx, -0.88, 0.53),
-         (0, 0.48 * hd * b["socket_recess"], 0), 0.26, 0),
+         (0, 0.62 * hd * b["socket_recess"], 0), 0.26, 0),
         # Forehead slopes back from the shelf; philtrum recesses
         # under the nose; muzzle barrel forward at the mouth.
         ("forehead", (0, -0.82, 0.80),
@@ -242,7 +255,7 @@ def _pulls(m, b):
         ("philtrum", (0, -0.90, 0.37),
          (0, 0.28 * hd, 0), 0.36, 0.20),
         ("muzzle", (0, -0.88, 0.24),
-         (0, -0.30 * hd * b["muzzle"], 0), 0.46, 0.35),
+         (0, -0.38 * hd * b["muzzle"], 0), 0.46, 0.35),
         # Occiput back, jaw underside up, crown settled.
         ("occiput", (0, 0.88, 0.66),
          (0, 0.08 * hd, 0), 0.62, 0.40),
@@ -444,10 +457,10 @@ def _landmarks(m, verts, faces):
         "forehead_side": (m.eye_center_x,
                           surf(m.eye_center_x, forehead_z),
                           forehead_z),
-        "temple_mid": widest(0.55, 0.68, y_lo=-0.4 * hd,
+        "temple_mid": widest(0.64, 0.76, y_lo=-0.4 * hd,
                              y_hi=0.4 * hd),
-        "temple_front": widest(0.55, 0.68, y_hi=-0.2 * hd),
-        "temple_back": widest(0.55, 0.68, y_lo=0.2 * hd),
+        "temple_front": widest(0.64, 0.76, y_hi=-0.2 * hd),
+        "temple_back": widest(0.64, 0.76, y_lo=0.2 * hd),
         "cheekbone": widest(0.36, 0.52, y_hi=0.2 * hd),
         "infraorbital": (m.head_width * 0.31,
                          surf(m.head_width * 0.31,
@@ -462,7 +475,7 @@ def _landmarks(m, verts, faces):
         "jaw_underside": min((p for p in verts if p[1] > 0),
                              key=lambda p: p[2]),
         "chin": (0.0, surf(0.0, chin_z), chin_z),
-        "chin_box_side": widest(0.0, 0.10, y_hi=-0.35 * hd),
+        "chin_box_side": widest(0.0, 0.14, y_hi=-0.35 * hd),
         "nose_bridge": (0.0, surf(0.0, m.nose_bridge_z),
                         m.nose_bridge_z),
         "nose_tip": (0.0, surf(0.0, m.nose_tip_z)
@@ -480,7 +493,7 @@ def _landmarks(m, verts, faces):
 def head_mesh(m) -> dict:
     """Board head by the Lague method: cube, subdiv, drag.
 
-    Returns verts/faces (386/384), landmarks and front profile
+    Returns verts/faces (98/96 cage, v22 faceted), landmarks
     sampled from the deformed mesh, per-vertex jaw weights,
     the pull list applied, and cage/final counts for audit.
     """
@@ -576,10 +589,11 @@ def head_audit(m) -> dict:
         "jaw_angle_z_frac": (lm["jaw_angle"][2] - m.z_chin)
         / m.head_height,
         "jaw_angle_depth": lm["jaw_angle"][1],
+        # Cage rows are sparse: chin row sits at z~0.13.
         "chin_half_width": _band_half_width(
-            verts, m, 0.0, 0.10, y_max=-0.35 * hd),
+            verts, m, 0.0, 0.14, y_max=-0.35 * hd),
         "temple_half_width": _band_half_width(
-            verts, m, 0.55, 0.68),
+            verts, m, 0.64, 0.76),
         "chin_forward_of_jaw_underside_m":
             lm["jaw_underside"][1] - lm["chin"][1],
         "nose_tip_forward_of_brow_m":
