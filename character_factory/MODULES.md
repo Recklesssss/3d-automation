@@ -44,7 +44,7 @@ belt, white sneakers, warm-key studio lighting).
 | Slot | Module ids | Drives |
 |---|---|---|
 | `head` | `head/square`, `head/round`, `head/elder`, `head/child`, `head/standard` | `spec["head"]` params |
-| `face` | `face/square|oval|round|long|standard` | `face_type` (bone params in head.py FACE_BONE_PARAMS + head-param defaults; v19 bone-first head) |
+| `face` | `face/square|oval|round|long|standard` | `face_type` (bone params in head.py FACE_BONE_PARAMS as proportional-pull strengths; v21 subdivided-cube head) |
 | `nose` | `nose/straight|aquiline|button|broad|narrow|upturned` | `nose_type` |
 | `brow` | `brow/straight_thick|angled|arched|tapered` | `brow_type` |
 | `eye` | `eye/almond|round|narrow|wide|deep_set|hooded` | `eye_type` |
@@ -90,8 +90,9 @@ registry can never drift from what the builder accepts.
 | `brow` | 0.50–1.60 | `brow_thickness` + `brow_width` (≤ 0.38 × head width) |
 
 The builder already consumed jaw/chin/cheek/brow measurements
-for the head rings and brow geometry. In board mode the
-head itself is bone-built (head.py `head_planes`: temple
+for brow geometry. In board mode the head itself is a
+subdivided cube dragged by proportional pulls (head.py
+`head_mesh`: temple
 flat, brow shelf, recessed socket, cheekbone turn, muzzle
 barrel, posterior jaw angle, chin box); `face_type` moves
 those bone landmarks, it does not scale an outline.
