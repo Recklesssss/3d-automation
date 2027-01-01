@@ -45,6 +45,10 @@ from __future__ import annotations
 
 import math
 
+from character_factory.procedure import (
+    catmull_clark_subdivide, mirrored_pull, subdiv_cube,
+    symmetrise)
+
 # Bone parameters per face_type, now read as pull strengths.
 #   jaw_angle_x   jaw-angle pull-out strength / position
 #   jaw_angle_z   jaw-angle pull height (fraction of head)
@@ -104,70 +108,8 @@ def bone_params(m) -> dict:
 # Catmull-Clark subdivision (pure Python, quad meshes)
 # ---------------------------------------------------------------------------
 
-def catmull_clark_subdivide(verts, faces):
-    """One Catmull-Clark pass over a closed quad mesh.
-
-    Standard rules: face point = centroid; edge point = mean
-    of edge ends + adjacent face points; vertex point =
-    (Q + 2R + (n-3)S) / n. This is Blender's Subdivision
-    Surface modifier, applied -- the Lague starting blob.
-    """
-    face_pts = [tuple(sum(verts[i][k] for i in f) / len(f)
-                      for k in range(3)) for f in faces]
-    edge_faces = {}
-    for fi, f in enumerate(faces):
-        for a, b in zip(f, f[1:] + f[:1]):
-            edge_faces.setdefault(tuple(sorted((a, b))),
-                                  []).append(fi)
-    edge_pts = {}
-    for edge, adj in edge_faces.items():
-        pts = [verts[edge[0]], verts[edge[1]]] \
-            + [face_pts[i] for i in adj]
-        edge_pts[edge] = tuple(sum(p[k] for p in pts) / len(pts)
-                               for k in range(3))
-    neighbours = [[] for _ in verts]
-    vert_faces = [[] for _ in verts]
-    for a, b in edge_faces:
-        neighbours[a].append(b)
-        neighbours[b].append(a)
-    for fi, f in enumerate(faces):
-        for i in f:
-            vert_faces[i].append(fi)
-    vert_pts = []
-    for i, v in enumerate(verts):
-        n = len(neighbours[i])
-        q = tuple(sum(face_pts[j][k] for j in vert_faces[i])
-                  / len(vert_faces[i]) for k in range(3))
-        r = tuple(sum((v[k] + verts[j][k]) / 2
-                      for j in neighbours[i]) / n
-                  for k in range(3))
-        vert_pts.append(tuple(
-            (q[k] + 2 * r[k] + (n - 3) * v[k]) / n
-            for k in range(3)))
-    out = vert_pts + face_pts + [edge_pts[e] for e in edge_faces]
-    edge_index = {e: len(vert_pts) + len(face_pts) + i
-                  for i, e in enumerate(edge_faces)}
-    new_faces = []
-    for fi, f in enumerate(faces):
-        for i, a in enumerate(f):
-            prev, nxt = f[i - 1], f[(i + 1) % len(f)]
-            new_faces.append((
-                a,
-                edge_index[tuple(sorted((a, nxt)))],
-                len(vert_pts) + fi,
-                edge_index[tuple(sorted((prev, a)))]))
-    return out, new_faces
 
 
-def _cube(hw, hd, hh, z0):
-    """The new cube, sized to the measured head box."""
-    verts = [(-hw, -hd, z0), (hw, -hd, z0), (hw, hd, z0),
-             (-hw, hd, z0), (-hw, -hd, z0 + hh),
-             (hw, -hd, z0 + hh), (hw, hd, z0 + hh),
-             (-hw, hd, z0 + hh)]
-    faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
-             (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
-    return verts, faces
 
 
 def cube_cage(m):
@@ -177,11 +119,9 @@ def cube_cage(m):
     98 verts / 96 quads, a smooth blob with enough cage
     vertices at jaw/cheek/brow heights to drag separately.
     """
-    verts, faces = _cube(m.head_width / 2, m.head_depth / 2,
-                         m.head_height, m.z_chin)
-    for _ in range(CAGE_SUBDIV_LEVELS):
-        verts, faces = catmull_clark_subdivide(verts, faces)
-    return verts, faces
+    return subdiv_cube(m.head_width / 2, m.head_depth / 2,
+                       m.head_height, m.z_chin,
+                       levels=CAGE_SUBDIV_LEVELS)
 
 
 # ---------------------------------------------------------------------------
@@ -292,43 +232,17 @@ def _flatten_planes(verts, m):
 
 
 def _apply_pull(verts, m, centre, displacement, radius, span):
-    """One proportional-editing drag (Blender smooth falloff)."""
-    hw, hd, hh = m.head_width / 2, m.head_depth / 2, m.head_height
-    out = []
-    for x, y, z in verts:
-        nx, ny, nz = x / hw, y / hd, (z - m.z_chin) / hh
-        dx = max(0.0, abs(nx - centre[0]) - span)
-        dist = math.sqrt(dx * dx + (ny - centre[1]) ** 2
-                         + (nz - centre[2]) ** 2)
-        t = dist / radius
-        w = (1 - t * t) ** 2 if t < 1 else 0.0
-        out.append((x + displacement[0] * w,
-                    y + displacement[1] * w,
-                    z + displacement[2] * w))
-    return out
+    """One proportional-editing drag (procedure.mirrored_pull)."""
+    scale = (m.head_width / 2, m.head_depth / 2, m.head_height)
+    shifted = [(x, y, z - m.z_chin) for x, y, z in verts]
+    shifted = mirrored_pull(shifted, centre, displacement,
+                            radius, span, scale=scale)
+    return [(x, y, z + m.z_chin) for x, y, z in shifted]
 
 
 def _symmetrise(verts):
-    """Exact mirror symmetry (mirror modifier + clipping).
-
-    Pulls are mirrored by construction; this removes the
-    floating-point asymmetry Catmull-Clark vertex ordering
-    introduces, so x -> -x maps the mesh onto itself exactly.
-    """
-    groups = {}
-    for i, (x, y, z) in enumerate(verts):
-        key = (round(abs(x), 6), round(y, 6), round(z, 6))
-        groups.setdefault(key, []).append(i)
-    out = list(verts)
-    for idxs in groups.values():
-        avg_x = sum(abs(verts[i][0]) for i in idxs) / len(idxs)
-        avg_y = sum(verts[i][1] for i in idxs) / len(idxs)
-        avg_z = sum(verts[i][2] for i in idxs) / len(idxs)
-        for i in idxs:
-            x = verts[i][0]
-            out[i] = (0.0 if avg_x < 1e-9
-                      else math.copysign(avg_x, x), avg_y, avg_z)
-    return out
+    """Exact mirror symmetry (procedure.symmetrise)."""
+    return symmetrise(verts)
 
 
 def _normalise_bounds(verts, m):
@@ -506,13 +420,7 @@ def head_mesh(m) -> dict:
     for name, centre, displacement, radius, span in pulls:
         verts = _apply_pull(verts, m, centre, displacement,
                             radius, span)
-        applied.append(name)
-        if centre[0] != 0 and span == 0:
-            mirror_centre = (-centre[0], centre[1], centre[2])
-            mirror_disp = (-displacement[0], displacement[1],
-                           displacement[2])
-            verts = _apply_pull(verts, m, mirror_centre,
-                                mirror_disp, radius, span)
+        applied.append(name)  # mirroring inside _apply_pull
     for _ in range(FINAL_SUBDIV_LEVELS):
         verts, faces = catmull_clark_subdivide(verts, faces)
     verts = _normalise_bounds(_symmetrise(verts), m)
