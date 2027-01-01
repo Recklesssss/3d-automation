@@ -948,3 +948,42 @@ armhole_boundary_loops == 0 (only neck/hem/cuff/front/waist rim
 loops remain open). 180-combination sweep: 435 layers, 0
 failures, worst bridge edge 0.077m, deviation 0. Visual gate:
 Bruk's inspect screenshot of the armhole join.
+
+## v15 modular presets (2027-01-01, Bruk)
+
+Bruk: modular so you can copy e.g. square-jawed-man head code
+and paste it; systematic version welcome. Reference = his
+own factory vision (own measurement model, AI-callable):
+presets are data naming modules + params, modules are code
+written once with a socket contract (MODULES.md: requires
+frozen Measurements, provides geometry in its plan step +
+weights, connects at measured sockets, bounded params).
+Gap closed: character identity was copy-paste spec JSON with
+no registry, no composition, no head-shape params (jaw/chin/
+cheek/brow were formula-only). Now: `presets/*.json` registry
+(square_jawed_man, round_face_woman, elder_man, child_hoodie),
+`compose_spec` deep-merge + extends, `--preset` CLI, bounded
+`spec["head"]` {jaw 0.65-1.25, chin 0.60-1.40, cheek
+0.80-1.20, brow 0.50-1.60} applied in measure() with
+silhouette caps (jaw <= 0.52 head width etc.). Verification:
+193 tests pass; square jaw/head-width > round, chin likewise,
+round cheek wider; unknown preset/module and bad overrides
+fail in pure Python. Visual gate: Bruk `--preset
+square_jawed_man` screenshot. Leftovers: no new head geometry
+types yet (params reshape the existing head), expression
+shape keys still later phase.
+
+## Mobility lineup (Bruk, 2027-01-01)
+
+Reference: Bruk's modular lineup picture + "it needs one more
+old women and disabled man and women in wheel chair and in
+cane". Board elder female (purple cardigan, long skirt, bun,
+glasses) = `elder_woman` preset. Wheelchair/cane are mobility
+MODULES, not new character code: `mobility/wheelchair` seated
+pose (thigh horizontal, shin vertical, feet on footrests,
+hands on push rims) + stylized chair prop; `mobility/cane`
+standing slight lean, cane in right hand. Pose only — gait
+and hand geometry locked. Verified pure: segment lengths
+preserved by IK targets, wheels/casters/cane tip on ground,
+seat below hip, hand exactly on cane handle (mobility_audit,
+step-12 gate). Visual gate: Bruk builds the three presets.
