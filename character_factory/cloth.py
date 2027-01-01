@@ -373,7 +373,7 @@ def _build_cloth_piece_raw(piece, skin_meshes, m,
             centre = tuple(
                 sum(skin["vertices"][i][k] for i in face)
                 / len(face) for k in range(3))
-            if wd.face_centroid_in_region(centre, source["region"]):
+            if _face_selected(face, centre, source, skin):
                 faces.append(tuple(duplicated(i) for i in face))
     if not faces:
         raise RuntimeError(
@@ -511,6 +511,20 @@ ARMHOLE_RY_FACTOR = 0.88     # x (deltoid + torso ease)
 ARMHOLE_RZ_FACTOR = 0.85
 LEGHOLE_RADIUS_FACTOR = 0.94  # x (thigh radius + leg ease)
 CROTCH_KEEP_FRACTION = 0.12   # x hip width: crotch strip kept
+# Cap-fan centre detection. The centre vert sits exactly on
+# the joint in float64 measurements, but real skin verts are
+# Blender float32 read through matrix_world, so an exact
+# (<1e-6) match is fragile. 2.5mm is still an order of
+# magnitude below the nearest ring vert (limb radius >= ~20mm
+# even on a child), so centre vs ring stays unambiguous.
+CAP_CENTRE_TOLERANCE_M = 0.0025
+# A seam loop's centre must land this close to its joint/
+# centre target, or it is some other rim (cuff/hem/neckline)
+# and bridging to it would sew the wrong opening. Measured
+# worst legit loop-centre distance across presets/bodies is
+# ~0.053m (low-detail armhole); cuff/hem loops are >0.15m.
+SEAM_LOOP_MAX_DIST_BASE_M = 0.065
+SEAM_LOOP_MAX_DIST_RADIUS_FACTOR = 0.5
 
 
 def connected_components(vertices, faces):
@@ -797,6 +811,57 @@ def _seam_geometry(seam, m):
             "radius": m.thigh_radius}
 
 
+def _is_cap_points(points, joint):
+    """True for cap-fan triangle points at `joint`, by geometry.
+
+    One vertex is the cap centre (on the joint, within
+    CAP_CENTRE_TOLERANCE_M -- float32 Blender coords, not an
+    exact float64 match) and the other two are ring verts a
+    limb-radius away. A tube side quad/triangle near the joint
+    has no centre vert, so it never matches.
+    """
+    if len(points) != 3:
+        return False
+    dists = sorted(_length(_sub(p, joint)) for p in points)
+    return (dists[0] <= CAP_CENTRE_TOLERANCE_M
+            and dists[1] > 4 * CAP_CENTRE_TOLERANCE_M)
+
+
+def _is_cap_face(face, records, joint):
+    return _is_cap_points(
+        [records[i]["skin_point"] for i in face], joint)
+
+
+def _face_selected(face, centre, source, skin):
+    """Artist face selection, robust to Blender float32 skin.
+
+    Normally wardrobe.face_centroid_in_region. But a limb cap
+    fan's centroid sits EXACTLY on the region frac bound (0
+    at the joint, 1 at the far joint), and real skin verts
+    are float32 read through matrix_world while bounds are
+    float64 measurements: rounding pushed the shin cap
+    centroid to frac -2.8e-9, outside the predicate's 1e-9
+    tolerance, so the cap was never selected in Blender
+    (wheelchair_man Bottom knee.L: cut torso=20 cap=0) while
+    float64 synthetic skin passed. A cap fan at a bound joint
+    is therefore selected by geometry, not centroid frac.
+    Caps beyond a cuff/hem bound (frac_max < 1) stay out.
+    """
+    region = source["region"]
+    if wd.face_centroid_in_region(centre, region):
+        return True
+    if region["kind"] != "limb" or len(face) != 3:
+        return False
+    points = [skin["vertices"][i] for i in face]
+    if region["frac_min"] <= 0.001 and _is_cap_points(
+            points, region["a"]):
+        return True
+    if region["frac_max"] >= 0.999 and _is_cap_points(
+            points, region["b"]):
+        return True
+    return False
+
+
 def _cut_seam_opening(faces, vertices, records, seam, geo, m,
                       torso_ease):
     """Cut torso opening + limb cap fan; return kept/cut counts."""
@@ -811,10 +876,8 @@ def _cut_seam_opening(faces, vertices, records, seam, geo, m,
             if _face_piece(face, records) == seam["torso_piece"]:
                 segments = {records[i]["segment"] for i in face}
                 if segments & {seam["segment_a"],
-                               seam["segment_b"]} and any(
-                        _length(_sub(records[i]["skin_point"],
-                                     geo["joint"])) < 1e-6
-                        for i in face):
+                               seam["segment_b"]} and \
+                        _is_cap_face(face, records, geo["joint"]):
                     if seam["segment_a"] in segments:
                         cut_torso += 1
                     else:
@@ -864,12 +927,10 @@ def _cut_seam_opening(faces, vertices, records, seam, geo, m,
                 cut_torso += 1
                 continue
         if piece == seam["limb_piece"]:
-            # Sleeve/thigh cap fan: faces touching the joint
+            # Sleeve/thigh cap fan: triangles on the joint
             # centre vertex. Removing them opens the tube ring
             # the bridge sews to (cap dome becomes seam slope).
-            if any(_length(_sub(records[i]["skin_point"],
-                                 geo["joint"])) < 1e-6
-                   for i in face):
+            if _is_cap_face(face, records, geo["joint"]):
                 cut_cap += 1
                 continue
         kept.append(face)
@@ -877,8 +938,15 @@ def _cut_seam_opening(faces, vertices, records, seam, geo, m,
 
 
 def _pick_seam_loop(loops, vertices, records, piece, target,
-                    segment=None):
-    """Boundary loop belonging to `piece`, nearest `target`."""
+                    segment=None, max_dist=None):
+    """Boundary loop belonging to `piece`, nearest `target`.
+
+    With max_dist, the nearest loop must actually be at the
+    seam: if the cap fan was neither cut nor absent (tube
+    still closed at the joint), the nearest loop is the
+    cuff/hem and bridging to it would sew the wrong opening
+    -- fail loudly instead.
+    """
     best, best_dist = None, None
     for loop in loops:
         names = [records[i].get("piece_name") for i in loop]
@@ -898,6 +966,13 @@ def _pick_seam_loop(loops, vertices, records, piece, target,
     if best is None:
         raise RuntimeError(
             f"connected cloth: no seam loop for {piece}")
+    if max_dist is not None and best_dist > max_dist:
+        raise RuntimeError(
+            f"connected cloth: seam loop for {piece}"
+            f"{'/' + segment if segment else ''} is "
+            f"{best_dist:.3f}m from its joint (max "
+            f"{max_dist:.3f}m) -- cap fan neither cut nor "
+            "absent, refusing to bridge to a cuff/hem rim")
     return best
 
 
@@ -1028,21 +1103,39 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
         torso_ease = pieces_by_name[seam["torso_piece"]]["ease"]
         faces, cut_torso, cut_cap = _cut_seam_opening(
             faces, vertices, records, seam, geo, m, torso_ease)
-        if not cut_torso or not cut_cap:
+        # A cap cut of 0 is NOT fatal by itself: if the cap
+        # fan was never selected into the cloth (real Blender
+        # float32 skin put its centroid a hair outside the
+        # extraction region -- wheelchair_man knee.L), the
+        # limb tube is already open at the joint ring and
+        # bridges directly. What must exist is an open loop
+        # AT the joint on each side, which _pick_seam_loop
+        # verifies by distance below; a still-closed tube
+        # (cap present but uncut) fails there instead of
+        # bridging to the cuff/hem. The torso opening, by
+        # contrast, only exists if we cut it.
+        if seam["kind"] in ("armhole", "leghole") \
+                and not cut_torso:
             raise RuntimeError(
                 f"connected cloth {layer['name']} "
                 f"{seam['kind']}.{seam['side']}: cut "
-                f"torso={cut_torso} cap={cut_cap}, expected both")
+                f"torso={cut_torso} cap={cut_cap}, expected "
+                "a torso opening")
         (vertices, faces, weights, records,
          splits) = _split_pinch_vertices(
             vertices, faces, weights, records)
         loops = ordered_boundary_loops(faces)
+        loop_max_dist = (
+            SEAM_LOOP_MAX_DIST_BASE_M
+            + SEAM_LOOP_MAX_DIST_RADIUS_FACTOR * geo["radius"])
         torso_loop = _pick_seam_loop(
             loops, vertices, records, seam["torso_piece"],
-            geo["centre"], segment=seam.get("segment_a"))
+            geo["centre"], segment=seam.get("segment_a"),
+            max_dist=loop_max_dist)
         limb_loop = _pick_seam_loop(
             loops, vertices, records, seam["limb_piece"],
-            geo["joint"], segment=seam.get("segment_b"))
+            geo["joint"], segment=seam.get("segment_b"),
+            max_dist=loop_max_dist)
         torso_loop = _align_loop(
             torso_loop, vertices, geo["centre"], geo["axis"],
             geo["reference"])
@@ -1201,6 +1294,12 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
             "limb_piece": seam["limb_piece"],
             "cut_torso_faces": cut_torso,
             "cut_cap_faces": cut_cap,
+            # Cap fan never selected (tube already open at
+            # the joint) vs cut here; both bridge the same.
+            "cap_absent": cut_cap == 0,
+            "torso_cap_absent": (
+                seam["kind"] in ("elbow", "knee")
+                and cut_torso == 0),
             "pinch_splits": splits,
             "torso_loop_verts": len(torso_loop),
             "limb_loop_verts": len(limb_loop),
