@@ -271,3 +271,8 @@ of height, matte flat colour. `style_mode: "smooth"` (default
 for raw specs) keeps the legacy dense smooth-shaded build.
 Rebuild `board_man` and compare front/side/back + head close-up
 against the board: facets should read as flat planes.
+
+
+## v23 YouTube procedure
+
+Lague modelling steps written as procedural execution in `YOUTUBE_PROCEDURE.md`; ops in `procedure.py`; board head/torso/limbs routed through them. Hands/gait/cloth/rig untouched.
