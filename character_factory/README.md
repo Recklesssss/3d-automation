@@ -131,6 +131,18 @@ blender --background --factory-startup --python character_factory/blender_build.
 blender build_output/hero/character.blend
 ```
 
+To inspect the shirt and pants alone next to the character, add
+`--inspect-garments`: unrigged copies of everything the top step
+built appear at x=+1.2m (`INSPECT_Top_*`, collection
+`INSPECT_Top_Garments`) and the bottom garments at x=-1.2m
+(`INSPECT_Bottom_*`), same height, materials and Solidify kept.
+Default off — the normal build is unchanged.
+
+```powershell
+& $blender --background --factory-startup --python character_factory/blender_build.py -- --spec character_factory/example_child.json --out build_output/inspect_child --inspect-garments
+& $blender build_output/inspect_child/character.blend
+```
+
 Try the other examples the same way — they are the board outfits:
 `character_factory/example_female.json` (tucked tee, belt, jeans,
 ponytail), `character_factory/example_child.json` (red hoodie,
@@ -178,6 +190,7 @@ If Blender isn't on PATH on macOS:
 | `plan.py` | The 13-step ordered build plan + validator |
 | `wardrobe.py` | Garment specs = body dims + named ease |
 | `blender_build.py` | Blender executor for the plan |
+| `inspect_garments.py` | Pure `--inspect-garments` naming/offset/modifier logic |
 | `example_*.json` | Board outfits: adult male/female, child, elder, elder female |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
