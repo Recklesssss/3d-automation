@@ -682,3 +682,20 @@ procedure, in order:
    preset. Docs MODULES/README.
 Exit: Bruk rebuilds board_man, front/side/back + head close-up
 vs board; facets must read as flat planes, not smooth tubes.
+
+## v19 — Bone-first board head (face structure correction)
+
+Entry: Bruk -- face is not a front silhouette extruded; the
+rectangular outline emerges from jaw/cheek/brow bone structure.
+Research: Loomis (shaved cranium sides + face/jaw wedges),
+Asaro planes. REFERENCE.md v19.
+1. character_factory/head.py (pure): FACE_BONE_PARAMS per
+   face_type, head_planes(m) 11 rings x 12 bone-landmark
+   stations + landmarks + front profile, front_y_at, head_audit.
+2. Builder board mode: _board_head_mesh lofts landmark rings;
+   _face_front_y seats features on bone profile; ears on temple
+   plane; glasses on socket plane. Smooth legacy untouched.
+3. tests/test_head_bones.py + test_style_mode wiring update;
+   full suite + name audit; docs REFERENCE/PLAN/MODULES.
+Exit: Bruk board_man head close-up front + side vs board;
+profile steps (brow/socket/muzzle/chin/jaw angle) must read.
