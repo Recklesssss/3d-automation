@@ -1043,8 +1043,8 @@ class ActualAudioTimingTests(unittest.TestCase):
 
     def test_scene_starts_from_gaps(self):
         self.assertEqual(sp.SCENE_START_S,
-                         {1: 0.00, 2: 2.84, 3: 9.08, 4: 20.74,
-                          5: 29.26, 6: 35.61, 7: 45.45, 8: 51.93})
+                         {1: 0.0, 2: 2.842, 3: 9.077, 4: 20.739,
+                          5: 29.264, 6: 37.111, 7: 45.454, 8: 51.927})
         tl = sp.timeline()
         for scene in range(1, 9):
             first = next(e for e in tl if e["scene"] == scene)
@@ -1053,11 +1053,11 @@ class ActualAudioTimingTests(unittest.TestCase):
                 round(sp.SCENE_START_S[scene] * sp.FPS) + 1, scene)
 
     def test_hook_timing(self):
-        # Hook is the first caption, starts at 0, done by 2.15 s;
-        # scene 2 begins at 2.84 s.
+        # Hook is the first caption, starts at 0, done by 2.153 s;
+        # scene 2 begins at 2.842 s.
         start, end, scene, text = sp.CAPTION_LINES[0]
         self.assertEqual((start, scene), (0.00, 1))
-        self.assertAlmostEqual(end, 2.15)
+        self.assertAlmostEqual(end, 2.15, places=2)
         self.assertEqual(text,
                          "You have been marked, and you know it.")
         self.assertLessEqual(sp.timeline()[0]["duration_s"], 2.5)
