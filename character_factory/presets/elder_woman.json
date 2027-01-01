@@ -1,0 +1,40 @@
+{
+  "name": "elder_woman",
+  "description": "Elder woman: grey bun, glasses, purple cardigan, long skirt (board elder female).",
+  "modules": {
+    "head": "head/elder",
+    "hair": "hair/bun",
+    "accessory": "accessory/glasses",
+    "top": "top/cardigan",
+    "bottom": "bottom/skirt",
+    "mobility": "mobility/none"
+  },
+  "spec": {
+    "name": "elder_woman",
+    "gender": 0.0,
+    "age_years": 74,
+    "muscle": 0.3,
+    "weight": 0.5,
+    "hair_style": "bun",
+    "facial_hair": "none",
+    "accessory": "glasses",
+    "expression": "smile",
+    "top_style": "cardigan",
+    "bottom_style": "skirt",
+    "skirt_length": "long",
+    "tucked": true,
+    "mobility": "none",
+    "colors": {
+      "skin": "#d9a37e",
+      "top": "#7a4a9e",
+      "inner_top": "#e8e6e0",
+      "bottom": "#333038",
+      "shoes": "#2a2019",
+      "sole": "#171310",
+      "hair": "#b8b4ac"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "head": {"jaw": 0.88, "chin": 0.85, "cheek": 0.95, "brow": 0.95}
+  }
+}
