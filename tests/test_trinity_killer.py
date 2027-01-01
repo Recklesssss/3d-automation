@@ -747,7 +747,9 @@ class WalkAxisTests(unittest.TestCase):
             knee_st = [st for st in stations
                        if "shin" in st["weights"]
                        and "thigh" in st["weights"]]
-            self.assertEqual(len(knee_st), 3)
+            # Dense knee rings (frame_0632): more blend stations
+            # than the old 3, all with full knee ease.
+            self.assertGreaterEqual(len(knee_st), 5)
             for st in knee_st:
                 self.assertGreaterEqual(
                     st["radius"] - st["skin_radius"],
@@ -773,3 +775,170 @@ class WalkAxisTests(unittest.TestCase):
         self.assertGreaterEqual(lay["bridge_width"] / 2,
                                 lay["inner_x"])
 
+
+
+class Frame632597Tests(unittest.TestCase):
+    """Bruk frame_0632/0597: knee skin holes STILL on both knees
+    despite KNEE_LEG_EASE, exit shot dark/empty with Arthur at
+    the frame edge, boy fingers splayed stiff in the walk.
+    Root causes: pants/skin station fractions + weights differed
+    (sparse pants chord sheared against subdivided skin); shot 9
+    was a static wide narrower than the walk span with no exit
+    practicals; fingers never posed."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(TK, "build_scenes.py")) as fh:
+            cls.source = fh.read()
+        with open(os.path.join(
+                ROOT, "character_factory", "blender_build.py")) as fh:
+            cls.factory = fh.read()
+
+    def test_pants_stations_match_skin_stations(self):
+        from character_factory import wardrobe as wd
+        for spec in (sp.CHARACTERS["arthur"],
+                     sp.CHARACTERS["father"],
+                     sp.CHARACTERS["boy_pajamas"]):
+            m = measure(spec)
+            bottom = wd.bottom_spec(m)
+            skin = {(st["segment"], st["frac"]): st
+                    for st in wd.leg_stations(m)}
+            pants = [st for st in wd.pants_leg_stations(m, bottom)
+                     if st["segment"] in ("thigh", "shin")]
+            # Every pants leg station is a skin station with the
+            # SAME weights and skin radius (transform together).
+            self.assertGreaterEqual(len(pants), 16)
+            for st in pants:
+                ref = skin[(st["segment"], st["frac"])]
+                self.assertEqual(st["weights"], ref["weights"])
+                self.assertAlmostEqual(st["skin_radius"],
+                                       ref["skin_radius"], places=9)
+                self.assertGreaterEqual(
+                    st["radius"] - st["skin_radius"],
+                    wd.LEG_EASE - 1e-9)
+            # Dense rings around the knee on both segments.
+            fracs = {(st["segment"], st["frac"]) for st in pants}
+            for key in (("thigh", 0.86), ("thigh", 0.92),
+                        ("thigh", 0.96), ("thigh", 1.00),
+                        ("shin", 0.00), ("shin", 0.04),
+                        ("shin", 0.08), ("shin", 0.16)):
+                self.assertIn(key, fracs)
+            # Knee rings: full knee ease + forward centre shift,
+            # so front clearance = ease + offset.
+            knee = [st for st in pants
+                    if st["frac"] == 1.0 and st["segment"] == "thigh"
+                    or st["frac"] == 0.0 and st["segment"] == "shin"]
+            self.assertEqual(len(knee), 2)
+            for st in knee:
+                self.assertGreaterEqual(
+                    st["radius"] - st["skin_radius"],
+                    wd.KNEE_LEG_EASE - 1e-9)
+                self.assertAlmostEqual(
+                    st["point"][1], -wd.KNEE_FRONT_OFFSET, places=9)
+        # Builders actually consume the shared stations, and the
+        # pants loft subdivides like the skin leg.
+        self.assertIn("leg_stations(m)", self.factory)
+        self.assertIn("pants_leg_stations(m, bottom)", self.factory)
+        self.assertIn('_density(ctx)["ring_subdiv"])', self.factory)
+
+    def test_bent_knee_front_clearance_simulation(self):
+        # Linear-blend skinning simulation, front (-Y) surface:
+        # thigh fixed, shin flexes about the knee joint; skin
+        # sampled densely, pants as its lofted polyline (stations
+        # subdivided x2 like the builder). Pants front must stay
+        # >= 4 mm outside skin at every gait knee angle (max
+        # gait knee_amp is 46 deg; test to 60 for margin).
+        import math
+        from character_factory import wardrobe as wd
+
+        def dense(rows, n):
+            out = []
+            for a, b in zip(rows, rows[1:]):
+                for k in range(n):
+                    t = k / n
+                    w = {key: a[2].get(key, 0.0) * (1 - t)
+                         + b[2].get(key, 0.0) * t
+                         for key in set(a[2]) | set(b[2])}
+                    out.append((tuple(a[0][i] + (b[0][i] - a[0][i]) * t
+                                      for i in range(3)),
+                                a[1] + (b[1] - a[1]) * t, w))
+            out.append(rows[-1])
+            return out
+
+        for spec in (sp.CHARACTERS["arthur"],
+                     sp.CHARACTERS["boy_pajamas"]):
+            m = measure(spec)
+            bottom = wd.bottom_spec(m)
+            knee = m.joint_knee
+            skin = [(st["point"], st["skin_radius"], st["weights"])
+                    for st in wd.leg_stations(m)]
+            pants = [(st["point"], st["radius"], st["weights"])
+                     for st in wd.pants_leg_stations(m, bottom)]
+            for knee_deg in (0.0, 20.0, 35.0, 46.0, 60.0):
+                def xform(pt, w, deg=knee_deg):
+                    t = math.radians(deg)
+                    y, z = pt[1] - knee[1], pt[2] - knee[2]
+                    sy = knee[1] + y * math.cos(t) - z * math.sin(t)
+                    sz = knee[2] + y * math.sin(t) + z * math.cos(t)
+                    ws = w.get("shin", 0.0)
+                    return ((1 - ws) * pt[1] + ws * sy,
+                            (1 - ws) * pt[2] + ws * sz)
+
+                pants_front = [xform((0, p[1] - r, p[2]), w)
+                               for p, r, w in dense(pants, 2)]
+                worst = 1e9
+                for p, r, w in dense(skin, 40):
+                    if not (m.z_knee - 0.16 < p[2]
+                            < m.z_knee + 0.16):
+                        continue
+                    fp = xform((0, p[1] - r, p[2]), w)
+                    for a, b in zip(pants_front, pants_front[1:]):
+                        vx, vy = b[0] - a[0], b[1] - a[1]
+                        wx, wy = fp[0] - a[0], fp[1] - a[1]
+                        t = max(0.0, min(1.0, (wx * vx + wy * vy)
+                                         / (vx * vx + vy * vy or 1)))
+                        q = (a[0] + t * vx, a[1] + t * vy)
+                        # Outward (front) normal of the pants
+                        # polyline, ordered top -> bottom.
+                        nl = math.hypot(vx, vy) or 1.0
+                        nx, ny = vy / nl, -vx / nl
+                        signed = ((fp[0] - q[0]) * nx
+                                  + (fp[1] - q[1]) * ny)
+                        # Skin inside pants => signed < 0 and
+                        # clearance = -signed at the closest point.
+                        dist = math.hypot(fp[0] - q[0], fp[1] - q[1])
+                        if abs(abs(signed) - dist) < 1e-9:
+                            worst = min(worst, -signed)
+                self.assertGreaterEqual(
+                    worst, 0.004,
+                    f"{spec['name']} knee {knee_deg}deg clearance "
+                    f"{worst * 1000:.1f}mm")
+
+    def test_exit_shot_tracking_and_practicals(self):
+        # Shot 9 camera target tracks the walk (ta != tb, moving
+        # toward the door), closer fill than the old static wide.
+        self.assertIn("(1.90, -0.40, 1.02)", self.source)
+        self.assertIn("(5.85, -0.58, 1.02)", self.source)
+        self.assertNotIn("(3.8, -0.55, 1.05)", self.source)
+        self.assertGreaterEqual(sp.FRAMING[9][2], 0.55)
+        shot9 = [s for s in sp.SHOTS if s["scene"] == 3][-1]
+        self.assertIn("Tracking", shot9["camera"])
+        # Exit dressing + practicals exist; floor strip dimmed.
+        for name in ("ExitFrameTop", "ExitPushBar", "ExitPorthole",
+                     "ExitLetter", "ExitPathSpot", "ExitSignGlow",
+                     "ExitRim", "ExitFill", "floor_strip_magenta"):
+            self.assertIn(name, self.source)
+        self.assertIn("emission_strength=0.55", self.source)
+        self.assertIn("emission_strength=3.0", self.source)
+
+    def test_relaxed_finger_curl_pose_only(self):
+        # Curl constants sane (slight, increasing index->pinky),
+        # applied in pose() to finger/thumb bones; gait does not
+        # key fingers (static curl persists, shape locked).
+        self.assertIn("POSE_FINGER_CURL_DEG = (10.0, 14.0, 16.0, 20.0)",
+                      self.source)
+        self.assertIn('f"finger{i + 1}.{side}"', self.source)
+        self.assertIn('f"thumb.{side}"', self.source)
+        gait_bones = self.source.split("GAIT_BONES =")[1].split(")")[0]
+        self.assertNotIn("finger", gait_bones)
+        self.assertNotIn("thumb", gait_bones)
