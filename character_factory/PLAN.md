@@ -526,3 +526,37 @@ Ordered build:
 Exit: Bruk rebuilds child with `--inspect-garments`; shirt right and
 shorts left read as relaxed hip-length hoodie + shorts made from the
 body, not a pinched coat with pads/boxes. Gait/hands/timing locked.
+
+## v13 — connected cloth (one sewn mesh per layer)
+
+Entry: Bruk -- arm cloth separate from torso cloth, not smoothly
+connected, unnatural. v12 pieces were separate closed tubes
+intersecting at the armhole.
+
+Ordered build:
+1. `wardrobe.garment_layer_plan`: Tee (torso + sleeves, inner
+   short sleeves under an outer layer), Outer (panels + sleeves),
+   Bottom (pelvis + legs); seams named per layer. Skirt loft
+   unchanged.
+2. `cloth.build_connected_cloth`: merge raw extracted pieces,
+   weld shared skin verts (outer-panel back centre), cut
+   armhole/leghole openings + limb cap fans (never cutting faces
+   that touch a pre-existing boundary vertex), bridge torso loop
+   -> limb ring with a quad strip over 2 interpolated rings,
+   blend seam weights chest/clavicle -> upper arm (hips -> thigh
+   at legholes), Laplacian-smooth across the seam, then extrude
+   remaining rims inward. Elbow/knee segment junctions sewn the
+   same way.
+3. Builder: one object per layer (`Tee`/`Outer`/`Bottom`);
+   sleeve/lapel/pocket detail stays detail. Step 12 gates
+   components == 1, bridge faces, weight step <= 0.30, seam
+   curvature reduction. `--inspect-garments` shows one-piece
+   shirt/pants.
+4. Tests: layer-plan coverage, synthetic-skin layer builds
+   (single component from faces, bridge quads, curvature,
+   weight continuity) incl. low-detail female/adult armhole
+   regressions; builder/inspect wiring.
+
+Exit: Bruk rebuilds child with `--inspect-garments`; shirt right
+reads as one sewn hoodie (sleeves joined at the armhole, no step),
+shorts left one piece. Gait/hands/timing locked.
