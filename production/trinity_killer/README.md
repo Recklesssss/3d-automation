@@ -26,27 +26,45 @@ python -m unittest discover -s tests -v
 In the output you must see, in order:
 
 1. `RENDER CHECK meshes=... lights_renderable=... cameras_renderable=... active_camera=Cam01 frames=1-2156 resolution=1080x1920 fps=30 film_transparent=False format=PNG/RGB output=//frames/frame_`
-2. `STILL frame 1 ... -> ...\stills\still_0001.png`
-3. `STILL frame 172 ... -> ...\stills\still_0172.png` (arcade)
+2. Eight `STILL scene=N shot=M frame F ...` lines, one per
+   scene, writing `stills\still_s1_0035.png` …
+   `still_s8_1999.png`
+3. `CAMERA CHECK 27 cameras, distances ... f-stop >= 4.0`
 4. `BUILD OK`
 
 If any line is missing, stop and send the full terminal output —
 do not render the animation yet.
 
-## Step 2 — Check the stills (2 minutes, saves hours)
+## Step 2 — Check ALL 8 stills (the gate, saves hours)
 
-Open `build_output\trinity_killer\stills\still_0001.png` and
-`still_0172.png`:
+Open every file in `build_output\trinity_killer\stills\`
+(`still_s1_0035.png` … `still_s8_1999.png`, one mid-shot still
+per scene). Send all 8 to jeff before the long render. Check:
 
-- **still_0001** — boy's face half in darkness, narrow overhead
-  key, rim separating head from black. Dark is correct; fully
-  black or fully lit is not.
-- **still_0172** — arcade wide: glowing cabinets, boy at a
-  machine, Arthur ordinary in the background, colour everywhere.
+- **S1 THE MARK** — boy's full face + hair + shoulders in frame,
+  sharp (not DOF-blurred), half in darkness, no white hotspot
+  on nose/forehead, brows dark. Dark is correct; cropped,
+  blurred or blown-out is not.
+- **S2 THE ARCADE** — people + machines fill the frame (no tiny
+  band between empty floor/ceiling), screens/marquees glowing
+  in colour, 3/4 angle with foreground depth, **hands normal —
+  no spikes** (the still_0172 hand-spike bug).
+- **S3 THE APPROACH** — Arthur close-up sharp, calm, ordinary;
+  boy foreground edge, arcade glow behind.
+- **S4 THE LOCKED ROOM** — boy sitting up, room revealed, cold
+  light, door/pajamas readable.
+- **S5 THE TOY TRAIN** — Arthur across the table in warm light,
+  boy soft in foreground, train/track on table.
+- **S6 PLAYING HOUSE** — symmetrical two-shot, table between
+  them, staged objects, boy in pajamas.
+- **S7 THE FOUNDATION** — foundation/formwork fills frame,
+  desaturated daylight, dark space beneath slab edge.
+- **S8 THE FAMILY** — staged family blocking, woman/mother/
+  father symbols readable, boy small inside the arrangement.
 
-Neither still may be a transparent checkerboard, grey, or BW.
-If they look right, the render pipeline is proven. Screenshot
-both stills to jeff before the long render if anything looks off.
+No still may be a transparent checkerboard, grey, or BW. If any
+scene looks wrong, stop — fixing one camera/light and
+rebuilding is minutes; re-rendering 2156 frames is not.
 
 ## Step 3 — (Optional) Look inside the .blend
 
@@ -137,9 +155,10 @@ Work top to bottom; the first mismatch is the bug.
    Correct is Image / PNG / RGB, Film → Transparent OFF.
 5. **Viewport looks grey** → you are in Solid shading. Switch
    to Material Preview; renders use the real lights either way.
-6. **Frame 1 looks almost black** → that shot is designed that
-   way (face in darkness). Judge exposure on the arcade still
-   (frame 172), not frame 1.
+6. **S1 still looks dark** → that shot is designed that way
+   (face half in darkness). Judge exposure on the arcade still
+   (S2), not S1. But S1 must still be sharp, uncropped, with
+   dark brows and no white nose/forehead hotspot.
 7. **You re-enabled rigs/cameras/lights in the Outliner** →
    close without saving, reopen the .blend. They are hidden on
    purpose and still render (Step 3).
@@ -151,7 +170,8 @@ Work top to bottom; the first mismatch is the bug.
 
 - `PRODUCTION_BIBLE.md` — research, retention map, characters,
   sound, captions, title/thumbnail, risks.
-- `shot_plan.py` — VO, 27 shots, timing model, character specs.
+- `shot_plan.py` — VO, 27 shots, timing, vertical framing
+  (subject/fill per shot), character specs.
   Pure Python: `python production/trinity_killer/shot_plan.py`
   prints the timeline.
 - `build_scenes.py` — Blender builder (5.1, defensive API,
