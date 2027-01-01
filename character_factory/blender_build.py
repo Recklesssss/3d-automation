@@ -113,7 +113,8 @@ from character_factory.wardrobe import (  # noqa: E402
     NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO, SHOULDER_CAP_OVERLAP,
     SHOULDER_CAP_RISE_RATIO, UPPER_ARM_PROFILE, belt_visible,
     detail_features, glasses_layout, hair_surface_points,
-    outer_collar_points, pants_leg_stations, pocket_points,
+    leg_stations, outer_collar_points, pants_leg_stations,
+    pocket_points,
     sleeve_stations, wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
@@ -535,29 +536,30 @@ def step_02_body(ctx):
                        for _f, _a, _k, station_w in profile]
             return points, weights
 
+        # Leg stations/weights from the wardrobe profile the
+        # pants are built from, so skin and pants match
+        # station-for-station (frame_0632 knee holes: mismatched
+        # fractions/weights + sparse pants chord sheared apart
+        # under flexion). Landmark radii/weights unchanged; the
+        # dense knee rings are interpolated, silhouette identical.
+        def _leg(segment):
+            bones = {"thigh": f"thigh.{side}",
+                     "shin": f"shin.{side}", "hips": "hips"}
+            sts = [st for st in leg_stations(m)
+                   if st["segment"] == segment]
+            points = [((sign * st["point"][0], st["point"][1],
+                        st["point"][2]), st["skin_radius"])
+                      for st in sts]
+            weights = [{bones[k]: w
+                        for k, w in st["weights"].items()}
+                       for st in sts]
+            return points, weights
+
         limbs = [
             (f"UpperArm.{side}", *_arm(UPPER_ARM_PROFILE, sh, el)),
             (f"Forearm.{side}", *_arm(FOREARM_PROFILE, el, wr)),
-            (f"Thigh.{side}", [
-                (hip, m.thigh_radius * 1.04),
-                (lerp_point(hip, knee, 0.24), m.thigh_radius * 1.02),
-                (lerp_point(hip, knee, 0.50), m.thigh_radius * 0.94),
-                (lerp_point(hip, knee, 0.76), m.knee_radius * 1.30),
-                (lerp_point(hip, knee, 0.92), m.knee_radius * 1.08),
-                (knee, m.knee_radius)],
-             [{f"thigh.{side}": 0.85, "hips": 0.15}]
-             + [{f"thigh.{side}": 1.0}] * 4
-             + [{f"thigh.{side}": 0.5, f"shin.{side}": 0.5}]),
-            (f"Shin.{side}", [
-                (knee, m.knee_radius),
-                (lerp_point(knee, ankle, 0.16), m.shin_radius * 1.02),
-                (lerp_point(knee, ankle, 0.36), m.shin_radius * 0.92),
-                (lerp_point(knee, ankle, 0.62), m.shin_radius * 0.74),
-                (lerp_point(knee, ankle, 0.86), m.ankle_radius * 1.22),
-                (ankle, m.ankle_radius)],
-             [{f"shin.{side}": 0.6, f"thigh.{side}": 0.4}]
-             + [{f"shin.{side}": 1.0}] * 4
-             + [{f"shin.{side}": 1.0}]),  # ankle ring rigid, no foot blend,
+            (f"Thigh.{side}", *_leg("thigh")),
+            (f"Shin.{side}", *_leg("shin")),
         ]
         for name, points, limb_weights in limbs:
             points, limb_weights = _subdivide(
@@ -1565,9 +1567,10 @@ def step_08_bottom(ctx):
                        {f"thigh.{side}": 1.0},
                        {f"thigh.{side}": 1.0}]
         else:  # jeans: stations from wardrobe.pants_leg_stations
-            # (knee bend ease + gradual weight blend; frame_0429
-            # skin hole at the knee was plain LEG_EASE + an abrupt
-            # 0.5/0.5 weight step at the joint ring).
+            # (shared leg_stations with the skin: identical
+            # fractions/weights, dense knee rings, knee ease +
+            # forward offset; frame_0632 skin ovals through both
+            # knees were station/weight mismatch + sparse chord).
             stations = pants_leg_stations(m, bottom)
             bone_of = {"thigh": f"thigh.{side}",
                        "shin": f"shin.{side}", "hips": "hips"}
@@ -1577,6 +1580,11 @@ def step_08_bottom(ctx):
             weights = [{bone_of[k]: w
                         for k, w in st["weights"].items()}
                        for st in stations]
+            # Subdivide exactly like the skin leg (step 02), so
+            # the pants surface samples the bend as densely as
+            # the skin under it -- no chord cutting the corner.
+            points, weights = _subdivide(
+                points, weights, _density(ctx)["ring_subdiv"])
         obj, ring_idx = make_loft(ctx, f"BottomLeg.{side}",
                                   limb_sections(points),
                                   _density(ctx)["garment_sides"],
