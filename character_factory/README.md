@@ -201,7 +201,8 @@ If Blender isn't on PATH on macOS:
 |---|---|
 | `measurements.py` | The measurement model (pure Python) |
 | `plan.py` | The 13-step ordered build plan + validator |
-| `wardrobe.py` | Garment specs = body dims + named ease |
+| `wardrobe.py` | Facade re-exporting wardrobe_core/garments/extract (split, <90KB each) |
+| `library.py` | Board palettes, material presets, studio lighting plans + panel audit |
 | `cloth.py` | Reusable artist cloth pipeline (pure Python) |
 | `blender_build.py` | Blender executor for the plan (entry point; garments/shoes/materials/validate/save) |
 | `build_parts.py` | Mesh helpers + steps 01–06/10 + mobility builders, re-exported by `blender_build.py` |
@@ -220,7 +221,8 @@ Characters are data: a preset JSON names modules
 parameter values. Copy a preset, tweak numbers, done — no
 copied code. Presets: `square_jawed_man`, `round_face_woman`,
 `elder_man`, `child_hoodie`, `elder_woman`, `wheelchair_man`,
-`cane_woman`. Mobility is a module slot too:
+`cane_woman`, `board_man` (Customization Board hero).
+Mobility is a module slot too:
 `spec["mobility"]` = `none|wheelchair|cane` (seated pose +
 wheelchair prop, or cane + slight lean; pose only, gait/hands
 locked — see `mobility.py` / `MODULES.md`).
@@ -235,3 +237,27 @@ over the preset (e.g. only `{"expression": "angry",
 "head": {"jaw": 1.25}}`). Head shape params `head.jaw/chin/
 cheek/brow` are bounded scale factors — see `MODULES.md` for
 the contract, bounds, and how to add a character/module.
+
+## Customization Board library (v17)
+
+Every panel of the Low-Poly Character Customization Board
+is selectable in the spec / preset modules: `face_type`
+square/oval/round/long, `nose_type` x6, `brow_type` x4,
+`eye_type` x6, `hair_style` +quiff/curly/wavy/side_part/
+slick/long, `facial_hair` +stubble/short_beard/full_beard/
+boxed_beard/chinstrap, `accessory` +sunglasses/headphones/
+beanie, `expression` +fear/disgust/determined, `body_type`
+slim/average/athletic/heavy, `top_style` +open_shirt/
+flannel/suit/puffer, `bottom_style` +trousers, `palette`,
+`material_preset`, `lighting_preset` warm_key/blue_rim/
+dramatic/golden. Build the board hero:
+
+```powershell
+& $blender --background --factory-startup --python character_factory/blender_build.py -- --preset board_man --out build_output/board_man
+& $blender build_output/board_man/character.blend
+```
+
+180cm, blue open shirt (rolled) over white tee, black
+trousers, belt, white sneakers, studio key/fill/rim +
+camera in the .blend. See MODULES.md / REFERENCE.md v17
+for the panel map and honest approximations.
