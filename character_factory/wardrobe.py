@@ -75,6 +75,13 @@ WAISTBAND_HEIGHT = 0.028  # jeans/shorts/skirt waistband (G44)
 BELT_HEIGHT = 0.024
 BELT_OFFSET = 0.002  # v7: belt under untucked tee, over waistband       # belt band outside waistband
 LEG_EASE = 0.007          # jeans leg radius over leg radius
+KNEE_LEG_EASE = 0.014     # extra clearance AT the knee bend: skin
+                          # front stretches over the joint at max
+                          # gait flexion and Solidify eats 3mm, so
+                          # plain LEG_EASE poked a skin hole through
+                          # the pants knee (Bruk frame_0429)
+GLASSES_FRONT_OFFSET = 0.009  # frame plane proud of face plane
+                          # (was 0.016: floated off the nose in profile)
 JEANS_CUFF_HEIGHT = 0.028
 SHORTS_HEM_BAND = 0.024
 SKIRT_FLARE = 0.075       # skirt hem half-width over hip half-width
@@ -684,7 +691,7 @@ def bottom_spec(m: Measurements) -> BottomSpec:
     # Jeans taper: thigh -> knee -> calf -> ankle, straighter than
     # the skin leg (board straight-leg jeans), ordering preserved.
     thigh_r = m.thigh_radius + LEG_EASE + 0.001
-    knee_r = max(m.knee_radius + LEG_EASE + 0.002, thigh_r * 0.74)  # v9 straight-leg
+    knee_r = max(m.knee_radius + KNEE_LEG_EASE, thigh_r * 0.74)  # v9 straight-leg + knee bend ease
     calf_r = max(m.shin_radius + LEG_EASE, knee_r * 1.04)
     ankle_r = max(m.ankle_radius + LEG_EASE + 0.002, calf_r * 0.88)  # v9 not skinny
     if style == "shorts":
@@ -752,6 +759,94 @@ def bottom_spec(m: Measurements) -> BottomSpec:
 
 def pants_spec(m: Measurements) -> BottomSpec:
     return bottom_spec(m)
+
+
+def pants_leg_stations(m: Measurements, bottom: BottomSpec) -> tuple[dict, ...]:
+    """Jeans leg loft stations (left leg; mirror x for right).
+
+    Each station: point, radius, skin_radius (skin profile radius
+    at that height), weights (thigh/shin/hips keys). Invariant:
+    radius >= skin_radius + LEG_EASE everywhere and
+    >= skin_radius + KNEE_LEG_EASE at the knee stations, with
+    gradual thigh->shin weight blend across the joint (0.75/0.25
+    above, 0.5/0.5 at, 0.25/0.75 below) so cloth and skin bend
+    together instead of the knee front shearing through the shell
+    at max gait flexion (frame_0429 skin hole).
+    """
+    hip, knee, ankle = m.joint_hip, m.joint_knee, m.joint_ankle
+
+    def lerp(a, b, t):
+        return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+    top = (hip[0], hip[1], m.z_hip + m.thigh_radius * 0.55)
+    hem = (ankle[0], ankle[1], bottom.hem_z)
+    cuff_top = (ankle[0], ankle[1], bottom.hem_z + bottom.cuff_height)
+    # (point, radius, skin_radius, weights)
+    rows = [
+        (top, max(bottom.thigh_radius,
+                  m.thigh_radius * 1.04 + LEG_EASE),
+         m.thigh_radius * 1.04,
+         {"thigh": 0.8, "hips": 0.2}),
+        (lerp(hip, knee, 0.42), bottom.thigh_radius,
+         m.thigh_radius * 0.96, {"thigh": 1.0}),
+        (lerp(hip, knee, 0.82),
+         max(bottom.knee_radius * 1.12,
+             m.knee_radius * 1.30 + LEG_EASE),
+         m.knee_radius * 1.30, {"thigh": 1.0}),
+        (lerp(hip, knee, 0.94),
+         max(bottom.knee_radius * 1.04,
+             m.knee_radius * 1.08 + KNEE_LEG_EASE),
+         m.knee_radius * 1.08, {"thigh": 0.75, "shin": 0.25}),
+        (knee, bottom.knee_radius, m.knee_radius,
+         {"thigh": 0.5, "shin": 0.5}),
+        (lerp(knee, ankle, 0.10),
+         max(bottom.calf_radius, m.shin_radius * 1.02 + KNEE_LEG_EASE),
+         m.shin_radius * 1.02, {"thigh": 0.25, "shin": 0.75}),
+        (lerp(knee, ankle, 0.28), bottom.calf_radius,
+         m.shin_radius * 0.97, {"shin": 1.0}),
+        (cuff_top, bottom.ankle_radius, m.ankle_radius * 1.10,
+         {"shin": 1.0}),
+        (hem, bottom.cuff_radius, m.ankle_radius, {"shin": 1.0}),
+    ]
+    return tuple({"point": pt, "radius": r, "skin_radius": skin,
+                  "weights": dict(w)} for pt, r, skin, w in rows)
+
+
+def glasses_layout(m: Measurements) -> dict:
+    """Glasses geometry landmarks (pure; builder lofts/boxes them).
+
+    Frame 0429 profile: temple arm ran INSIDE the head silhouette
+    (outer frame x was ~21mm inside head half-width) and the frame
+    plane floated 16mm off the face, so glasses read offset. Fix:
+    frame plane GLASSES_FRONT_OFFSET proud of the face plane,
+    temple arm angles OUT from the lens outer edge to the ear
+    (x = head half-width - 4mm, ending over the ear), bridge spans
+    the inner frame edges and sits on the nose line.
+    """
+    depth_scale = 0.80 + 0.20 * min(1.0, 0.53 / 0.63)
+    face_front_y = -m.head_depth / 2 * depth_scale
+    eye_y = face_front_y - GLASSES_FRONT_OFFSET
+    rw = m.eye_width * 0.68
+    rh = m.eye_height * 0.80
+    outer_x = m.eye_center_x + rw
+    ear_x = m.head_width / 2 - 0.004
+    temple_z = m.eye_z + rh * 0.55
+    return {
+        "eye_y": eye_y, "face_front_y": face_front_y,
+        "lens_half_width": rw, "lens_half_height": rh,
+        "outer_x": outer_x, "inner_x": m.eye_center_x - rw,
+        "ear_x": ear_x, "ear_y": m.head_depth * 0.02,
+        "temple_points": (
+            (outer_x, eye_y, temple_z),
+            ((outer_x + ear_x) / 2, eye_y + m.head_depth * 0.30,
+             temple_z - (temple_z - m.ear_z) * 0.35),
+            (ear_x, m.head_depth * 0.02 + 0.012,
+             m.ear_z + m.ear_height * 0.28),
+        ),
+        "bridge_width": max(m.eye_center_x * 0.9,
+                            2 * (m.eye_center_x - rw) + 0.012),
+        "bridge_z": m.eye_z + m.eye_height * 0.55,
+    }
 
 
 def shoe_spec(m: Measurements) -> ShoeSpec:
