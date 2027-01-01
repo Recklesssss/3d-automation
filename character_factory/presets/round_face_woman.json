@@ -1,0 +1,41 @@
+{
+  "name": "round_face_woman",
+  "description": "Soft round face: narrow jaw, small chin, full cheeks, light brow.",
+  "modules": {
+    "head": "head/round",
+    "hair": "hair/ponytail",
+    "top": "top/tee",
+    "bottom": "bottom/jeans"
+  },
+  "spec": {
+    "name": "round_face_woman",
+    "gender": 0.0,
+    "age_years": 28,
+    "muscle": 0.4,
+    "weight": 0.5,
+    "hair_style": "ponytail",
+    "facial_hair": "none",
+    "accessory": "none",
+    "expression": "smile",
+    "top_style": "tee",
+    "bottom_style": "jeans",
+    "tucked": true,
+    "colors": {
+      "skin": "#8a5a3b",
+      "top": "#e8e6e0",
+      "bottom": "#3a5f9e",
+      "belt": "#4a3421",
+      "shoes": "#f0ede6",
+      "sole": "#c9c4ba",
+      "hair": "#120d0a"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "head": {
+      "jaw": 0.78,
+      "chin": 0.75,
+      "cheek": 1.1,
+      "brow": 0.85
+    }
+  }
+}
