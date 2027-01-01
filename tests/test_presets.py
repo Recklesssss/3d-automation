@@ -14,6 +14,21 @@ FIRST_PRESETS = ("square_jawed_man", "round_face_woman",
                  "elder_man", "child_hoodie")
 
 
+
+def _builder_source(root):
+    """Whole builder source: blender_build.py + build_parts.py
+    (split for push size). Source-audit tests cover both;
+    build_parts' __future__ import is dropped so the
+    concatenation still parses as one module for AST audits."""
+    parts = []
+    for name in ("blender_build.py", "build_parts.py"):
+        with open(os.path.join(root, "character_factory", name)) as fh:
+            parts.append(fh.read())
+    parts[1] = parts[1].replace(
+        "from __future__ import annotations\n", "", 1)
+    return "\n".join(parts)
+
+
 class PresetRegistryTests(unittest.TestCase):
     def test_first_presets_registered_and_load(self):
         names = list_presets()
@@ -154,9 +169,7 @@ class PresetCliTests(unittest.TestCase):
     def test_builder_composes_preset(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(
-                root, "character_factory", "blender_build.py")) as f:
-            src = f.read()
+        src = _builder_source(root)
         self.assertIn("compose_spec(args.preset, overrides)", src)
 
 
@@ -237,9 +250,7 @@ class MobilityTests(unittest.TestCase):
     def test_builder_mobility_wiring(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(
-                root, "character_factory", "blender_build.py")) as f:
-            src = f.read()
+        src = _builder_source(root)
         for needle in ("def _mobility(ctx):", "_build_wheelchair",
                        "_build_cane", "mobility_audit(m)",
                        "prop_objects"):
