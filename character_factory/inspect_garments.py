@@ -35,8 +35,14 @@ def parse_build_args(argv):
     """CLI for blender_build.py (kept pure for flag tests)."""
     parser = argparse.ArgumentParser(
         description="Parametric character factory")
-    parser.add_argument("--spec", required=True,
-                        help="character spec JSON path")
+    parser.add_argument("--spec", default=None,
+                        help="character spec JSON path (with "
+                             "--preset: overrides deep-merged "
+                             "over the preset)")
+    parser.add_argument("--preset", default=None,
+                        help="registered preset name from "
+                             "character_factory/presets/ "
+                             "(e.g. square_jawed_man)")
     parser.add_argument("--out", required=True,
                         help="output directory")
     parser.add_argument(
@@ -45,7 +51,10 @@ def parse_build_args(argv):
              f"at x={INSPECT_TOP_OFFSET_X:+.1f}m and the bottom "
              f"garments at x={INSPECT_BOTTOM_OFFSET_X:+.1f}m "
              "for inspection (default: off, build unchanged)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not args.spec and not args.preset:
+        parser.error("one of --spec or --preset is required")
+    return args
 
 
 def inspect_modifier_kept(modifier_type: str) -> bool:
@@ -68,8 +77,8 @@ def inspect_garment_plan(top_names, bottom_names):
     """[(source, copy_name, group, offset_xyz), ...] to duplicate.
 
     top_names / bottom_names are the objects steps 07_top and
-    08_bottom created (inner + outer + sleeves + yoke + collar /
-    pelvis + legs + waistband + details, whatever was built).
+    08_bottom created (one-piece Tee/Outer/Bottom sewn layers +
+    collar/waistband/stitch details, whatever was built).
     Copies keep the source height (z unchanged) so Bruk compares
     garment against garment at true position.
     """
