@@ -749,3 +749,8 @@ wedge nose, white shoulder patches, weak jaw).
    layer_clearance_audit + step-12 gate.
 Exit: Bruk board_man front/side; facets read, mouth full
 width, no white patches on shoulders.
+
+
+## v23 YouTube procedure
+
+Lague modelling steps written as procedural execution in `YOUTUBE_PROCEDURE.md`; ops in `procedure.py`; board head/torso/limbs routed through them. Hands/gait/cloth/rig untouched.
