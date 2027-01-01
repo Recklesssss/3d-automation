@@ -72,6 +72,17 @@ apply_rig now QUEUES pre-rig objects (weights preserved) and
 step 06 rigs the queue; step 12 fails on any unrigged mesh.
 Also fixed latent _density(ctx)["limb_sides"] NameError (step 04) and hardened
 Blender 5.x API calls (materials/shading) with fallbacks.
+v9.2 (Bruk screenshots: skin patches through cardigan sleeves,
+bare shoulders/detached pajama sleeves, clavicle sticks through
+the collar, black nostril balls + philtrum "nosebleed", dirty
+under-eye smudges, black hair-groove cords): sleeve loft now
+built from wardrobe.sleeve_stations (radius = skin profile +
+ease at every station, weights identical to the skin stations,
+cuff floored over skin at its own fraction); torso garment
+shoulder rings widened to the skin ratios; collarbone detail
+objects, philtrum ridges and eyelid crease REMOVED; nostrils
+small/flush/matte darkened-skin; eyelid slim skin-tone; grooves
+thinner/half-sunk/derived hair colour. Hands LOCKED, untouched.
 """
 
 from __future__ import annotations
@@ -97,11 +108,12 @@ from character_factory.measurements import (detail_density,  # noqa: E402
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
-from character_factory.wardrobe import (belt_visible,  # noqa: E402
-                                        detail_features,
-                                        hair_surface_points,
-                                        outer_collar_points,
-                                        pocket_points, wardrobe_for)
+from character_factory.wardrobe import (  # noqa: E402
+    CLOTH_THICKNESS, FOREARM_PROFILE, NOSTRIL_PROJECTION_RATIO,
+    NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO, SHOULDER_CAP_OVERLAP,
+    SHOULDER_CAP_RISE_RATIO, UPPER_ARM_PROFILE, belt_visible,
+    detail_features, hair_surface_points, outer_collar_points,
+    pocket_points, sleeve_stations, wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
 # v9 G57: a stray module-level _density(ctx) assignment here
@@ -122,12 +134,15 @@ DEFAULT_COLORS = {
     "hair": "#1f140d",  # v6 G37: darker, less grey wash
     "eyes": "#1a1a1a",
     "eye_white": "#f2ede6",
-    "skin_shadow": "#a8744f",
+    "skin_shadow": "#b98a68",  # v9.2 lighter; derived from spec
+                               # skin in step 11 when not set
+    "nostril": "#6e4a36",      # v9.2 matte darkened skin (derived
+                               # from spec skin in step 11)
     "lips": "#a85d5d",
     "glasses": "#1c1c22",
     "cap": "#35507a",
     # v8 detail colours: groove shadow, stitch thread, hardware.
-    "hair_dark": "#120b06",
+    "hair_dark": "#170e08",  # v9.2 derived from spec hair colour
     "stitch": "#d98e3d",       # jeans orange stitching (board)
     "stitch_light": "#e8e2d4",
     "metal": "#b9bcc2",
@@ -489,23 +504,11 @@ def step_02_body(ctx):
     plan_weights(ctx, obj, ring_weights(ring_idx, neck_weights,
                                         len(obj.data.vertices)))
     ctx["material_of"]["Neck"] = "skin"
-    # Collarbones (v8): subtle tubes where the crew neck exposes
-    # skin; skip at low detail.
-    if ctx["features"]["face_detail"]:
-        for side, sign in (("L", 1), ("R", -1)):
-            y = -(m.neck_radius * 1.55)
-            bone, bone_rings = tapered_tube(ctx, f"Collarbone.{side}", [
-                ((sign * m.neck_radius * 0.7, y, m.z_neck_base - 0.012),
-                 0.005, 0.004),
-                ((sign * m.shoulder_width * 0.22, y * 0.92,
-                  m.z_shoulder + 0.018), 0.0055, 0.004),
-                ((sign * m.shoulder_width * 0.36, y * 0.70,
-                  m.z_shoulder + 0.006), 0.004, 0.003),
-            ], Vector((0, 0, 1)), Vector((0, 1, 0)))
-            _detail(ctx, bone.name, bone, "skin_shadow",
-                    ring_weights(bone_rings, [{"chest": 1.0}] * 3,
-                                 len(bone.data.vertices)))
-
+    # v9.2: collarbone detail tubes REMOVED. They sat proud of
+    # the chest at fixed y (neck_radius*1.55) with no relation to
+    # the garment surface, so they poked through the tee/collar
+    # and read as sticks laid on the chest in every screenshot.
+    # (The clavicle BONES in step 05 are rig, not geometry.)
     for side, sign in (("L", 1), ("R", -1)):
         sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
         el = m.joint_elbow if sign > 0 else mirror(m.joint_elbow)
@@ -517,27 +520,23 @@ def step_02_body(ctx):
         # Limb profiles with v8 shaping rings: deltoid/biceps/
         # elbow, forearm belly->wrist, thigh->knee, calf->ankle.
         # Radii at landmarks unchanged from v2/v3.
+        # v9.2: arm stations/weights come from the wardrobe
+        # profile the sleeve is built from, so skin and sleeve
+        # match station-for-station (geometry unchanged).
+        def _arm(profile, a, b):
+            bones = {"upper": f"upper_arm.{side}",
+                      "fore": f"forearm.{side}",
+                      "clav": f"clavicle.{side}"}
+            points = [(lerp_point(a, b, frac),
+                       getattr(m, attr) * factor)
+                      for frac, attr, factor, _w in profile]
+            weights = [{bones[k]: w for k, w in station_w.items()}
+                       for _f, _a, _k, station_w in profile]
+            return points, weights
+
         limbs = [
-            (f"UpperArm.{side}", [
-                (sh, m.upper_arm_radius * 1.22),
-                (lerp_point(sh, el, 0.16), m.upper_arm_radius * 1.14),
-                (lerp_point(sh, el, 0.34), m.upper_arm_radius * 1.02),
-                (lerp_point(sh, el, 0.62), m.upper_arm_radius * 0.92),
-                (lerp_point(sh, el, 0.86), m.elbow_radius * 1.10),
-                (el, m.elbow_radius)],
-             [{f"upper_arm.{side}": 0.8, f"clavicle.{side}": 0.2}]
-             + [{f"upper_arm.{side}": 1.0}] * 4
-             + [{f"upper_arm.{side}": 0.5, f"forearm.{side}": 0.5}]),
-            (f"Forearm.{side}", [
-                (el, m.elbow_radius),
-                (lerp_point(el, wr, 0.16), m.forearm_radius * 1.04),
-                (lerp_point(el, wr, 0.38), m.forearm_radius * 0.94),
-                (lerp_point(el, wr, 0.66), m.forearm_radius * 0.79),
-                (lerp_point(el, wr, 0.88), m.wrist_radius * 1.14),
-                (wr, m.wrist_radius)],
-             [{f"forearm.{side}": 0.6, f"upper_arm.{side}": 0.4}]
-             + [{f"forearm.{side}": 1.0}] * 4
-             + [{f"forearm.{side}": 1.0}]),  # wrist ring rigid, no hand blend,
+            (f"UpperArm.{side}", *_arm(UPPER_ARM_PROFILE, sh, el)),
+            (f"Forearm.{side}", *_arm(FOREARM_PROFILE, el, wr)),
             (f"Thigh.{side}", [
                 (hip, m.thigh_radius * 1.04),
                 (lerp_point(hip, knee, 0.24), m.thigh_radius * 1.02),
@@ -709,34 +708,25 @@ def step_03_head_face(ctx):
                  m.eye_z + m.iris_height * 0.22),
                 (m.iris_width * 0.09, 0.0012, m.iris_height * 0.09))
             _detail(ctx, hl.name, hl, "highlight", "head")
-            # Eyelid crease line above the lid (skin shadow tube).
-            crease, crease_rings = tapered_tube(
-                ctx, f"EyelidCrease.{side}", [
-                    ((ex - sign * ew * 0.85, eye_front_y + 0.004,
-                      m.eye_z + eh * 1.45), 0.0016, 0.002),
-                    ((ex, eye_front_y + 0.001,
-                      m.eye_z + eh * 1.62), 0.0018, 0.002),
-                    ((ex + sign * ew * 0.85, eye_front_y + 0.005,
-                      m.eye_z + eh * 1.30), 0.0014, 0.002),
-                ], Vector((0, 0, 1)), Vector((0, 1, 0)))
-            _detail(ctx, crease.name, crease, "skin_shadow",
-                    ring_weights(crease_rings, [{"head": 1.0}] * 3,
-                                 len(crease.data.vertices)))
-
+            # v9.2: eyelid crease tube REMOVED -- with the thick
+            # skin_shadow eyelid it read as dirty brown smudges
+            # around the eyes in close-up.
         # Upper eyelid: thin line ABOVE the eye opening (v4 wedge
         # covered the eye and read half-closed in neutral, G29).
+        # v9.2: slim, sunk, SKIN-tone lid line (was a thick
+        # skin_shadow cord proud of the face -- the smudge).
         lid, lid_rings = tapered_tube(ctx, f"Eyelid.{side}", [
-            ((ex - sign * ew * 0.92, eye_front_y + 0.002,
-              m.eye_z + eh * 0.92), m.eye_height * 0.09, 0.003),
-            ((ex, eye_front_y - 0.001,
-              m.eye_z + eh * 1.08), m.eye_height * 0.11, 0.004),
-            ((ex + sign * ew * 0.92, eye_front_y + 0.003,
-              m.eye_z + eh * 0.78), m.eye_height * 0.08, 0.003),
+            ((ex - sign * ew * 0.88, eye_front_y + 0.004,
+              m.eye_z + eh * 0.95), m.eye_height * 0.045, 0.0018),
+            ((ex, eye_front_y + 0.002,
+              m.eye_z + eh * 1.10), m.eye_height * 0.055, 0.002),
+            ((ex + sign * ew * 0.88, eye_front_y + 0.005,
+              m.eye_z + eh * 0.82), m.eye_height * 0.04, 0.0018),
         ], Vector((0, 0, 1)), Vector((0, 1, 0)))
         plan_weights(ctx, lid, ring_weights(
             lid_rings, [{"head": 1.0}] * len(lid_rings),
             len(lid.data.vertices)))
-        ctx["material_of"][lid.name] = "skin_shadow"
+        ctx["material_of"][lid.name] = "skin"
 
         # --- Brow (G29): thick tapered wedge close above the eye,
         # resting slope (inner high, outer low) + expression angle.
@@ -818,29 +808,22 @@ def step_03_head_face(ctx):
         len(nose.data.vertices)))
     ctx["material_of"]["Nose"] = "skin"
     if ctx["features"]["face_detail"]:
-        # Nostrils: small dark insets under the nose base.
+        # Nostrils (v9.2): small flush insets under the nose
+        # base in matte darkened skin. v9 placed glossy black
+        # ("pupil", roughness 0.10) ellipsoids at 0.52x nose
+        # projection -- proud of the nose bottom ring (0.28x) --
+        # so they read as black balls; the philtrum ridges below
+        # them read as a nosebleed and are REMOVED.
         for side, sign in (("L", 1), ("R", -1)):
             nostril = make_ellipsoid(
                 ctx, f"Nostril.{side}",
-                (sign * m.nose_width * 0.27,
-                 _face_front_y(m, 0.36) - m.nose_projection * 0.52,
-                 m.nose_base_z - hh * 0.012),
-                (m.nose_width * 0.13, 0.004, hh * 0.014))
-            _detail(ctx, nostril.name, nostril, "pupil", "head")
-            # Philtrum ridges nose->upper lip.
-            ridge, ridge_rings = tapered_tube(
-                ctx, f"Philtrum.{side}", [
-                    ((sign * m.mouth_width * 0.07,
-                      _face_front_y(m, 0.30) - 0.002,
-                      m.nose_base_z - hh * 0.03), 0.0016, 0.002),
-                    ((sign * m.mouth_width * 0.09,
-                      _face_front_y(m, 0.24) - 0.003,
-                      m.mouth_z + m.mouth_height * 0.62),
-                     0.0014, 0.002),
-                ], Vector((1, 0, 0)), Vector((0, 1, 0)))
-            _detail(ctx, ridge.name, ridge, "skin_shadow",
-                    ring_weights(ridge_rings, [{"jaw": 1.0}] * 2,
-                                 len(ridge.data.vertices)))
+                (sign * m.nose_width * NOSTRIL_X_RATIO,
+                 _face_front_y(m, 0.36)
+                 - m.nose_projection * NOSTRIL_PROJECTION_RATIO,
+                 m.nose_base_z - hh * 0.004),
+                (m.nose_width * NOSTRIL_WIDTH_RATIO, 0.0022,
+                 hh * 0.007))
+            _detail(ctx, nostril.name, nostril, "nostril", "head")
 
     # --- Mouth (G23): curved lip lofts following face curvature,
     # expression curve/open. Never a floating slab.
@@ -1074,78 +1057,53 @@ def _torso_weights(m, z):
 
 def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
             material):
-    """Sleeve loft: tee short / cardigan 3/4 / jacket long (G41).
+    """Sleeve loft from wardrobe.sleeve_stations (v9.2).
 
-    Cap starts inside the torso slope overlapping the top body
-    (no skin deltoid patch, G27); length/end from wardrobe spec
-    kind: 'short' ends mid-upper-arm, 'three_quarter' mid-forearm,
-    'long' at the wrist with a cuff band segment.
+    Stations match the arm skin profile exactly -- same fractions,
+    same skin weights, radius = skin radius + ease at every
+    station -- so the sleeve transforms with the arm and cannot
+    lag, taper below the skin, or detach at the shoulder when
+    posed arms-down (all three showed in Bruk's screenshots).
+    The cap starts SHOULDER_CAP_OVERLAP medial to the joint and
+    raised over the deltoid, crossing the torso shoulder ring;
+    its weights are the deltoid skin weights (0.8 upper-arm /
+    0.2 clavicle), NOT chest-anchored. kind: 'short' mid-upper-
+    arm, 'three_quarter' mid-forearm, 'rolled' below elbow,
+    'full'/'long' at the wrist.
     """
     m = ctx["m"]
     sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
     el = m.joint_elbow if sign > 0 else mirror(m.joint_elbow)
     wr = m.joint_wrist if sign > 0 else mirror(m.joint_wrist)
-    fore = Vector(wr) - Vector(el)
-    fore_dir = fore.normalized()
-    cap = (sh[0] * 0.78, sh[1], sh[2] + m.upper_arm_radius * 0.22)
-    # v9 shoulder rounding: two intermediate cap rings, no point.
-    points = [(cap, r_top * 0.88),
-              (lerp_point(cap, sh, 0.35), r_top * 1.00),
-              (lerp_point(cap, sh, 0.70), r_top * 1.04),
-              (sh, r_top)]
-    weights = [{f"clavicle.{side}": 0.55, "chest": 0.45},
-               {f"clavicle.{side}": 0.45, f"upper_arm.{side}": 0.55},
-               {f"clavicle.{side}": 0.25, f"upper_arm.{side}": 0.75},
-               {f"upper_arm.{side}": 0.85, f"clavicle.{side}": 0.15}]
-    if kind == "short":
-        end = lerp_point(sh, el, 0.55)
-        band_start = lerp_point(sh, el, 0.55 - band_h
-                                / m.upper_arm_length)
-        points += [(lerp_point(sh, el, 0.30),
-                    m.upper_arm_radius + 0.006),
-                   (band_start, r_end), (end, r_end + 0.002)]
-        weights += [{f"upper_arm.{side}": 1.0}] * 3
-    else:
-        points += [(lerp_point(sh, el, 0.35),
-                    m.upper_arm_radius + 0.008),
-                   (el, r_elbow)]
-        weights += [{f"upper_arm.{side}": 1.0},
-                    {f"upper_arm.{side}": 0.5,
-                     f"forearm.{side}": 0.5}]
-        if kind == "rolled":
-            # Board jacket: rolled to just below elbow, fat cuff
-            # band, forearm skin showing below.
-            end = lerp_point(el, wr, 0.18)
-            band_start = tuple(Vector(end) - fore_dir * band_h)
-            points += [(lerp_point(el, wr, 0.05),
-                        m.forearm_radius + 0.010),
-                       (band_start, r_end + 0.010),
-                       (end, r_end + 0.012)]
-            weights += [{f"forearm.{side}": 1.0}] * 3
-        elif kind == "three_quarter":
-            end = lerp_point(el, wr, 0.45)
-            band_start = tuple(Vector(end) - fore_dir * band_h)
-            points += [(lerp_point(el, wr, 0.20),
-                        m.forearm_radius + 0.007),
-                       (band_start, r_end), (end, r_end + 0.002)]
-            weights += [{f"forearm.{side}": 1.0}] * 3
-        else:  # long, cuff band at wrist
-            cuff_end = tuple(Vector(wr) - fore_dir * 0.005)
-            cuff_start = tuple(Vector(cuff_end) - fore_dir * band_h)
-            points += [(lerp_point(el, wr, 0.45),
-                        m.forearm_radius + 0.008),
-                       (cuff_start, r_end),
-                       (cuff_end, r_end + 0.002)]
-            # Cuff rigidly on forearm: hand-weighted cuff verts
-            # tear/spike when the wrist bends (still_0172 audit).
-            weights += [{f"forearm.{side}": 1.0}] * 3
+    cap = (sh[0] - sign * SHOULDER_CAP_OVERLAP, sh[1],
+           sh[2] + m.upper_arm_radius * SHOULDER_CAP_RISE_RATIO)
+    bones = {"upper": f"upper_arm.{side}",
+             "fore": f"forearm.{side}",
+             "clav": f"clavicle.{side}"}
+    points, weights = [], []
+    for station in sleeve_stations(m, kind, r_top, r_elbow, r_end,
+                                   band_h):
+        segment, frac = station["segment"], station["frac"]
+        if segment == "cap":
+            point = lerp_point(cap, sh, frac)
+        elif segment == "upper":
+            point = lerp_point(sh, el, frac)
+        else:
+            point = lerp_point(el, wr, frac)
+        points.append((point, station["radius"]))
+        weights.append({bones[k]: w
+                        for k, w in station["weights"].items()})
+    # Subdivision interpolates points/radii/weights linearly --
+    # the same interpolation the skin loft gets, at the same
+    # stations, so clearance is preserved between stations too.
     points, weights = _subdivide(points, weights,
                                  _density(ctx)["ring_subdiv"])
     obj, ring_idx = make_loft(ctx, f"Sleeve.{side}",
                               limb_sections(points),
                               _density(ctx)["garment_sides"],
                               cap_start=False, cap_end=False)
-    obj.modifiers.new(name="Solidify", type="SOLIDIFY").thickness = 0.003
+    obj.modifiers.new(name="Solidify",
+                      type="SOLIDIFY").thickness = CLOTH_THICKNESS
     plan_weights(ctx, obj, ring_weights(ring_idx, weights,
                                         len(obj.data.vertices)))
     apply_rig(ctx, obj)
@@ -2000,7 +1958,11 @@ def step_10_hair(ctx):
                 base = int(sides * (0.5 + (g / max(1, grooves - 1)
                                             - 0.5) * 0.55)) % sides
                 pts = []
-                for r, ring in enumerate(rings_pts[:-1]):
+                # v9.2: skip the hairline edge ring -- grooves
+                # starting on the edge drew black lines down to
+                # the forehead; offset/radius now half-sunk
+                # (wardrobe GROOVE_*), colour derived from hair.
+                for r, ring in enumerate(rings_pts[1:-1], start=1):
                     idx = (base + (r // 3)) % sides  # sweep drift
                     x, y, z = ring[idx]
                     radial = math.hypot(x, y) or 1.0
@@ -2080,6 +2042,14 @@ def _hex_to_linear(hex_color: str):
     return (*linear, 1.0)
 
 
+def _darken_hex(hex_color: str, factor: float) -> str:
+    """'#rrggbb' scaled toward black (detail colour derivation)."""
+    h = hex_color.lstrip("#")
+    rgb = [max(0, min(255, round(int(h[i:i + 2], 16) * factor)))
+           for i in (0, 2, 4)]
+    return "#" + "".join(f"{c:02x}" for c in rgb)
+
+
 def _set_bsdf_input(bsdf, names, value):
     """Set first existing Principled input; cosmetic, never crash.
 
@@ -2123,6 +2093,16 @@ def step_11_materials(ctx):
     if "pants" in spec_colors and "bottom" not in spec_colors:
         spec_colors["bottom"] = spec_colors["pants"]
     colors.update(spec_colors)
+    # v9.2: detail colours derive from the character's own skin/
+    # hair when the spec does not set them. Fixed defaults read
+    # as dirt on light skin (skin_shadow smudges) and as black
+    # cords on brown hair (hair_dark grooves).
+    if "skin_shadow" not in spec_colors:
+        colors["skin_shadow"] = _darken_hex(colors["skin"], 0.82)
+    if "nostril" not in spec_colors:
+        colors["nostril"] = _darken_hex(colors["skin"], 0.52)
+    if "hair_dark" not in spec_colors:
+        colors["hair_dark"] = _darken_hex(colors["hair"], 0.70)
     materials = {}
     for key, hex_color in colors.items():
         if key in ("shirt", "pants"):
@@ -2144,6 +2124,7 @@ def step_11_materials(ctx):
                      "highlight": 0.05, "metal": 0.32,
                      "glasses": 0.25, "cap": 0.85,
                      "stitch": 0.80, "stitch_light": 0.80,
+                     "nostril": 0.90,  # matte inset, never glossy
                      "hair_dark": 0.95}.get(key, 0.85)
         _set_bsdf_input(bsdf, ("Roughness",), roughness)
         if key in ("metal",):
