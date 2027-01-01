@@ -19,17 +19,17 @@ This factory inverts that:
 2. **`plan.py`** — the build is an explicit ordered plan, 13 steps,
    each declaring dependencies/inputs/outputs. `validate_plan()`
    proves nothing is skipped or out of order.
-3. **`wardrobe.py`** — every garment dimension is
-   `body measurement + named ease allowance`. Garment bodies are
-   EXTRACTED from our own skin meshes the way Blender artists
-   make clothes (v11): select the skin faces the garment covers
-   (region contract in `garment_extraction_plan`), duplicate
-   them, offset along normals by ease, Solidify thickness, copy
-   the skin vertex weights verbatim, mask covered skin. Detail
-   pieces with no skin under them (collar, yoke, lapels,
-   pockets, stitch, belt, hood, skirt flare) remain measured
-   lofts. If the waist grows, the shirt grows, by a formula
-   you can read.
+3. **`wardrobe.py` + `cloth.py`** — every garment dimension is
+   `body measurement + named ease allowance`, and garment bodies
+   are reusable CLOTH made the artist way (v12, Sebastian Lague
+   RPG E06): select skin faces, Shift+D/P duplicate-separate,
+   Alt+S fatten along normals, smooth vertices, flatten
+   hem/waist/neck/cuff rings, extrude rim inward to bridge to
+   the body, local ease at armpit/shoulder/front/back/crotch,
+   inherited weights with retargeted brim weights (hip 1.0,
+   leg 0.25), covered body shrunk by shape key and masked.
+   No shoulder-yoke lumps, no box pockets. If the waist grows,
+   the shirt grows, by a formula you can read.
 4. **`blender_build.py`** — executes the plan step by step in Blender,
    printing `STEP nn <id>` as it goes. Stylized-realism style **by
    construction** (lofted elliptical rings, density by
@@ -194,6 +194,7 @@ If Blender isn't on PATH on macOS:
 | `measurements.py` | The measurement model (pure Python) |
 | `plan.py` | The 13-step ordered build plan + validator |
 | `wardrobe.py` | Garment specs = body dims + named ease |
+| `cloth.py` | Reusable artist cloth pipeline (pure Python) |
 | `blender_build.py` | Blender executor for the plan |
 | `inspect_garments.py` | Pure `--inspect-garments` naming/offset/modifier logic |
 | `example_*.json` | Board outfits: adult male/female, child, elder, elder female |
