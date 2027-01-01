@@ -1,6 +1,7 @@
 # TRINITY KILLER — production package
 
-8 scenes, 27 shots, 2238 frames, 74.6 s at 30 fps, vertical
+8 scenes, 27 shots, 1860 frames, 62.0 s at 30 fps (re-fit to
+Bruk's actual 60.23 s VO take + 1.77 s tail; VO_TIMING.md), vertical
 1080×1920 (primary; `--horizontal` = 1920×1080). Timing/cameras
 live in `shot_plan.py`; `build_scenes.py` builds one `.blend`
 with all 8 sets side by side, 27 marker-bound cameras, Eevee +
@@ -25,10 +26,10 @@ python -m unittest discover -s tests -v
 
 In the output you must see, in order:
 
-1. `RENDER CHECK meshes=... lights_renderable=... cameras_renderable=... active_camera=Cam01 frames=1-2238 resolution=1080x1920 fps=30 film_transparent=False format=PNG/RGB output=//frames/frame_`
+1. `RENDER CHECK meshes=... lights_renderable=... cameras_renderable=... active_camera=Cam01 frames=1-1860 resolution=1080x1920 fps=30 film_transparent=False format=PNG/RGB output=//frames/frame_`
 2. Eight `STILL scene=N shot=M frame F ...` lines, one per
-   scene, writing `stills\still_s1_0029.png` …
-   `still_s8_2069.png`
+   scene, writing `stills\still_s1_0018.png` …
+   `still_s8_1721.png`
 3. `CAMERA CHECK 27 cameras, distances ... f-stop >= 4.0`
 4. `BUILD OK`
 
@@ -38,7 +39,7 @@ do not render the animation yet.
 ## Step 2 — Check ALL 8 stills (the gate, saves hours)
 
 Open every file in `build_output\trinity_killer\stills\`
-(`still_s1_0029.png` … `still_s8_2069.png`, one mid-shot still
+(`still_s1_0018.png` … `still_s8_1721.png`, one mid-shot still
 per scene). Send all 8 to jeff before the long render. Check:
 
 - **S1 THE MARK** — boy's full face + hair + shoulders in frame,
@@ -64,7 +65,7 @@ per scene). Send all 8 to jeff before the long render. Check:
 
 No still may be a transparent checkerboard, grey, or BW. If any
 scene looks wrong, stop — fixing one camera/light and
-rebuilding is minutes; re-rendering 2238 frames is not.
+rebuilding is minutes; re-rendering 1860 frames is not.
 
 ## Step 3 — (Optional) Look inside the .blend
 
@@ -122,7 +123,7 @@ Assemble a preview mp4 exactly like Step 6, pointing ffmpeg at
 `frames_preview\frame_%04d.png`.
 
 Estimate before committing: time the first ~30 frames, then
-`total ≈ seconds-per-frame × 2238`. If preview is still slow,
+`total ≈ seconds-per-frame × 1860`. If preview is still slow,
 see "Speed checklist" below before blaming the scene.
 
 ### 4b. Build + render the final
@@ -134,9 +135,9 @@ see "Speed checklist" below before blaming the scene.
 
 (`--final` is the default; it is written out so the intent is
 clear. Or in the GUI: **Render → Render Animation**, `Ctrl+F12`;
-`F12` alone renders one frame.) 2238 PNGs land in
+`F12` alone renders one frame.) 1860 PNGs land in
 `build_output\trinity_killer\frames\` as `frame_0001.png` …
-`frame_2238.png`.
+`frame_1860.png`.
 
 ### 4c. Resume an interrupted render (do not re-render done frames)
 
@@ -150,7 +151,7 @@ away. If the render stopped around frame 150:
    **before** `--render-anim`:
 
 ```powershell
-& $blender --background build_output/trinity_killer/trinity_killer.blend -s 151 -e 2238 --render-anim
+& $blender --background build_output/trinity_killer/trinity_killer.blend -s 151 -e 1860 --render-anim
 ```
 
 Replace `151` with your last-complete-frame + 1. Same trick for
@@ -169,7 +170,7 @@ assembly — resume the final sequence with the final .blend.
 - Close other heavy apps (browser with many tabs, games,
   editors) — they compete for GPU/VRAM.
 - Render to an **internal SSD**, not a USB stick/slow HDD;
-  2238 PNGs is a lot of small writes.
+  1860 PNGs is a lot of small writes.
 - Laptop: plug in, set Windows power mode to Best performance,
   and disable sleep for the render duration.
 - Persistent Data is already on in both presets (geometry is
@@ -179,8 +180,8 @@ assembly — resume the final sequence with the final .blend.
 ## Step 5 — Voice-over
 
 The final script is `SCRIPT.md` (same text as `shot_plan.py`
-`VOICE_OVER`): **158 words, ~74.6 s planned** (60.8 s speech at
-2.6 wps + 13.8 s of holds), calm and cold, music far under the
+`VOICE_OVER`): **169 words as spoken, 60.23 s actual take** (timing re-fit,
+VO_TIMING.md; picture 62.0 s with tail hold/fade), calm and cold, music far under the
 voice. For Google AI Studio, paste the **clean block** in
 `SCRIPT.md` §1 with the voice-direction prompt in §2. Do not
 paste the directed version (§3) blind — its `[pause]` markers
@@ -192,14 +193,11 @@ Save the take as:
 build_output\trinity_killer\vo.wav
 ```
 
-(or send the audio to jeff). A real take won't land on exactly
-74.6 s, and that's fine: **timing is re-fit to the actual
-`vo.wav` duration** — adjust shot holds first, then per-shot
-word allocation if a scene runs long, and rebuild so the camera
-markers cut on the real narration. Don't time-stretch the voice
-to fit the plan. Trim any leading/trailing silence (or report
-how much there is) so frame 1 lines up with the first word:
-"You have been marked, and you know it."
+(or send the audio to jeff). Timing has been re-fit to Bruk's actual take (60.23 s):
+scene starts come from its silence gaps (VO_TIMING.md), shot
+proportions within scenes are preserved, total 62.0 s /
+1860 frames. Don't time-stretch the voice. Frame 1 lines up
+with the first word: "You have been marked, and you know it."
 
 ## Step 6 — Assemble the mp4 with ffmpeg
 
@@ -207,19 +205,25 @@ Check ffmpeg exists: `ffmpeg -version`. If not, install it
 (`winget install Gyan.FFmpeg`), reopen the terminal, re-check.
 
 ```powershell
-ffmpeg -framerate 30 -i build_output\trinity_killer\frames\frame_%04d.png -i build_output\trinity_killer\vo.wav -c:v libx264 -pix_fmt yuv420p -r 30 -c:a aac -b:a 192k -shortest build_output\trinity_killer\trinity_killer.mp4
+ffmpeg -framerate 30 -i build_output\trinity_killer\frames\frame_%04d.png -i build_output\trinity_killer\vo.wav -af "loudnorm=I=-16:TP=-1.5:LRA=11,apad" -t 62 -c:v libx264 -pix_fmt yuv420p -r 30 -c:a aac -b:a 192k build_output\trinity_killer\trinity_killer.mp4
 ```
 
 That is: PNG sequence at 30 fps + `vo.wav` → H.264/AAC mp4,
-yuv420p (plays everywhere / uploads cleanly). Play
+yuv420p (plays everywhere / uploads cleanly). `loudnorm`
+normalizes the take (mean −25.2 dB — quiet) to −16 LUFS;
+`apad` + `-t 62` pads audio with silence through the 1.77 s
+tail hold/fade instead of `-shortest` cutting it off. Save
+Bruk's take as `build_output\trinity_killer\vo.wav` first. Play
 `trinity_killer.mp4` end to end: cuts on narration, train
 circles, door closes, cement rises, fade to black + final
 train click into darkness (loop point back to frame 1).
 
 ## Step 7 — Captions
 
-Make `build_output\trinity_killer\captions.srt` from the VO
-text/timing in the bible, then either upload the .srt with the
+`production/trinity_killer/captions.srt` is timed to the
+actual take (VO_TIMING.md). Copy it to
+`build_output\trinity_killer\captions.srt`, then either upload
+the .srt with the
 video (YouTube) or burn it in:
 
 ```powershell
@@ -271,11 +275,11 @@ Work top to bottom; the first mismatch is the bug.
 
 ## Script / voiceover
 
-Final VO is in `SCRIPT.md` (158 words, hook verbatim:
+Final VO is in `SCRIPT.md` (169 words as spoken, hook verbatim:
 "You have been marked, and you know it."). Copy-paste block for
 Google AI Studio + voice direction are there. If Bruk sends an
 audio file instead, save it as `build_output/trinity_killer/vo.wav`
-and timing will be re-fit to its actual duration.
+timing is already re-fit to that take (VO_TIMING.md).
 
 ## Walk fix (frame_0429)
 
