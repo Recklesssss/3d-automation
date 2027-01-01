@@ -568,3 +568,56 @@ radius + side bow, post-smoothing outward projection. Step 12
 also gates surface_deviation_m <= 0.0015,
 armhole_boundary_loops == 0, max_bridge_edge_m <= 0.085.
 Exit: Bruk inspect screenshot, armhole flush, no notch/sliver.
+
+## v15 — modular preset system
+
+Entry: Bruk -- make things modular, copy e.g. square-jawed
+man head code and paste it; systematic version welcome.
+Ordered build:
+1. `presets.py` registry: `presets/*.json` is the registry
+   (drop a file in, it is listed); `MODULES` contract registry
+   generated from measurement enums + head module types;
+   module selection must agree with spec fields or load fails.
+2. Composition: `compose_spec(name, overrides)` deep-merges
+   overrides over the preset spec, `extends` for preset
+   inheritance (cycles rejected), result validated by
+   `measure()` in pure Python. Unknown preset errors list
+   what exists; names are path-safe.
+3. Head module params `spec["head"]` {jaw, chin, cheek, brow}
+   bounded scale factors in `measurements.HEAD_SHAPE_BOUNDS`,
+   applied to jaw/chin/cheek/brow measurements with silhouette
+   caps; builder unchanged (already consumed those dims).
+4. First presets: square_jawed_man, round_face_woman,
+   elder_man, child_hoodie (board examples as data).
+5. CLI `--preset name` in blender_build (alone, or with
+   `--spec overrides.json` deep-merged over it); legacy
+   `--spec` alone unchanged. Contract doc: MODULES.md.
+6. Tests (`tests/test_presets.py`): registry/load, unknown
+   preset, deep-merge + no mutation, extends, bad override
+   fails pure, square jaw wider than round (normalised),
+   head bounds/defaults, CLI parsing + builder wiring.
+
+Exit: Bruk builds `--preset square_jawed_man`, screenshot;
+new HUNTED predator = new preset JSON, zero new code.
+Gait/hands/timing locked.
+
+
+## v16 — mobility modules + elder woman
+
+Entry: Bruk -- lineup needs one more old woman, a disabled man
+in a wheelchair, and a woman with a cane.
+1. `spec["mobility"]` none/wheelchair/cane in measurements
+   (validated enum, default none); registered as modules
+   `mobility/none|wheelchair|cane` driving the spec field.
+2. `mobility.py` (pure): seated/cane joint targets via two-bone
+   IK (segment lengths preserved), wheelchair dims (seat under
+   pelvis, wheels/casters on ground, footrests under feet,
+   hands on push rims), cane dims (handle at hip, tip grounded).
+3. Builder step 10: pose bones to targets (torso drop+lean as
+   rigid rest-matrix transform, limbs parent-first), build
+   stylized props; step 12 gates `mobility_audit`, props exempt
+   from rigged check. Gait/hand geometry untouched.
+4. Presets: `elder_woman` (bun, glasses, purple cardigan, long
+   skirt -- board), `wheelchair_man`, `cane_woman`.
+Exit: Bruk builds the three presets, screenshots seated pose /
+cane grip / elder woman; 200 tests.
