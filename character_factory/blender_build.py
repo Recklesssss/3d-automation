@@ -16,13 +16,16 @@ Design rules honoured here:
 * Every dimension comes from measurements.py / wardrobe.py. This file
   contains shape *profiles* (e.g. head ring scale factors) but no body
   measurements of its own.
-* Garments are EXTRACTED from our own skin meshes (v11, the
-  pro duplicate-faces workflow itself): skin faces selected by
-  region, duplicated, offset along normals by named ease,
-  Solidify thickness, skin vertex weights copied verbatim,
-  covered skin masked. Detail pieces with no skin under them
-  (collar/yoke/lapels/pockets/stitch/belt/hood/skirt) remain
-  measured lofts. Never a foreign mesh.
+* Garments are reusable CLOTH (v12, Sebastian Lague RPG E06
+  artist workflow via character_factory/cloth.py): select skin
+  faces, Shift+D/P duplicate-separate, Alt+S fatten along
+  normals, smooth vertices, flatten hem/waist/neck/cuff rings,
+  extrude rim inward to bridge to the body, local ease at
+  armpit/shoulder/front/back/crotch, inherited weights with
+  retargeted brim weights, covered body shrunk by shape key
+  and masked. No shoulder-yoke lumps, no box pockets. Small
+  detail (collar/stitch/belt/hood) stays subordinate. Never a
+  foreign mesh.
 * Steps run in plan.PLAN order and print "STEP nn <id>" so the build
   log can be audited against the plan.
 
@@ -126,6 +129,8 @@ from character_factory.measurements import (detail_density,  # noqa: E402
                                             shading_policy)
 from character_factory.inspect_garments import (  # noqa: E402
     inspect_garment_plan, inspect_modifier_kept, parse_build_args)
+from character_factory.cloth import (  # noqa: E402
+    build_cloth_piece, cloth_audit, shrink_covered_points)
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
@@ -134,17 +139,15 @@ from character_factory.wardrobe import (  # noqa: E402
     FOREARM_PROFILE, MASK_KEEP_RING,
     NOSTRIL_PROJECTION_RATIO,
     NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO,
-    SHOULDER_YOKE_LAYER_OFFSET,
     SLEEVE_ENDS,
     UPPER_ARM_PROFILE, belt_visible,
     detail_features, glasses_layout, hair_surface_points,
     arm_skin_radius, leg_skin_radius, leg_stations,
     outer_collar_points,
-    pocket_points, shoulder_yoke_stations,
-    copy_vertex_weights, covered_skin_mask,
-    extraction_ease_at, face_centroid_in_region,
+    pocket_points,
+    covered_skin_mask,
     garment_extraction_audit, garment_extraction_plan,
-    garment_shell_audit, offset_along_normal, pose_stress_audit,
+    garment_shell_audit, pose_stress_audit,
     skin_torso_rings, skin_torso_stations,
     torso_skin_weights_at, wardrobe_for)
 
@@ -1091,88 +1094,66 @@ def _skin_vertex_weights(obj):
     return per_vertex
 
 
+def _skin_mesh_data(ctx, name):
+    """World-space skin mesh for cloth.py duplicate-faces."""
+    src = ctx["objects"].get(name)
+    if src is None or getattr(src, "type", None) != "MESH":
+        raise RuntimeError(f"cloth skin source {name} missing")
+    matrix = src.matrix_world
+    try:
+        normal_matrix = matrix.to_3x3().inverted().transposed()
+    except Exception:
+        normal_matrix = matrix.to_3x3()
+    vertices, normals = [], []
+    for vertex in src.data.vertices:
+        point = matrix @ vertex.co
+        normal = normal_matrix @ vertex.normal
+        if normal.length <= 1e-9:
+            normal = Vector((point.x, point.y, 0.0))
+        vertices.append(tuple(point))
+        normals.append(tuple(normal))
+    return {
+        "vertices": vertices,
+        "normals": normals,
+        "faces": [tuple(poly.vertices)
+                  for poly in src.data.polygons],
+        "weights": _skin_vertex_weights(src),
+    }
+
+
 def _extract_garment(ctx, piece, material):
-    """Duplicate actual skin faces into a garment (v11).
+    """Build one garment by the reusable artist cloth pipeline.
 
-    The artist method, literally: for each source skin object,
-    select polygons whose centroid falls in the piece region
-    (wardrobe.face_centroid_in_region -- openings are faces NOT
-    selected), duplicate those polygons into a new object,
-    offset each duplicated vertex along its skin vertex normal
-    by the piece ease (Alt+S), Solidify 3mm, and copy the skin
-    vertex weights verbatim (copy_vertex_weights). No loft, no
-    invented rings: topology, silhouette and deformation are
-    the skin's own, pushed out by measured ease. Fails loudly
-    on an empty selection -- never silently falls back to a
-    calculated shell (that was v10, and Bruk called it).
+    cloth.build_cloth_piece does the literal steps on our own
+    skin meshes: select faces in the region, duplicate/separate,
+    Alt+S fatten along normals (local intersection ease), smooth
+    vertices, flatten rings, extrude rim inward to bridge to the
+    body, inherit weights and retarget brim weights. Here we
+    only assign material, Solidify thickness, and rig it. Fails
+    loudly on an empty selection -- no loft fallback.
     """
-    verts, faces, weight_sources = [], [], []
-    face_count = 0
-    for source in piece["sources"]:
-        src = ctx["objects"].get(source["object"])
-        if src is None or getattr(src, "type", None) != "MESH":
-            raise RuntimeError(
-                f"extraction source {source['object']} missing "
-                f"for {piece['name']}")
-        mesh = src.data
-        # Skin objects sit at the origin under the armature, but
-        # transform properly anyway (defensive, Blender 5.1).
-        matrix = src.matrix_world
-        try:
-            normal_matrix = matrix.to_3x3().inverted().transposed()
-        except Exception:
-            normal_matrix = matrix.to_3x3()
-        skin_weights = _skin_vertex_weights(src)
-        remap = {}
-
-        def duplicated_vertex(index):
-            if index not in remap:
-                vertex = mesh.vertices[index]
-                point = matrix @ vertex.co
-                normal = normal_matrix @ vertex.normal
-                if normal.length <= 1e-9:
-                    # Degenerate normal: fall back to radial
-                    # from the body axis so ease still applies.
-                    normal = Vector((point.x, point.y, 0.0))
-                ease = extraction_ease_at(
-                    piece, source, tuple(point))
-                remap[index] = len(verts)
-                verts.append(offset_along_normal(
-                    tuple(point), tuple(normal), ease))
-                weight_sources.append((skin_weights, index))
-            return remap[index]
-
-        for poly in mesh.polygons:
-            center = matrix @ poly.center
-            if not face_centroid_in_region(
-                    tuple(center), source["region"]):
-                continue
-            faces.append(tuple(
-                duplicated_vertex(i) for i in poly.vertices))
-            face_count += 1
-    if not faces:
-        raise RuntimeError(
-            f"extraction selected no skin faces for "
-            f"{piece['name']} -- region/topology mismatch")
-    obj = make_custom_mesh(ctx, piece["name"], verts, faces)
+    skin_meshes = {
+        source["object"]: _skin_mesh_data(ctx, source["object"])
+        for source in piece["sources"]}
+    cloth = build_cloth_piece(piece, skin_meshes, ctx["m"])
+    obj = make_custom_mesh(ctx, piece["name"], cloth["vertices"],
+                           cloth["faces"])
     _solidify(obj)
-    # Weight transfer: verbatim copies of the skin weights.
-    per_vertex = []
-    for skin_weights, index in weight_sources:
-        per_vertex.extend(copy_vertex_weights(
-            skin_weights, [index]))
-    plan_weights(ctx, obj, per_vertex)
+    plan_weights(ctx, obj, cloth["weights"])
     apply_rig(ctx, obj)
     ctx["material_of"][obj.name] = material
-    ctx.setdefault("extracted_garments", {})[piece["name"]] = {
-        "sources": [s["object"] for s in piece["sources"]],
-        "faces": face_count, "verts": len(verts),
-        "ease_m": piece["ease"],
-        "ease_profile": piece.get("ease_profile")}
-    print(f"    extracted {piece['name']}: {face_count} skin "
-          f"faces from "
-          f"{[s['object'] for s in piece['sources']]} "
-          f"ease={piece['ease'] * 1000:.1f}mm")
+    stats = dict(cloth["stats"])
+    stats["ease_m"] = piece["ease"]
+    stats["ease_profile"] = piece.get("ease_profile")
+    # Back-compat keys for step-12 extraction gate/report.
+    stats["faces"] = stats["source_faces"]
+    stats["verts"] = stats["source_verts"]
+    ctx.setdefault("extracted_garments", {})[piece["name"]] = stats
+    print(f"    cloth {piece['name']}: {stats['source_faces']} "
+          f"skin faces duplicated, smoothed "
+          f"{stats['smooth_iterations']}x, rim "
+          f"{stats['rim_verts']} verts, flattened "
+          f"{stats['flattened_rings']}")
     return obj
 
 
@@ -1196,7 +1177,7 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
     the shoulder to the cuff fraction for `kind`, offset along
     normals by sleeve ease, weights copied from the arm skin.
     The shoulder cap faces are included, so the tube is closed
-    at the deltoid where it meets torso + shoulder yoke; the
+    at the deltoid where it meets torso cloth; the
     cuff opening is the region boundary fraction. r_top /
     r_elbow / r_end / band_h now only size the stitch detail
     ring (kept loft detail) -- the sleeve body is skin faces.
@@ -1240,60 +1221,23 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
     return obj
 
 
-def _shoulder_yoke(ctx, side, sign, layer_offset, material,
-                   name):
-    """Torso-anchored shoulder bridge (frame_0001 fix).
-
-    Loft along X from inside the collar/slope ring to past the
-    shoulder joint, overlapping torso slope medially and sleeve
-    cap laterally. Elliptical YZ sections from
-    wardrobe.shoulder_yoke_stations: top clears the skin
-    shoulder line by ease + layer offset at every station,
-    weights graduate chest/neck -> upper-arm (<= 0.60), so the
-    bridge covers the trapezius in A-pose AND relaxed pose --
-    no skin shoulder-blade gap, no peaked cap rim.
-    """
-    m = ctx["m"]
-    stations = shoulder_yoke_stations(m, layer_offset)
-    sections = []
-    weights = []
-    bones = {"upper": f"upper_arm.{side}",
-             "clav": f"clavicle.{side}",
-             "chest": "chest", "neck": "neck"}
-    for st in stations:
-        sections.append((Vector((sign * st["x"], 0, st["z"])),
-                         st["half_depth"], st["half_height"],
-                         Vector((0, 1, 0)), Vector((0, 0, 1))))
-        weights.append({bones[k]: w
-                        for k, w in st["weights"].items()})
-    obj, ring_idx = make_loft(ctx, name, sections,
-                              _density(ctx)["garment_sides"],
-                              cap_start=True, cap_end=True)
-    _solidify(obj)
-    plan_weights(ctx, obj, ring_weights(ring_idx, weights,
-                                        len(obj.data.vertices)))
-    apply_rig(ctx, obj)
-    ctx["material_of"][obj.name] = material
-    return obj
-
-
 def _outer_panel(ctx, outer, side, sign):
     """One open front panel EXTRACTED from torso skin (v11).
 
     Duplicates this side's torso faces hem -> neckline at
     jacket ease, excluding the front-opening wedge (faces not
     selected = the V cut, inner tee shows through) and the
-    other half (back-centre seam where panels meet). Weights
-    copied from the torso skin. Lapel/front band below remains
-    a measured detail strip on the extracted panel edge.
+    other half (back-centre seam where panels meet). Cloth
+    finishing (smooth/flatten/rim bridge) is cloth.py. Only a
+    jacket gets a slim lapel detail; hoodie/cardigan front edge
+    is the cloth rim itself, no loft band dominating it.
     """
     m = ctx["m"]
     _extract_garment(
         ctx, _extraction_piece(ctx, f"OuterPanel.{side}"), "top")
-
-    # Lapel (jacket, upper rings) / front band (hoodie, cardigan):
-    # a folded strip along the front edge, offset outward.
-    start = 4 if outer.style == "jacket_tee" else 0
+    if outer.style != "jacket_tee":
+        return
+    start = 4
     verts, faces, rows = [], [], []
     for ring, opening in zip(outer.rings[start:],
                              outer.opening_half_widths[start:]):
@@ -1309,7 +1253,7 @@ def _outer_panel(ctx, outer, side, sign):
     for r in range(len(rows) - 1):
         faces.append((rows[r][0], rows[r][1],
                       rows[r + 1][1], rows[r + 1][0]))
-    label = "Lapel" if outer.style == "jacket_tee" else "FrontBand"
+    label = "Lapel"
     strip = make_custom_mesh(ctx, f"{label}.{side}", verts, faces)
     _solidify(strip)
     per_vertex = [dict() for _ in verts]
@@ -1345,11 +1289,12 @@ def _stitch_band(ctx, name, z, half_w, half_d, material="stitch"):
 def _apply_covered_skin_mask(ctx):
     """Hide skin the garments cover (pro masking, v10).
 
-    Mask modifier + covered_by_garment vertex group per skin
-    object, ranges from wardrobe.covered_skin_mask (one ring of
-    skin kept inside collar/cuff/hem edges). Covered skin cannot
-    poke through cloth it no longer renders under; garment
-    openings (collar, cuff, hem, skirt) still show skin.
+    Artist covered-body handling, both halves: Mask modifier +
+    covered_by_garment vertex group per skin object (one ring
+    kept inside collar/cuff/hem edges) AND a ClothShrink shape
+    key pulling covered skin inward under the cloth, so edge
+    intersections disappear instead of poking through. Garment
+    openings (collar, cuff, hem, skirt) still show real skin.
 
     CRITICAL (Bruk v10 screenshot, grey-cone forearms/shins):
     Blender's Mask SHOWS the vertex group by default and hides
@@ -1360,7 +1305,11 @@ def _apply_covered_skin_mask(ctx):
     """
     m = ctx["m"]
     spec = covered_skin_mask(m)
+    if ctx.get("covered_skin_done"):
+        return
+    ctx["covered_skin_done"] = True
     ctx["masked_skin"] = {}
+    ctx["cloth_shrink_verts"] = {}
 
     def frac_along(point, a, b):
         axis = Vector(b) - Vector(a)
@@ -1377,6 +1326,18 @@ def _apply_covered_skin_mask(ctx):
             return
         group = obj.vertex_groups.new(name="covered_by_garment")
         group.add(indices, 1.0, "REPLACE")
+        # ClothShrink shape key (artist step): covered verts
+        # pulled inward along normals; exposed verts unchanged.
+        if obj.data.shape_keys is None:
+            obj.shape_key_add(name="Basis")
+        shrink_key = obj.shape_key_add(name="ClothShrink")
+        points = [tuple(v.co) for v in obj.data.vertices]
+        normals = [tuple(v.normal) for v in obj.data.vertices]
+        for i, point in enumerate(shrink_covered_points(
+                points, normals, indices)):
+            shrink_key.data[i].co = Vector(point)
+        shrink_key.value = 1.0
+        ctx["cloth_shrink_verts"][name] = len(indices)
         mod = obj.modifiers.new(name="CoveredSkinMask", type="MASK")
         mod.vertex_group = group.name
         # Group = covered skin to HIDE; Mask shows the group
@@ -1417,7 +1378,8 @@ def _apply_covered_skin_mask(ctx):
                 mask_object(f"Shin.{side}", lambda pt, a=knee, b=ankle:
                             frac_along(pt, a, b)
                             <= leg["shin_max_frac"])
-    print(f"    covered skin masked: {ctx['masked_skin']}")
+    print(f"    covered skin masked+shrunk: "
+          f"{ctx['masked_skin']}")
 
 
 def step_07_top(ctx):
@@ -1447,8 +1409,6 @@ def step_07_top(ctx):
 
     if top.outer is None:
         for side, sign in (("L", 1), ("R", -1)):
-            _shoulder_yoke(ctx, side, sign, 0.0, "top",
-                           f"ShoulderYoke.{side}")
             _sleeve(ctx, side, sign, "short", tee.sleeve_radius_top,
                     tee.sleeve_radius_hem, tee.sleeve_radius_hem,
                     tee.sleeve_hem_band, "top")
@@ -1457,12 +1417,7 @@ def step_07_top(ctx):
 
     outer = top.outer
     for side, sign in (("L", 1), ("R", -1)):
-        _shoulder_yoke(ctx, side, sign, 0.0, "inner_top",
-                       f"InnerShoulderYoke.{side}")
         _outer_panel(ctx, outer, side, sign)
-        _shoulder_yoke(ctx, side, sign,
-                       SHOULDER_YOKE_LAYER_OFFSET,
-                       "top", f"ShoulderYoke.{side}")
         kind = ("three_quarter" if outer.style == "cardigan"
                 else outer.sleeve_style)  # v9 full/rolled
         _sleeve(ctx, side, sign, kind, outer.sleeve_radius_top,
@@ -1501,11 +1456,8 @@ def step_07_top(ctx):
                         (0.006, 0.004, 0.007))
                     _detail(ctx, tooth.name, tooth, "metal",
                             _torso_weights(m, z) and "chest")
-                pocket = make_box(
-                    ctx, "ChestPocket",
-                    (m.chest_width * 0.30, -(m.chest_depth / 2 + 0.016),
-                     m.z_chest + 0.015), (0.075, 0.010, 0.085))
-                _detail(ctx, pocket.name, pocket, "top", "chest")
+                # Flat pocket suggestion: stitch outline only,
+                # no protruding box on the cloth (v12).
                 _strip(ctx, "ChestPocketStitch", [
                     (m.chest_width * 0.30 - 0.034,
                      -(m.chest_depth / 2 + 0.022), m.z_chest + 0.055),
@@ -1549,8 +1501,8 @@ def step_07_top(ctx):
     # v9: ends tucked onto panel slope edge, slimmer tube — no
     # floating black chunks at the neck sides.
     collar_pts = outer_collar_points(m, outer)
-    arc_pts = [(pt, 0.010 if i in (0, len(collar_pts) - 1) else 0.013,
-                0.008 if i in (0, len(collar_pts) - 1) else 0.010)
+    arc_pts = [(pt, 0.007 if i in (0, len(collar_pts) - 1) else 0.009,
+                0.006 if i in (0, len(collar_pts) - 1) else 0.007)
                for i, pt in enumerate(collar_pts)]
     collar, collar_rings = tapered_tube(
         ctx, "OuterCollar", arc_pts, Vector((0, 0, 1)),
@@ -1562,26 +1514,26 @@ def step_07_top(ctx):
     ctx["material_of"]["OuterCollar"] = "top"
 
     if outer.style == "hoodie":
-        # Hood mass resting behind neck/shoulders + side pockets.
+        # Small flat hood resting low behind neck/shoulders.
         hood = make_ellipsoid(
             ctx, "Hood",
-            (0, m.head_depth * 0.46, m.z_neck_base - 0.015),
+            (0, m.head_depth * 0.42, m.z_neck_base - 0.040),
             (outer.hood_half_width, outer.hood_half_depth,
              outer.hood_height / 2))
         plan_weights(ctx, hood, uniform_weights(hood, "chest"))
         apply_rig(ctx, hood)
         ctx["material_of"]["Hood"] = "top"
+        # Pocket welts: flat diagonal stitch strips on the
+        # panels, never box pockets stuck onto cloth (v12).
         for side, sign in (("L", 1), ("R", -1)):
-            pocket = make_box(
-                ctx, f"HoodiePocket.{side}",
-                (sign * (outer.opening_half_widths[1]
-                         + outer.pocket_width / 2 + 0.008),
-                 -(m.hip_depth / 2 + 0.014), outer.pocket_z),
-                (outer.pocket_width, 0.014, outer.pocket_height))
-            plan_weights(ctx, pocket,
-                         uniform_weights(pocket, "hips"))
-            apply_rig(ctx, pocket)
-            ctx["material_of"][pocket.name] = "top"
+            x0 = outer.opening_half_widths[1] + 0.012
+            _strip(ctx, f"PocketWelt.{side}", [
+                (sign * x0, -(m.hip_depth / 2 + 0.020),
+                 outer.pocket_z + outer.pocket_height * 0.35),
+                (sign * (x0 + outer.pocket_width),
+                 -(m.hip_depth / 2 + 0.016),
+                 outer.pocket_z - outer.pocket_height * 0.20)],
+                0.0022, "stitch_light", "hips")
     print(f"    top_style={top.style} tucked={tee.tucked} "
           f"sleeve_len={top.sleeve_length:.3f}")
 
@@ -2376,8 +2328,7 @@ def step_11_materials(ctx):
             except Exception:
                 pass
         is_box = obj.name.startswith(
-            ("ZipperTooth", "BeltBuckle", "BeltLoop", "ChestPocket",
-             "HoodiePocket"))
+            ("ZipperTooth", "BeltBuckle", "BeltLoop"))
         for poly in obj.data.polygons:
             poly.use_smooth = not (is_box and policy["box_flat"])
         op = getattr(bpy.ops.object, "shade_smooth_by_angle", None)
@@ -2492,6 +2443,10 @@ def step_12_validate(ctx):
         # v11 true extraction: plan audit + actual duplicated
         # skin-face counts recorded by _extract_garment.
         "garment_extraction": garment_extraction_audit(m),
+        # v12 reusable cloth: artist steps + silhouette audit,
+        # per-piece finishing stats, covered-body shrink verts.
+        "cloth": cloth_audit(m),
+        "cloth_shrink_verts": ctx.get("cloth_shrink_verts", {}),
         "extracted_garments": ctx.get("extracted_garments", {}),
         "pose_stress_clearance_m": pose_stress_audit(m),
         "masked_skin_verts": ctx.get("masked_skin", {}),
@@ -2549,6 +2504,22 @@ def step_12_validate(ctx):
         and set(extracted) == set(extraction["piece_names"])
         and all(info["faces"] > 0 and info["verts"] > 0
                 for info in extracted.values()))
+    # v12 cloth gate: every piece smoothed + rim-bridged,
+    # covered body shrunk, no yoke/box-pocket loft dominance.
+    report["cloth_ok"] = (
+        bool(extracted)
+        and all(info.get("rim_verts", 0) > 0
+                and info.get("rim_faces", 0) > 0
+                and info.get("smooth_iterations", 0) > 0
+                and info.get("curvature_after", 1e9)
+                <= info.get("curvature_before", 0.0) * 1.01
+                for info in extracted.values())
+        and bool(report["cloth_shrink_verts"])
+        and not any("ShoulderYoke" in name
+                    or name.startswith(("HoodiePocket",
+                                        "ChestPocket"))
+                    and not name.startswith("ChestPocketStitch")
+                    for name in ctx["objects"]))
     report["garment_shell_ok"] = (
         shell["tee_shell_clearance_m"] > CLOTH_THICKNESS
         and shell["bottom_shell_clearance_m"] > CLOTH_THICKNESS
@@ -2561,7 +2532,8 @@ def step_12_validate(ctx):
         and bool(report["masked_skin_verts"]))
     if (not report["height_ok"] or not report["clearance_ok"]
             or not report["garment_shell_ok"]
-            or not report["garment_extraction_ok"]):
+            or not report["garment_extraction_ok"]
+            or not report["cloth_ok"]):
         raise RuntimeError(f"validation failed: {report}")
 
 
