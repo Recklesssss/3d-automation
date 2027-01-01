@@ -416,8 +416,11 @@ class V4FaceTests(unittest.TestCase):
                         adult.jaw_half_width / adult.head_width)
 
     def test_expression_presets_valid_and_distinct(self):
-        self.assertEqual(set(EXPRESSIONS), {"neutral", "smile", "angry",
-                                            "sad", "surprised"})
+        # v17 board Expressions x8.
+        self.assertEqual(set(EXPRESSIONS),
+                         {"neutral", "smile", "angry", "sad",
+                          "surprised", "fear", "disgust",
+                          "determined"})
         for name, preset in EXPRESSIONS.items():
             m = measure({**ADULT, "expression": name})
             self.assertEqual(m.expression, name)
@@ -777,7 +780,7 @@ class V7OutfitTests(unittest.TestCase):
         for length in SKIRT_LENGTHS:
             measure({**ADULT, "bottom_style": "skirt",
                      "skirt_length": length})
-        for bad in ({"top_style": "suit"}, {"bottom_style": "tights"},
+        for bad in ({"top_style": "tuxedo"}, {"bottom_style": "tights"},
                     {"skirt_length": "mini"}, {"tucked": "yes"}):
             with self.assertRaises(ValueError, msg=str(bad)):
                 measure({**ADULT, **bad})
