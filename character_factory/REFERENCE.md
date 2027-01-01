@@ -1187,9 +1187,7 @@ Exact modifications:
 - Density/shading: BOARD_DENSITY torso/garment/head/hair 18,
   limbs 12, hair rings 7, tube 8, ellipsoid 14x8, face_detail
   1, hair grooves 3. Board shading = smooth-by-angle 55deg
-  (small facets, soft value steps -- board reference), not
-  flat Lego (v18) and not 32-side smooth tubes (v17). Cloth
-  smoothing piece 2 / seam 3.
+  Cloth smoothing piece 2 / seam 3.
 - Head (head.py): 18 stations (adds front_inner, oblique_front
   cheek fullness, back_oblique) x 15 rings (adds jaw_body on
   the chin->angle diagonal, muzzle_low, cheek_hollow,
@@ -1200,20 +1198,7 @@ Exact modifications:
   (chin factor 0.80 board + 0.88 box); front stations step
   back in stages (no flat front wall); lips forward of chin,
   forehead slopes back from brow shelf.
-- Features (board-only factors in measurements, smooth legacy
-  untouched): mouth ~0.40 head width, nose ~0.20, brow width
-  x0.86 / thickness x0.72 + tapered tube radii, eyes wider
-  almond 9-point lid curve (not diamond), nose wedge sections
-  narrower, lips slimmer with muzzle-curved corners.
-- Hair: hairline raised/shaped (front 0.83, temple recess
-  0.76), swept width 1.05, volume 0.15 -- swept mass with a
-  hairline, not a helmet.
 
-Verification: test_head_bones v20 (15 rings/18 stations, chin
-narrow vs jaw, jaw diagonal, front step-back, mouth/nose/brow
-ratios, profile steps) + test_style_mode v20 density/shading
-+ full suite. Visual gate: Bruk board_man front + side +
-three-quarter vs board close-up.
 
 ## v21 — Subdivided-cube head (Lague)
 
@@ -1227,3 +1212,20 @@ subdiv, proportional drags, mirror. Rings abandoned.
 - Features sample deformed mesh (surface_y_at). Smooth-by-
   angle 55deg. Legacy/Trinity/gait/hands untouched. Audit
   board_man: symmetry 0, cheek 0.104, jaw 0.093, chin 0.027.
+
+## v22 — Faceted cage head + shoulder layer fix
+
+Bruk v21: smooth blob, tiny mouth, wedge nose, helmet
+hair, white shoulder patches, weak jaw.
+- Head = 98v/96f cage, NO final subdiv; flat shading head/
+  hair only (flat_objects), cloth smooth-by-angle 55deg.
+  Stronger jaw/masseter/cheek/brow/socket/muzzle pulls,
+  side_taper hollow, chin box wider (0.32x cheek).
+- Mouth 0.40x head but corners were buried 7mm (centre-y
+  seating): lips now sample surface at own x, fuller.
+  Nose base 0.245x head, wider sections; brows thicker.
+- Hair 12 sides x 5 rings, flat, grooves 2: large facets.
+- Shoulder patches root cause: inner sleeve ease 6.5mm vs
+  outer 10mm = 0.5mm clearance after Solidify. Inner 4.5mm,
+  outer 13mm; layer_clearance_audit gates >=3mm layer
+  clearance in step 12 (sleeve 5.5mm, torso >=3mm).
