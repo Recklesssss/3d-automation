@@ -1493,6 +1493,78 @@ def covered_skin_mask(m: Measurements) -> dict:
     }
 
 
+def covered_skin_mask_audit(m: Measurements) -> dict:
+    """Mask bounds vs garment edges, in metres (v10.1).
+
+    Bruk's v10 screenshot: grey cones where forearms/shins
+    should be. The spec bounds were right; the builder forgot
+    Mask.invert_vertex_group, and Blender's Mask SHOWS the
+    vertex group by default -- so it kept the covered skin and
+    hid everything exposed. This audit pins the intended
+    semantics numerically: every mask boundary stops exactly
+    MASK_KEEP_RING inside its garment edge (cuff/hem/collar),
+    and the skin beyond each edge stays exposed (forearm past
+    a rolled cuff, shin below shorts, ankle below jeans).
+    The builder test pins invert_vertex_group=True to match.
+    """
+    top, bottom = top_spec(m), bottom_spec(m)
+    mask = covered_skin_mask(m)
+    end_segment, end_frac = SLEEVE_ENDS[mask["sleeve_kind"]]
+    arm, leg = mask["arm"], mask["leg"]
+    if end_segment == "upper":
+        arm_keep = (end_frac - arm["upper_max_frac"]) \
+            * m.upper_arm_length
+        exposed_forearm = m.forearm_length  # mask never reaches it
+        exposed_upper = (1.0 - arm["upper_max_frac"]) \
+            * m.upper_arm_length
+    else:
+        arm_keep = (end_frac - arm["fore_max_frac"]) \
+            * m.forearm_length
+        exposed_forearm = (1.0 - arm["fore_max_frac"]) \
+            * m.forearm_length
+        exposed_upper = 0.0  # sleeve covers the whole upper arm
+    if bottom.style == "jeans":
+        hem_frac = 1.0 - (bottom.hem_z - m.z_ankle) / max(
+            1e-9, m.z_knee - m.z_ankle)
+        leg_keep = (hem_frac - leg["shin_max_frac"]) \
+            * m.shin_length
+        exposed_shin = (1.0 - leg["shin_max_frac"]) \
+            * m.shin_length
+        exposed_thigh = 0.0
+    elif bottom.style == "shorts":
+        hem_frac = ((m.joint_hip[2] - bottom.hem_z)
+                    / max(1e-9, m.joint_hip[2] - m.joint_knee[2]))
+        leg_keep = (hem_frac - leg["thigh_max_frac"]) \
+            * m.thigh_length
+        exposed_shin = m.shin_length  # mask never reaches it
+        exposed_thigh = (1.0 - leg["thigh_max_frac"]) \
+            * m.thigh_length
+    else:  # skirt
+        leg_keep = leg["skirt_hem_z"] - bottom.hem_z
+        # Shin skin below the mask boundary stays visible.
+        exposed_shin = max(
+            0.0, min(m.shin_length,
+                     leg["skirt_hem_z"] - m.joint_ankle[2]))
+        exposed_thigh = max(
+            0.0, min(m.thigh_length,
+                     leg["skirt_hem_z"] - m.joint_knee[2]))
+    return {
+        "sleeve_kind": mask["sleeve_kind"],
+        "bottom_style": bottom.style,
+        "arm_keep_ring_m": arm_keep,
+        "leg_keep_ring_m": leg_keep,
+        "collar_keep_ring_m": top.inner.neckline_z
+            - mask["torso_z"][1],
+        "crotch_keep_ring_m": mask["torso_z"][0]
+            - bottom.crotch_z,
+        "exposed_upper_arm_m": exposed_upper,
+        "exposed_forearm_m": exposed_forearm,
+        "exposed_thigh_m": exposed_thigh,
+        "exposed_shin_m": exposed_shin,
+        "arm": dict(arm), "leg": dict(leg),
+    }
+
+
 def _station_weight_diff(stations, skin_weights_of) -> float:
     """Max |garment weight - skin weight| over matched stations."""
     worst = 0.0
@@ -1585,6 +1657,7 @@ def garment_shell_audit(m: Measurements) -> dict:
             r.z for r in bottom_shell_rings(m, bottom)),
         "skin_station_zs": tuple(r.z for r in skin),
         "mask": mask,
+        "mask_audit": covered_skin_mask_audit(m),
     }
 
 
