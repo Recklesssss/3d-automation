@@ -39,9 +39,11 @@ import os
 import re
 
 from character_factory.measurements import (
-    ACCESSORIES, BOTTOM_STYLES, EXPRESSIONS, FACIAL_HAIR_STYLES,
-    HAIR_STYLES, HEAD_SHAPE_BOUNDS, MOBILITY_STYLES,
-    TOP_STYLES, measure)
+    ACCESSORIES, BODY_TYPES, BOTTOM_STYLES, BROW_TYPES,
+    EXPRESSIONS, EYE_TYPES, FACE_TYPES, FACIAL_HAIR_STYLES,
+    HAIR_STYLES, HEAD_SHAPE_BOUNDS, LIGHTING_PRESETS,
+    MATERIAL_PRESETS, MOBILITY_STYLES, NOSE_TYPES,
+    PALETTE_NAMES, TOP_STYLES, measure)
 
 PRESET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "presets")
@@ -82,7 +84,16 @@ for _kind, _styles, _field in (
         ("expression", tuple(EXPRESSIONS), "expression"),
         ("top", TOP_STYLES, "top_style"),
         ("bottom", BOTTOM_STYLES, "bottom_style"),
-        ("mobility", MOBILITY_STYLES, "mobility")):
+        ("mobility", MOBILITY_STYLES, "mobility"),
+        # v17 Customization Board panels.
+        ("face", tuple(FACE_TYPES), "face_type"),
+        ("nose", tuple(NOSE_TYPES), "nose_type"),
+        ("brow", tuple(BROW_TYPES), "brow_type"),
+        ("eye", tuple(EYE_TYPES), "eye_type"),
+        ("body", tuple(BODY_TYPES), "body_type"),
+        ("palette", PALETTE_NAMES, "palette"),
+        ("material", MATERIAL_PRESETS, "material_preset"),
+        ("lighting", LIGHTING_PRESETS, "lighting_preset")):
     for _style in _styles:
         MODULES[f"{_kind}/{_style}"] = _module(
             _kind, f"{_kind} style {_style!r}", spec_field=_field)
