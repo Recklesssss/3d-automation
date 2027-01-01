@@ -1369,7 +1369,7 @@ def step_11_materials(ctx):
         is_box = obj.name.startswith(
             ("ZipperTooth", "BeltBuckle", "BeltLoop"))
         for poly in obj.data.polygons:
-            # v18 board: flat facets -- use_smooth False everywhere.
+            # v20 board: smooth + wide angle threshold (soft steps).
             poly.use_smooth = policy["use_smooth"] and not (
                 is_box and policy["box_flat"])
         if policy["flat"]:
@@ -1386,10 +1386,12 @@ def step_11_materials(ctx):
         except Exception:
             pass  # plain smooth fallback
     _add_studio_lighting(ctx)
-    if policy["flat"]:
+    if policy.get("board"):
         print(f"    materials applied to "
               f"{len(ctx['material_of'])} objects; "
-              f"FLAT shading (board style, no smooth-by-angle)")
+              f"board smooth-by-angle "
+              f"{policy['smooth_by_angle_deg']}deg "
+              f"on {smoothed} meshes (small facets, soft steps)")
     else:
         print(f"    materials applied to "
               f"{len(ctx['material_of'])} objects; "
