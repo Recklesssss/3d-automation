@@ -3,8 +3,10 @@
 Usage (repo root):
     blender --background --factory-startup --python \
         production/trinity_killer/build_scenes.py -- \
-        --out build_output/trinity_killer
+        --out build_output/trinity_killer --stills
     ... add --horizontal for 1920x1080 instead of 1080x1920.
+    --stills also renders frame 1 + an arcade frame to stills/
+    as immediate proof the render pipeline works.
 
 Design: ONE .blend, ONE timeline. The 8 sets are built side by
 side along +X (40 m apart, local lights only — no sun, so sets do
@@ -48,6 +50,11 @@ POSE_ARM_DOWN_DEG = 44.0
 TIMELINE = sp.timeline()
 SHOT = {e["index"]: e for e in TIMELINE}
 TOTAL_FRAMES = TIMELINE[-1]["end_frame"]
+# Proof stills: frame 1 (THE MARK face) + mid arcade-wide shot.
+STILL_FRAMES = (1, TIMELINE[2]["start_frame"] + 30)
+# Relative to the saved .blend (// = blend folder) so the output
+# path stays portable when the folder moves.
+RENDER_FILEPATH = "//frames/frame_"
 
 # ---------------------------------------------------------------------------
 # Small helpers
@@ -138,29 +145,183 @@ def empty(collection, name, loc):
 
 
 def hide_helper(obj):
-    """Hide a non-render object (armature/empty/camera/light).
+    """Hide helper display WITHOUT disabling render evaluation.
 
-    Bruk's screenshot showed octahedral bone spikes + camera
-    frustum lines cluttering the viewport. Armatures/empties/
-    cameras/lights never render geometry, but their viewport
-    display does show — hide in both. Posing, armature modifiers,
-    marker-bound cameras and lights all still evaluate.
+    Bruk's screenshots: (1) octahedral bone spikes + camera
+    frustum lines cluttered the viewport; (2) after hiding
+    everything in render too, the Render Result was an empty
+    transparent checkerboard. Root cause of (2): hide_render on
+    LIGHT objects disables the lights, and it must never be set
+    on the CAMERA either. So:
+      ARMATURE/EMPTY -> hide_viewport + hide_render (no geometry)
+      CAMERA/LIGHT   -> hide_viewport ONLY, hide_render=False
+                        (they must evaluate in the render)
     """
     obj.hide_viewport = True
-    obj.hide_render = True
     obj.show_in_front = False
+    if obj.type in ("CAMERA", "LIGHT"):
+        obj.hide_render = False
+    else:
+        obj.hide_render = True
     return obj
 
 
+# Object types that carry visible geometry: always renderable.
+RENDERABLE_TYPES = ("MESH", "CURVE", "SURFACE", "FONT", "META",
+                    "VOLUME", "POINTCLOUD", "GREASEPENCIL")
+
+
 def hide_all_helpers():
-    """Final sweep before save: render = meshes only."""
+    """Final sweep before save.
+
+    Geometry forced renderable, rigs/empties hidden everywhere,
+    cameras/lights hidden in viewport only (never hide_render).
+    Collections/layer-collections forced renderable too, so a
+    stray collection toggle cannot empty the render.
+    """
     hidden = 0
     for obj in bpy.data.objects:
         if obj.type in ("ARMATURE", "EMPTY", "CAMERA", "LIGHT"):
             hide_helper(obj)
             hidden += 1
-    print(f"    helpers hidden (rigs/empties/cameras/lights): {hidden}")
+        elif obj.type in RENDERABLE_TYPES:
+            obj.hide_render = False
+            obj.hide_viewport = False
+    for coll in bpy.data.collections:
+        coll.hide_render = False
+        coll.hide_viewport = False
+
+    def _walk_layer(layer_coll):
+        layer_coll.exclude = False
+        layer_coll.hide_viewport = False
+        for child in layer_coll.children:
+            _walk_layer(child)
+
+    _walk_layer(bpy.context.view_layer.layer_collection)
+    print(f"    helpers display-hidden (rigs/empties/cameras/"
+          f"lights): {hidden}; geometry forced renderable")
     return hidden
+
+
+def configure_render(scene, res):
+    """Pin every render setting that can empty/grey the output.
+
+    Bruk's screenshot showed Media Type=Video, Color=BW and a
+    transparent checkerboard: none of that was set explicitly,
+    so factory/GUI defaults leaked in. Set them all, loudly.
+    Frames are a PNG sequence; the mp4 is assembled with ffmpeg
+    afterwards (see README), never Blender video output.
+    """
+    scene.frame_start = 1
+    scene.frame_end = TOTAL_FRAMES
+    scene.render.fps = sp.FPS
+    scene.render.resolution_x, scene.render.resolution_y = res
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = False
+    scene.render.filepath = RENDER_FILEPATH
+    scene.render.use_file_extension = True
+    settings = scene.render.image_settings
+    settings.file_format = "PNG"
+    settings.color_mode = "RGB"
+    settings.color_depth = "8"
+    # Blender 4.x+/5.x: media_type VIDEO would override the PNG
+    # sequence; pin IMAGE where the property exists.
+    if hasattr(settings, "media_type"):
+        try:
+            settings.media_type = "IMAGE"
+        except Exception:
+            pass
+    # An empty Video Sequencer strip must never override the
+    # scene render; compositing stays on only if the glare tree
+    # built cleanly (see build()).
+    if hasattr(scene.render, "use_sequencer"):
+        scene.render.use_sequencer = False
+
+
+def render_check(scene):
+    """Assert the render cannot come out empty; print proof.
+
+    Runs after hide_all_helpers(), before save. Any failure is a
+    loud build error, not a silent transparent checkerboard.
+    """
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    lights_on = [o for o in bpy.data.objects
+                 if o.type == "LIGHT" and not o.hide_render]
+    cameras_on = [o for o in bpy.data.objects
+                  if o.type == "CAMERA" and not o.hide_render]
+    hidden_meshes = [o.name for o in meshes if o.hide_render]
+    assert meshes, "RENDER CHECK: no meshes in scene"
+    assert not hidden_meshes, (
+        f"RENDER CHECK: meshes hidden in render: {hidden_meshes[:5]}")
+    assert scene.camera is not None, "RENDER CHECK: no active camera"
+    assert not scene.camera.hide_render, (
+        f"RENDER CHECK: active camera {scene.camera.name} "
+        "hide_render=True")
+    assert lights_on, "RENDER CHECK: every light hide_render=True"
+    assert cameras_on, "RENDER CHECK: every camera hide_render=True"
+    assert scene.render.film_transparent is False, (
+        "RENDER CHECK: film_transparent must be False")
+    assert scene.render.image_settings.color_mode == "RGB", (
+        "RENDER CHECK: color_mode must be RGB (not BW)")
+    assert scene.render.image_settings.file_format == "PNG", (
+        "RENDER CHECK: file_format must be PNG")
+    print(f"    RENDER CHECK meshes={len(meshes)} "
+          f"lights_renderable={len(lights_on)} "
+          f"cameras_renderable={len(cameras_on)} "
+          f"active_camera={scene.camera.name} "
+          f"frames={scene.frame_start}-{scene.frame_end} "
+          f"resolution={scene.render.resolution_x}x"
+          f"{scene.render.resolution_y} fps={scene.render.fps} "
+          f"film_transparent={scene.render.film_transparent} "
+          f"format={scene.render.image_settings.file_format}/"
+          f"{scene.render.image_settings.color_mode} "
+          f"output={scene.render.filepath}")
+    return True
+
+
+def render_stills(scene, out_dir):
+    """Render proof stills (frame 1 + arcade) to stills/.
+
+    Gives Bruk immediate proof without opening the GUI. Camera is
+    set explicitly from the timeline markers (not left to frame
+    change side effects). Restores frame/filepath/camera after,
+    so the saved .blend still points at the frame sequence.
+    """
+    import traceback
+    stills_dir = os.path.join(os.path.abspath(out_dir), "stills")
+    os.makedirs(stills_dir, exist_ok=True)
+    os.makedirs(os.path.join(os.path.abspath(out_dir), "frames"),
+                exist_ok=True)
+    saved = (scene.frame_current, scene.render.filepath,
+             scene.camera)
+    failures = []
+    try:
+        for frame in STILL_FRAMES:
+            markers = [m for m in scene.timeline_markers
+                       if m.camera is not None and m.frame <= frame]
+            if markers:
+                scene.camera = max(markers, key=lambda m: m.frame).camera
+            scene.frame_set(frame)
+            scene.render.filepath = os.path.join(
+                stills_dir, f"still_{frame:04d}")
+            try:
+                bpy.ops.render.render(write_still=True)
+                print(f"    STILL frame {frame} camera="
+                      f"{scene.camera.name if scene.camera else None} "
+                      f"-> {scene.render.filepath}.png")
+            except Exception:
+                failures.append(frame)
+                print(f"    STILL FAILED frame {frame}:")
+                traceback.print_exc()
+    finally:
+        scene.frame_set(saved[0])
+        scene.render.filepath = saved[1]
+        scene.camera = saved[2]
+    if failures:
+        raise RuntimeError(
+            f"proof stills failed for frames {failures} "
+            "(blend was saved; see traceback above)")
+    return stills_dir
 
 
 def look_at(obj, target):
@@ -725,7 +886,7 @@ def build_cameras(coll, focus_empty):
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-def build(out_dir, horizontal=False):
+def build(out_dir, horizontal=False, stills=False):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     for block in (bpy.data.meshes, bpy.data.cameras, bpy.data.lights):
@@ -903,13 +1064,9 @@ def build(out_dir, horizontal=False):
     # -- Cameras, timeline, render ------------------------------------
     print("CAMERAS + TIMELINE")
     build_cameras(cam_coll, focus)
-    scene.frame_start = 1
-    scene.frame_end = TOTAL_FRAMES
-    scene.render.fps = sp.FPS
     res = (sp.RESOLUTION_HORIZONTAL if horizontal
            else sp.RESOLUTION_VERTICAL)
-    scene.render.resolution_x, scene.render.resolution_y = res
-    scene.render.resolution_percentage = 100
+    configure_render(scene, res)
     for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         try:
             scene.render.engine = engine
@@ -953,37 +1110,71 @@ def build(out_dir, horizontal=False):
         pass
     # Compositor glare/bloom for arcade practicals (defensive:
     # node names changed across 4.2+/5.x; failure = no bloom).
-    try:
+    # CRITICAL: a half-built tree left enabled renders an empty
+    # transparent checkerboard. On ANY failure rebuild a plain
+    # passthrough; if even that fails, disable compositing.
+    def _compositor(with_glare):
         scene.use_nodes = True
         tree = scene.node_tree
         tree.nodes.clear()
         rl = tree.nodes.new("CompositorNodeRLayers")
-        glare = tree.nodes.new("CompositorNodeGlare")
-        for attr, value in (("glare_type", "BLOOM"), ("quality", "HIGH"),
-                            ("threshold", 0.85), ("mix", -0.55)):
-            if hasattr(glare, attr):
-                try:
-                    setattr(glare, attr, value)
-                except Exception:
-                    pass
         comp = tree.nodes.new("CompositorNodeComposite")
-        tree.links.new(rl.outputs["Image"], glare.inputs["Image"])
-        tree.links.new(glare.outputs["Image"], comp.inputs["Image"])
+        if with_glare:
+            glare = tree.nodes.new("CompositorNodeGlare")
+            for attr, value in (("glare_type", "BLOOM"),
+                                ("quality", "HIGH"),
+                                ("threshold", 0.85), ("mix", -0.55)):
+                if hasattr(glare, attr):
+                    try:
+                        setattr(glare, attr, value)
+                    except Exception:
+                        pass
+            tree.links.new(rl.outputs["Image"], glare.inputs["Image"])
+            tree.links.new(glare.outputs["Image"], comp.inputs["Image"])
+        else:
+            tree.links.new(rl.outputs["Image"], comp.inputs["Image"])
+        if hasattr(scene.render, "use_compositing"):
+            scene.render.use_compositing = True
+
+    try:
+        _compositor(with_glare=True)
     except Exception as exc:
-        print(f"  compositor glare skipped ({exc})")
-    scene.render.filepath = os.path.join(
-        os.path.abspath(out_dir), "frames", "tk_")
-    scene.render.image_settings.file_format = "PNG"
+        print(f"  compositor glare skipped ({exc}); passthrough")
+        try:
+            _compositor(with_glare=False)
+        except Exception as exc2:
+            print(f"  compositor disabled ({exc2})")
+            if hasattr(scene.render, "use_compositing"):
+                scene.render.use_compositing = False
+    # Re-pin render settings after compositor/world touches, then
+    # active camera = first marker camera, frame 1.
+    configure_render(scene, res)
     scene.frame_set(1)
     if scene.timeline_markers:
         scene.camera = scene.timeline_markers[0].camera
 
     hide_all_helpers()
+    render_check(scene)
     os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(os.path.join(os.path.abspath(out_dir), "frames"),
+                exist_ok=True)
     blend_path = os.path.join(os.path.abspath(out_dir),
                               "trinity_killer.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
     print(f"    saved {blend_path}")
+    if stills:
+        # Proof renders; restores frame/filepath/camera, then
+        # re-save so the .blend on disk is the clean sequence
+        # setup (relative //frames/frame_ output).
+        render_stills(scene, out_dir)
+        configure_render(scene, res)
+        scene.frame_set(1)
+        if scene.timeline_markers:
+            scene.camera = scene.timeline_markers[0].camera
+        hide_all_helpers()
+        render_check(scene)
+        bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+        print(f"    re-saved {blend_path} after stills")
     print(f"    {len(TIMELINE)} shots, {TOTAL_FRAMES} frames, "
           f"{sp.total_runtime_s():.1f}s @ {sp.FPS}fps, {res[0]}x{res[1]}")
     print("BUILD OK")
@@ -993,11 +1184,15 @@ def main(argv):
     parser = argparse.ArgumentParser(description="Trinity Killer builder")
     parser.add_argument("--out", required=True)
     parser.add_argument("--horizontal", action="store_true")
+    parser.add_argument("--stills", "--render-stills",
+                        dest="stills", action="store_true",
+                        help="also render proof stills (frame 1 + "
+                             "arcade) to <out>/stills/")
     args = parser.parse_args(argv)
     problems = sp.validate()
     if problems:
         raise RuntimeError(f"shot plan invalid: {problems}")
-    build(args.out, horizontal=args.horizontal)
+    build(args.out, horizontal=args.horizontal, stills=args.stills)
 
 
 if __name__ == "__main__":
