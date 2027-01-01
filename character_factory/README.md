@@ -28,7 +28,12 @@ This factory inverts that:
    the body, local ease at armpit/shoulder/front/back/crotch,
    inherited weights with retargeted brim weights (hip 1.0,
    leg 0.25), covered body shrunk by shape key and masked.
-   No shoulder-yoke lumps, no box pockets. If the waist grows,
+   v13 sews each layer into ONE continuous mesh: armhole/
+   leghole cut in the torso/pelvis cloth, quad-strip bridge to
+   the sleeve/leg ring, seam smoothed, weights blended
+   chest/clavicle -> upper arm across the bridge -- no separate
+   arm tube stuck through the shirt. No shoulder-yoke lumps,
+   no box pockets. If the waist grows,
    the shirt grows, by a formula you can read.
 4. **`blender_build.py`** — executes the plan step by step in Blender,
    printing `STEP nn <id>` as it goes. Stylized-realism style **by
@@ -141,7 +146,10 @@ To inspect the shirt and pants alone next to the character, add
 built appear at x=+1.2m (`INSPECT_Top_*`, collection
 `INSPECT_Top_Garments`) and the bottom garments at x=-1.2m
 (`INSPECT_Bottom_*`), same height, materials and Solidify kept.
-Default off — the normal build is unchanged.
+The shirt/hoodie and pants copies are one-piece sewn meshes
+(`INSPECT_Top_Tee`, `INSPECT_Top_Outer`, `INSPECT_Bottom_Bottom`)
+plus small detail (collar, stitch, waistband). Default off — the
+normal build is unchanged.
 
 ```powershell
 & $blender --background --factory-startup --python character_factory/blender_build.py -- --spec character_factory/example_child.json --out build_output/inspect_child --inspect-garments
