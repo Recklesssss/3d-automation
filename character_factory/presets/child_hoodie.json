@@ -5,7 +5,8 @@
     "head": "head/child",
     "hair": "hair/short",
     "top": "top/hoodie",
-    "bottom": "bottom/shorts"
+    "bottom": "bottom/shorts",
+    "style": "style/board"
   },
   "spec": {
     "name": "child_hoodie",
@@ -36,6 +37,7 @@
       "chin": 0.8,
       "cheek": 1.12,
       "brow": 0.8
-    }
+    },
+    "style_mode": "board"
   }
 }
