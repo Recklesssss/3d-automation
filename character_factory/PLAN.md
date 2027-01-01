@@ -655,3 +655,30 @@ Ordered build:
    facade; name-audit + full tests; docs MODULES/README.
 Exit: Bruk `--preset board_man` front/side/back + close-up
 vs board; tell me what to improve panel by panel.
+
+## v18 — STYLE_PLAN execution (board look = low segments + flat facets)
+
+Entry: Bruk resent the Customization Board: v17 changed the
+library, not the style. Research + detailed STYLE_PLAN with
+exact modifications: REFERENCE.md v18 (S1-S10). Execute in
+procedure, in order:
+1. S1 measurements: style_mode board/smooth (default smooth =
+   legacy/Trinity untouched), echoed on Measurements.
+2. S2 BOARD_DENSITY + style_density(m); route builder step 01,
+   wardrobe detail_features + hair sides through it.
+3. S3 style_shading_policy; step 11 flat-shades board mode
+   (use_smooth False everywhere, no smooth-by-angle op).
+4. S4 cloth smoothing counts by style (piece 1, seam 2 in
+   board); cloth.py seam iterations parameterised.
+5. S5/S6 planar head sections + stronger superellipse in board
+   mode; hair/brow/eye density falls out of S2+S3.
+6. S7 board head-units table (adult 7.0); S8 trouser crease
+   strip in board mode; S9 matte material floor in board mode.
+7. Presets: all 8 character presets style_mode=board +
+   style/board module (presets.py registers style slot);
+   board_man detail_level stays recorded but density is board.
+8. tests/test_style_mode.py + full suite + name audit; cloth
+   realistic-skin sweep must pass at board density for every
+   preset. Docs MODULES/README.
+Exit: Bruk rebuilds board_man, front/side/back + head close-up
+vs board; facets must read as flat planes, not smooth tubes.
