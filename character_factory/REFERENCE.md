@@ -689,3 +689,61 @@ matrix, simulated step order 02->06 with weights preserved and
 queue drained, AST/source audit of apply_rig/step06/step12 +
 API hardening). py_compile clean. Blender not available here —
 Bruk's rebuild must show STEP 01-13 + BUILD OK.
+
+---
+
+# v10 — pro clothing workflow, recreated procedurally
+
+Bruk asked how Blender artists normally make clothes, then to
+watch how they do it and recreate it in our style. Reference
+workflow (standard character-art practice):
+
+1. Duplicate the body faces the garment covers.
+2. Offset along normals by ease: fitted 5-10mm, jacket 10-20mm.
+3. Solidify 2-4mm for cloth thickness/rim at openings.
+4. Copy/transfer the body weights exactly, so cloth and skin
+   deform together; hand-fix only at joints.
+5. Hide covered body faces (mask), keeping one ring of skin
+   under collar/cuff/hem so openings never show a hole.
+6. Verify in stress poses (arms down, elbow/knee bend, walk);
+   fix poke-through with ease, weights, or masking.
+
+## Gap table G65-G70 (our loft wardrobe vs pro workflow)
+
+| # | Gap | Root cause | v10 fix |
+|---|---|---|---|
+| G65 | Torso garment weights disagreed with skin | Coarse z-band `_torso_weights` vs skin ring weights | `SKIN_TORSO_WEIGHTS` one source; garment rings take `torso_skin_weights_at(z)`, exact at skin stations |
+| G66 | Pelvis shell rings at invented heights | crotch/seat/hip/waist rings shared no skin station | `bottom_shell_rings`: skin stations pelvis->waist + BOTTOM_EASE, crotch/waistband boundary rings |
+| G67 | Shorts leg invented points/weights | 4 points, top weights thigh .8/hips .2 | `shorts_leg_stations` from shared thigh skin stations, identical fractions/weights, skin + LEG_EASE |
+| G68 | Covered skin still rendered under cloth | No masking; every poke-through showed | `covered_skin_mask` spec + Mask modifier per skin object, MASK_KEEP_RING (15mm) of skin kept inside collar/cuff/hem/skirt edges |
+| G69 | Ease/thickness scattered literals | Solidify 0.003 hardcoded in 9 places; ease ranges unproven | `GARMENT_EASE` table (tee 6, sleeve 8.5, jacket 17, bottom 6, leg 7mm), `_solidify()` one CLOTH_THICKNESS (3mm) |
+| G70 | No pose-space garment proof | Phase 3 step 5 queued since v7 | `pose_stress_audit`: arms down, elbow 120, knee flexion 46 (gait), hip swing 25, torso bend/twist, shoulder yoke — clearance = ease - thickness - sag - bend chord loss, all > 0 |
+
+Already pro-shaped before v10 (kept): sleeve and pants legs
+shared skin stations/weights (v9.2/frame_0632 fixes), shoulder
+yoke + graduated cap weights, lapels/pockets/stitch as detail
+layer on the shell.
+
+## v10 verification — what is left
+
+164 tests pass (4 new GarmentShellTests: ease table in pro
+ranges + equals the constants used; shells for every top x
+bottom x 5 bodies — clearance > thickness, weight diff exactly
+0, pelvis shell heights are skin station heights, stress poses
+> 0; mask keeps edge ring per style; builder source audit for
+shell/mask/solidify/step-12 wiring). py_compile clean. Blind
+build: no Blender here, so Mask modifier behaviour + shell look
+need Bruk's rebuild screenshot (arms-down close-up + full body).
+Left: cloth drape/wrinkle sculpting, corrective shape keys,
+Marvelous-style pattern simulation — style-appropriate to skip
+for low-poly story characters; shells + masking remove the
+poke-through class those tools also fight.
+
+## v10 purpose comparison
+
+| Purpose | Before | v10 |
+|---|---|---|
+| Own measurements | Garment dims = body + ease | Same, plus shells derived from our own skin stations — still no foreign mesh |
+| Wardrobe auto-built | Lofts per garment | Offset-shell system: duplicate stations, ease table, thickness, weight transfer, mask, stress audit |
+| Stylized realism | Detail layer on lofts | Detail layer unchanged on shells; covered skin hidden like pro builds |
+| Deterministic | 13 steps | Same; step 12 reports garment_shell + pose_stress + masked verts and fails if any clearance <= 0 |
