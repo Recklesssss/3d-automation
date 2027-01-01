@@ -205,7 +205,32 @@ If Blender isn't on PATH on macOS:
 | `cloth.py` | Reusable artist cloth pipeline (pure Python) |
 | `blender_build.py` | Blender executor for the plan |
 | `inspect_garments.py` | Pure `--inspect-garments` naming/offset/modifier logic |
+| `presets.py` + `presets/*.json` | Modular preset registry + composition |
+| `MODULES.md` | Module socket contract + head params |
 | `example_*.json` | Board outfits: adult male/female, child, elder, elder female |
 | `../tests/test_character_factory.py` | Pure-Python test suite |
 | `PLAN.md` | Phased roadmap, nothing skipped |
 | `REFERENCE.md` | Reference study, gap tables G1–G64, verification + purpose checks |
+
+## Modular presets
+
+Characters are data: a preset JSON names modules
+(`head/square`, `hair/swept`, `top/jacket_tee`, ...) plus
+parameter values. Copy a preset, tweak numbers, done — no
+copied code. Presets: `square_jawed_man`, `round_face_woman`,
+`elder_man`, `child_hoodie`, `elder_woman`, `wheelchair_man`,
+`cane_woman`. Mobility is a module slot too:
+`spec["mobility"]` = `none|wheelchair|cane` (seated pose +
+wheelchair prop, or cane + slight lean; pose only, gait/hands
+locked — see `mobility.py` / `MODULES.md`).
+
+```powershell
+& $blender --background --factory-startup --python character_factory/blender_build.py -- --preset square_jawed_man --out build_output/square_jawed_man
+& $blender build_output/square_jawed_man/character.blend
+```
+
+`--preset X --spec overrides.json` deep-merges the spec file
+over the preset (e.g. only `{"expression": "angry",
+"head": {"jaw": 1.25}}`). Head shape params `head.jaw/chin/
+cheek/brow` are bounded scale factors — see `MODULES.md` for
+the contract, bounds, and how to add a character/module.
