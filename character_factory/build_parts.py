@@ -29,6 +29,7 @@ if _REPO_ROOT not in sys.path:
 import bpy  # noqa: E402  (only available inside Blender)
 from mathutils import Matrix, Vector  # noqa: E402
 
+from character_factory.head import front_y_at, head_planes  # noqa: E402
 from character_factory.measurements import (detail_density,  # noqa: E402
                                             measure,
                                             rig_queue_action,
@@ -453,16 +454,70 @@ def step_02_body(ctx):
             ctx["material_of"][obj.name] = "skin"
 
 
+def _board_head_mesh(ctx):
+    """Bone-first board head (v19, character_factory/head.py).
+
+    Rings of named bone landmarks (temple flat, brow shelf,
+    recessed socket, cheekbone turn, muzzle barrel, masseter,
+    posterior jaw angle, chin box) -- NOT a superellipse section
+    loft. A section loft is a front silhouette extruded through
+    depth: one width/depth per height can never put the jaw
+    width at the back, recess the socket behind the brow, or
+    shave the temple flat while the cheekbone turns forward.
+    Front is -Y. Crown ring top sits exactly at z_crown.
+    """
+    m = ctx["m"]
+    plan = head_planes(m)
+    verts, faces, rings = [], [], []
+    for ring in plan["rings"]:
+        idx = []
+        for point in ring["points"]:
+            idx.append(len(verts))
+            verts.append(point)
+        rings.append(idx)
+    sides = len(rings[0])
+    for r in range(len(rings) - 1):
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((rings[r][i], rings[r][j],
+                          rings[r + 1][j], rings[r + 1][i]))
+    # Jaw underside cap: fan under the chin box, centre tucked
+    # back under the jaw so the underside plane reads from below.
+    c = len(verts)
+    verts.append((0, m.head_depth * 0.02,
+                  m.z_chin - m.head_height * 0.012))
+    for i in range(sides):
+        faces.append((c, rings[0][(i + 1) % sides], rings[0][i]))
+    obj = make_custom_mesh(ctx, "Head", verts, faces)
+    # Weights by bone ring: chin/jaw rings ride the jaw bone,
+    # muzzle blends, cranium/face planes ride the head bone.
+    jaw_weight = {"chin_box": 0.55, "chin_top": 0.50,
+                  "jaw_angle": 0.40, "muzzle": 0.18}
+    weights = []
+    for ring in plan["rings"]:
+        w = jaw_weight.get(ring["name"], 0.0)
+        weights.append({"head": 1.0 - w, "jaw": w} if w
+                       else {"head": 1.0})
+    plan_weights(ctx, obj, ring_weights(rings, weights, len(verts)))
+    ctx["material_of"]["Head"] = "skin"
+    return obj
+
+
 def _head_mesh(ctx):
     """Head with real planes (v4 G20): shaped superellipse sections.
 
-    Each level: (z fraction above chin, half-width, half-depth,
-    front y-shift). Widths come from measured cheek/jaw/head dims;
-    the superellipse exponent flattens the face front and sides so
-    forehead/brow/cheek/jaw read as planes, not an ellipsoid.
-    Front is -Y. Top vertex sits exactly at z_crown (validation).
+    Board mode delegates to the bone-first construction above
+    (v19); the section loft below is the smooth legacy head,
+    unchanged. Each level: (z fraction above chin, half-width,
+    half-depth, front y-shift). Widths come from measured
+    cheek/jaw/head dims; the superellipse exponent flattens the
+    face front and sides so forehead/brow/cheek/jaw read as
+    planes, not an ellipsoid. Front is -Y. Top vertex sits
+    exactly at z_crown (validation).
     """
     m = ctx["m"]
+    if m.style_mode == "board":
+        return _board_head_mesh(ctx)
     hw, hd, hh = m.head_width / 2, m.head_depth / 2, m.head_height
     levels = [
         # frac, half_w, half_d, y_shift (front planes pulled forward)
@@ -482,11 +537,6 @@ def _head_mesh(ctx):
         (0.95, hw * 0.66, hd * 0.72, hd * 0.05),
         (1.00, hw * 0.18, hd * 0.22, hd * 0.06),                 # crown
     ]
-    # v18 S5 board head: 7 planar section rings only (chin, jaw
-    # angle, cheekbone, brow ridge, forehead, skull, crown) --
-    # large flat bands, no refinement rings smoothing the planes.
-    if m.style_mode == "board":
-        levels = [levels[i] for i in (0, 2, 4, 6, 7, 9, 10)]
     # v8: denser sides + interpolated levels (chin/jaw/cheek
     # refinement rings); level profile itself unchanged.
     d = _density(ctx)
@@ -508,10 +558,7 @@ def _head_mesh(ctx):
             a = 2 * math.pi * i / sides
             sx, cy = math.sin(a), math.cos(a)   # cy=-1 is the face front
             # Superellipse: exponent <1 flattens front/side planes.
-            # v18 board: stronger flattening (0.55/0.65) so forehead/
-            # cheek/jaw read as planes under flat shading.
-            _ex, _ey = ((0.55, 0.65) if m.style_mode == "board"
-                        else (0.78, 0.85))
+            _ex, _ey = (0.78, 0.85)
             x = math.copysign(abs(sx) ** _ex, sx) * half_w
             y = math.copysign(abs(cy) ** _ey, cy) * half_d + y_shift
             ring.append(len(verts))
@@ -538,7 +585,15 @@ def _head_mesh(ctx):
 
 
 def _face_front_y(m, z_frac):
-    """Approximate face-plane y at a head-height fraction (front -Y)."""
+    """Face-plane y at a head-height fraction (front -Y).
+
+    Board mode seats features on the BONE front profile (socket
+    recessed behind the brow shelf, muzzle barrel, chin box --
+    head.front_y_at), so eyes/brows/nose/mouth inherit the
+    skeleton. Smooth legacy keeps its section-loft profile.
+    """
+    if m.style_mode == "board":
+        return front_y_at(m, z_frac)
     # Matches _head_mesh depth profile at the feature heights.
     depth_scale = 0.80 + 0.20 * min(1.0, z_frac / 0.63)
     return -m.head_depth / 2 * depth_scale
@@ -648,16 +703,23 @@ def step_03_head_face(ctx):
         ctx["material_of"][brow.name] = "hair"
 
         # --- Ear (G33): smaller, tucked against skull, shaped.
+        # v19 board: ear seats on the TEMPLE PLANE (bone landmark),
+        # which is narrower than head_width/2 on oval/long faces;
+        # legacy x would float the ear off the shaved cranium side.
+        if m.style_mode == "board":
+            temple_x = head_planes(m)["landmarks"]["temple_mid"][0]
+            ear_cx = temple_x - 0.004
+        else:
+            ear_cx = m.head_width / 2 - 0.009
         ear = make_ellipsoid(
             ctx, f"Ear.{side}",
-            (sign * (m.head_width / 2 - 0.009), m.head_depth * 0.02,
-             m.ear_z),
+            (sign * ear_cx, m.head_depth * 0.02, m.ear_z),
             (0.0075, m.ear_width / 2, m.ear_height / 2))
         plan_weights(ctx, ear, uniform_weights(ear, "head"))
         ctx["material_of"][ear.name] = "skin"
         inner = make_ellipsoid(
             ctx, f"EarInner.{side}",
-            (sign * (m.head_width / 2 - 0.001), m.head_depth * 0.015,
+            (sign * (ear_cx + 0.008), m.head_depth * 0.015,
              m.ear_z + m.ear_height * 0.05),
             (0.0035, m.ear_width * 0.26, m.ear_height * 0.28))
         plan_weights(ctx, inner, uniform_weights(inner, "head"))
@@ -667,7 +729,7 @@ def step_03_head_face(ctx):
             arc = []
             for deg in (-70, -30, 15, 60, 105, 145):
                 a = math.radians(deg)
-                arc.append(((sign * (m.head_width / 2 - 0.004),
+                arc.append(((sign * (ear_cx + 0.005),
                              m.head_depth * 0.02
                              + math.sin(a) * m.ear_width * 0.48,
                              m.ear_z + math.cos(a) * m.ear_height * 0.48),
