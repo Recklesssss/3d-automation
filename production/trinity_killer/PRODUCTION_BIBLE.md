@@ -198,9 +198,14 @@ piano/strings; duck under every VO line; no stingers.
 ## 7. Render settings (set by builder)
 
 Eevee, 1080×1920 (or 1920×1080), 30 fps, AgX, DOF on,
-compositor glare/bloom, PNG sequence to `frames/tk_####`.
-Preview first: render stills at frames 1 (S1), ~150 (arcade),
-~1000 (train), ~2000 (family) before committing to 2,156 frames.
+compositor glare/bloom, PNG sequence to `frames/frame_####`.
+Gate first: `--stills` renders ONE still per scene (8 stills,
+mid-shot frames 35/173/476/799/1074/1453/1634/1999) — all 8
+must pass before committing to 2,156 frames. Camera distances
+are derived from `shot_plan.FRAMING` (subject height + fill of
+frame height, vertical sensor fit: frame height = d·24/lens);
+f-stop ≥ 4 everywhere, focus on the subject target (eyes for
+ECU/CU).
 
 ## 8. Risks / honest limits
 
@@ -210,9 +215,29 @@ Preview first: render stills at frames 1 (S1), ~150 (arcade),
   viewport — fixed by hiding rigs/empties/cameras/lights in
   viewport + render (meshes only). Stand pose gained a slight
   elbow bend + relaxed wrists, hood mass reduced, jacket
-  opening widened low so shorts read connected. Still to
-  verify: sitting/gesture poses, vertical framing, light
-  energies, glare. First check = S1 + arcade stills.
+  opening widened low so shorts read connected.
+- **First rendered stills (2027-01-01, still_0001/0172):**
+  rendering worked; framing/pose did not. (1) S1 ECU camera
+  0.62 m at 85 mm framed 0.175 m tall — face cropped, DOF
+  blurred everything, 900 W overhead spot blew nose/forehead
+  white, hair sheen/specular washed brows grey. Fixed:
+  derived distances (ECU now ~2.1 m, full face+hair+shoulders,
+  fill 0.72), f/5.6 ECU + focus on eyes, key 240 W moved
+  out/side, matte hair material. (2) Arcade wide ~7.5 m made
+  people ~18% of frame height between empty floor/ceiling,
+  flat backs, dim box machines. Fixed: all 27 shots audited
+  for vertical framing (fill bands per shot size in
+  `shot_plan.FRAMING`), arcade 3/4 along the row at ~3.1 m,
+  boy profile shot, bigger emissive screens/marquees/side
+  strips, per-cabinet coloured practicals, neon/floor strips,
+  foreground change machine. (3) HAND SPIKES: loft cap-centre
+  vertices had empty skin weights, so caps stayed in A-pose
+  rest position while posed hands moved — fixed in
+  `character_factory/weights.py` (cap weights + nearest-
+  neighbour fill safeguard; cuff/wrist/ankle rings rigid to
+  their own segment; hand shape untouched). Gate is now 8
+  stills, one per scene. Still to verify on Bruk's rebuild:
+  all 8 stills, sitting/gesture poses, light energies, glare.
 - Walk glide, no lip-sync, pajama pattern is colour/trim only
   (factory has no textures yet), expressions are construction-
   time presets. All acceptable for v1; none block the story.
