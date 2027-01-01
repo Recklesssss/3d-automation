@@ -36,7 +36,31 @@ TEE_HEM_DROP = 0.015      # untucked hem below hip landmark (G43:
                           # v6 0.040 + flare read as a skirt)
 TEE_HEM_BAND = 0.018      # straight hem band height
 TEE_SLEEVE_FRACTION = 0.55  # short sleeve ends mid-upper-arm (board)
-SLEEVE_EASE = 0.005       # sleeve radius over arm radius
+SLEEVE_EASE = 0.0085      # sleeve radius over SKIN PROFILE radius
+                          # at the same station (v9.2: was 0.005 over
+                          # nominal radius; deltoid skin is 1.22x
+                          # nominal and Solidify eats 3mm, so the
+                          # old clearance at the shoulder was ~0)
+CLOTH_THICKNESS = 0.003   # Solidify shell thickness (inward);
+                          # every ease must exceed this + polygon
+                          # sag, or skin pokes through the shell
+SHOULDER_CAP_EASE = 0.012  # cap radius over deltoid skin (1.22x)
+SHOULDER_CAP_OVERLAP = 0.038  # cap centre this far medial to the
+                          # shoulder joint, so the cap tube crosses
+                          # the torso shoulder ring (no skin gap
+                          # between torso top and sleeve)
+SHOULDER_CAP_RISE_RATIO = 0.30  # cap centre above joint, x arm r
+ELBOW_SLEEVE_EASE = 0.0105  # extra clearance at the elbow bend
+DELTOID_RADIUS_RATIO = 1.22  # skin radius at shoulder / arm radius
+# Torso shoulder coverage (v9.2): skin torso half-widths are
+# 0.40x shoulder width at upper chest and 0.42x at the shoulder
+# (blender_build step 02), but garment rings were 0.36x/0.28x
+# ("no armor shoulder", v7) -- INSIDE the skin, so bare shoulder
+# triangles showed above/beside every top. Garment ratios must
+# match the skin ratios; ease provides the clearance.
+UPPER_CHEST_RATIO = 0.40
+SHOULDER_LINE_RATIO = 0.42
+SHOULDER_COVERAGE_EASE = 0.002  # on top of garment ease
 NECKLINE_CLEARANCE = 0.006  # crew opening over neck (G42)
 COLLAR_CLEARANCE = 0.008  # collar band outer radius over neck;
                           # band sits ON the tee loft (one mesh)
@@ -65,11 +89,157 @@ HAIR_OFFSET = 0.005
 # strips follow the hair surface offset outward by GROOVE_OFFSET.
 STITCH_OFFSET = 0.0025
 STITCH_WIDTH = 0.0035
-GROOVE_OFFSET = 0.0028    # v9: grooves were invisible
-GROOVE_RADIUS = 0.0026    # v9: wider groove strips
+GROOVE_OFFSET = 0.0012    # v9.2: centre offset from hair surface;
+                          # v9 0.0028 + radius 0.0026 stood 5.4mm
+                          # proud as black cords on the hair
+GROOVE_RADIUS = 0.0013    # v9.2: half-sunk thin groove strips
+# Face detail (v9.2): nostrils are small flush insets in darkened
+# skin, not glossy black balls proud of the nose base.
+NOSTRIL_WIDTH_RATIO = 0.07   # nostril half-width / nose width
+NOSTRIL_X_RATIO = 0.24       # nostril centre offset / nose width
+NOSTRIL_PROJECTION_RATIO = 0.34  # centre depth / nose projection
+                                 # (nose base surface is ~0.60 at
+                                 # base z, 0.28 at the bottom ring,
+                                 # so the inset sits flush under it)
 BUTTON_RADIUS = 0.0075
 RIVET_RADIUS = 0.004
 LACE_WIDTH = 0.006
+
+
+# ---------------------------------------------------------------------------
+# Arm skin profile + sleeve stations (v9.2, cloth-hole fix)
+# ---------------------------------------------------------------------------
+# ONE source for the arm silhouette: blender_build step 02 lofts
+# the skin from these stations and the sleeve from sleeve_stations()
+# below, so sleeve radius/weights match the skin at every station
+# BY CONSTRUCTION. v9 sleeve radii were nominal-radius + ease with
+# hardcoded mid-sleeve values and a wrist-based cuff radius applied
+# mid-forearm on the cardigan (cuff 31.7mm over 31.5mm forearm skin,
+# minus 3mm Solidify = skin patches), and cap/elbow weights lagged
+# the skin (cap mostly clavicle/chest, elbow 50/50 vs forearm skin
+# 40/60), so posed arms rotated out of their sleeves.
+# Station: (fraction along segment, radius attr, radius factor,
+# weights) with weight keys upper/fore/clav.
+UPPER_ARM_PROFILE = (
+    (0.00, "upper_arm_radius", DELTOID_RADIUS_RATIO,
+     {"upper": 0.8, "clav": 0.2}),
+    (0.16, "upper_arm_radius", 1.14, {"upper": 1.0}),
+    (0.34, "upper_arm_radius", 1.02, {"upper": 1.0}),
+    (0.62, "upper_arm_radius", 0.92, {"upper": 1.0}),
+    (0.86, "elbow_radius", 1.10, {"upper": 1.0}),
+    (1.00, "elbow_radius", 1.00, {"upper": 0.5, "fore": 0.5}),
+)
+FOREARM_PROFILE = (
+    (0.00, "elbow_radius", 1.00, {"upper": 0.4, "fore": 0.6}),
+    (0.16, "forearm_radius", 1.04, {"fore": 1.0}),
+    (0.38, "forearm_radius", 0.94, {"fore": 1.0}),
+    (0.66, "forearm_radius", 0.79, {"fore": 1.0}),
+    (0.88, "wrist_radius", 1.14, {"fore": 1.0}),
+    (1.00, "wrist_radius", 1.00, {"fore": 1.0}),
+)
+_ARM_PROFILES = {"upper": UPPER_ARM_PROFILE, "fore": FOREARM_PROFILE}
+# Sleeve end station per kind: (segment, fraction along segment).
+SLEEVE_ENDS = {"short": ("upper", TEE_SLEEVE_FRACTION),
+               "three_quarter": ("fore", 0.45),
+               "rolled": ("fore", 0.18),
+               "long": ("fore", 0.98),
+               "full": ("fore", 0.98)}  # OuterSpec.sleeve_style
+
+
+def arm_skin_radius(m: Measurements, segment: str, frac: float) -> float:
+    """Skin radius at a fraction along upper arm / forearm.
+
+    Linear between profile stations -- the same interpolation the
+    loft subdivision performs, so clearance checks are exact.
+    """
+    profile = _ARM_PROFILES[segment]
+    frac = max(0.0, min(1.0, frac))
+    for (f0, attr0, k0, _), (f1, attr1, k1, _) in zip(
+            profile, profile[1:]):
+        if frac <= f1:
+            r0, r1 = getattr(m, attr0) * k0, getattr(m, attr1) * k1
+            return r0 + (r1 - r0) * (frac - f0) / (f1 - f0)
+    attr, k = profile[-1][1], profile[-1][2]
+    return getattr(m, attr) * k
+
+
+def sleeve_stations(m: Measurements, kind: str, r_top: float,
+                    r_elbow: float, r_end: float,
+                    band_h: float) -> tuple[dict, ...]:
+    """Sleeve loft stations matched to the arm skin profile.
+
+    Each station: segment ("cap"/"upper"/"fore"), frac (cap: 0..1
+    cap-centre -> shoulder joint; else fraction along the arm
+    segment), skin_radius, radius, weights (upper/fore/clav).
+    Invariants (unit-testable): radius >= skin_radius + SLEEVE_EASE
+    at every station (ELBOW_SLEEVE_EASE at the elbow, cap ease at
+    the shoulder), and weights equal the skin station weights, so
+    sleeve and skin transform together under posing. The end/band
+    radius is floored at skin-at-that-fraction + ease -- a cuff
+    radius sized for the wrist can never taper below forearm skin
+    again (the cardigan forearm holes).
+    """
+    end_segment, end_frac = SLEEVE_ENDS[kind]
+    deltoid = m.upper_arm_radius * DELTOID_RADIUS_RATIO
+    cap_weights = dict(UPPER_ARM_PROFILE[0][3])  # move with deltoid
+    stations = [
+        {"segment": "cap", "frac": 0.0, "skin_radius": deltoid,
+         "radius": max(r_top * 0.94, deltoid + SLEEVE_EASE),
+         "weights": dict(cap_weights)},
+        {"segment": "cap", "frac": 0.40, "skin_radius": deltoid,
+         "radius": r_top * 1.02, "weights": dict(cap_weights)},
+        {"segment": "cap", "frac": 0.75, "skin_radius": deltoid,
+         "radius": r_top * 1.03, "weights": dict(cap_weights)},
+    ]
+    segments = ("upper",) if end_segment == "upper" \
+        else ("upper", "fore")
+    for segment in segments:
+        seg_end = end_frac if segment == end_segment else 1.0
+        seg_len = (m.upper_arm_length if segment == "upper"
+                   else m.forearm_length)
+        # Profile stations up to the end; a non-end segment keeps
+        # its final station too (upper-arm elbow ring, whose
+        # weights differ from the forearm elbow ring).
+        fracs = [(frac, weights, False)
+                 for frac, _a, _k, weights in _ARM_PROFILES[segment]
+                 if frac < seg_end
+                 or (segment != end_segment and frac == seg_end)]
+        if segment == end_segment:
+            band_frac = seg_end - band_h / seg_len
+            last = fracs[-1][0] if fracs else 0.0
+            if kind == "rolled":
+                # Band is taller than the rolled forearm section:
+                # it starts just below the elbow.
+                band_frac = max(0.02, band_frac)
+                fracs.append((band_frac, None, False))
+            elif band_frac > last + 0.02:
+                fracs.append((band_frac, None, False))
+            fracs.append((seg_end, None, True))  # sleeve end
+            fracs.sort(key=lambda item: item[0])
+        for frac, weights, is_end in fracs:
+            skin = arm_skin_radius(m, segment, frac)
+            if weights is None:
+                # Band/end: skin weight here is the constant
+                # segment weight (upper 1.0 / fore 1.0); radius
+                # floored over the skin at THIS fraction.
+                weights = {segment: 1.0}
+                # Band start steps toward the cuff radius; the
+                # end station takes it (floored over skin).
+                target = r_end if is_end else r_end * 0.97
+                radius = max(target, skin + SLEEVE_EASE + 0.002)
+            elif frac == 0.0 and segment == "upper":
+                radius = max(r_top, skin + SHOULDER_CAP_EASE)
+            elif frac in (0.0, 1.0):
+                # Elbow stations (both skin lofts): bend ease.
+                radius = max(r_elbow, skin + ELBOW_SLEEVE_EASE)
+            else:
+                radius = skin + SLEEVE_EASE
+            if kind == "rolled" and segment == "fore" and frac >= 0.02:
+                radius = max(radius, r_end * 0.97)  # inside cuff band
+            stations.append({"segment": segment, "frac": frac,
+                             "skin_radius": skin, "radius": radius,
+                             "weights": dict(weights)})
+    return tuple(stations)
 
 
 def detail_features(m: Measurements) -> dict:
@@ -95,6 +265,9 @@ def detail_features(m: Measurements) -> dict:
         "button_radius": BUTTON_RADIUS * scale,
         "rivet_radius": RIVET_RADIUS * scale,
         "lace_width": LACE_WIDTH * scale,
+        "nostril_width_ratio": NOSTRIL_WIDTH_RATIO,
+        "sleeve_ease": SLEEVE_EASE,
+        "cloth_thickness": CLOTH_THICKNESS,
         "zipper_teeth": 14 if d["face_detail"] else 0,
         "belt_loops": 5 if d["face_detail"] else 0,
     }
@@ -349,11 +522,23 @@ def _torso_rings(m: Measurements, ease: float, hem_z: float,
              half_depth=(m.waist_depth + m.chest_depth) / 4 + ease),
         Ring(z=m.z_chest, half_width=m.chest_width / 2 + ease,
              half_depth=m.chest_depth / 2 + ease),
+        # v9.2 shoulder coverage: rings at the skin torso's own
+        # upper-chest/shoulder ratios + ease. v7's 0.36x shoulder
+        # ring sat inside the 0.42x skin shoulder (and the chest
+        # ring inside the 0.40x upper chest), so skin triangles
+        # showed over the top edge beside the sleeve cap.
+        Ring(z=(m.z_chest + m.z_shoulder) / 2,
+             half_width=(m.shoulder_width * UPPER_CHEST_RATIO
+                         + ease + SHOULDER_COVERAGE_EASE),
+             half_depth=m.chest_depth * 0.46 + ease),
         Ring(z=shoulder_z,
-             half_width=m.shoulder_width * 0.36 + ease,  # v7: no armor shoulder
+             half_width=(m.shoulder_width * SHOULDER_LINE_RATIO
+                         + ease + SHOULDER_COVERAGE_EASE),
              half_depth=m.chest_depth * 0.50 + ease),
         Ring(z=slope_z,
-             half_width=m.shoulder_width * 0.28 + ease,
+             half_width=(max(m.shoulder_width * 0.28,
+                             m.neck_radius * 1.9)
+                         + ease + SHOULDER_COVERAGE_EASE),
              half_depth=m.neck_radius * 1.75 + ease),
         Ring(z=neckline_z, half_width=neckline_r,
              half_depth=neckline_r),
@@ -401,9 +586,13 @@ def tee_spec(m: Measurements) -> TeeSpec:
         collar_radius=m.neck_radius + COLLAR_CLEARANCE,
         collar_z=neckline_z + COLLAR_HEIGHT,
         sleeve_length=m.upper_arm_length * TEE_SLEEVE_FRACTION,
-        sleeve_radius_top=m.upper_arm_radius * 1.18 + SLEEVE_EASE,
-        # Arm radius at 55% upper arm (~0.92x belly) + ease + band.
-        sleeve_radius_hem=m.upper_arm_radius * 0.92 + SLEEVE_EASE + 0.002,
+        # Cap over the deltoid skin profile (1.22x), not nominal.
+        sleeve_radius_top=(m.upper_arm_radius * DELTOID_RADIUS_RATIO
+                           + SHOULDER_CAP_EASE),
+        # Skin radius at the 55% hem station + ease + band.
+        sleeve_radius_hem=(arm_skin_radius(m, "upper",
+                                           TEE_SLEEVE_FRACTION)
+                           + SLEEVE_EASE + 0.002),
         tucked=tucked,
     )
 
@@ -422,21 +611,28 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
     # width: near-parallel front edges widening to the neck (V).
     chest_half = m.chest_width / 2
     # v9: opening curves in at waist, V opens to neck (board)
-    opening_factors = (0.38, 0.34, 0.24, 0.26, 0.32, 0.40, 0.48)  # wider low: bottoms read connected, no grey tab
+    # One per panel ring (hem..slope, incl. v9.2 upper-chest ring).
+    opening_factors = (0.38, 0.34, 0.24, 0.26, 0.30, 0.34, 0.40, 0.48)
     openings = tuple(chest_half * f for f in opening_factors)
     rolled = m.outer_sleeve == "rolled" and style != "cardigan"
+    # Cuff radius from the skin at the sleeve END station (v9.2).
+    # v9 sized every cuff for the wrist; on the cardigan that
+    # radius landed mid-forearm, below the forearm skin there,
+    # and skin patches poked through both sleeves.
     if style == "cardigan":
         sleeve_length = m.upper_arm_length + m.forearm_length * 0.45
-        sleeve_ease = SLEEVE_EASE + 0.001
+        cuff_radius = (arm_skin_radius(m, "fore", 0.45)
+                       + SLEEVE_EASE + 0.002)
     elif rolled:
         # Board adult male/child: sleeves rolled to just below
         # elbow, forearms showing, fat rolled cuff band.
         sleeve_length = m.upper_arm_length + m.forearm_length * 0.18
-        sleeve_ease = SLEEVE_EASE + 0.003
+        cuff_radius = (arm_skin_radius(m, "fore", 0.18)
+                       + SLEEVE_EASE + 0.008)
     else:
         sleeve_length = (m.upper_arm_length + m.forearm_length
                          - 0.015)
-        sleeve_ease = SLEEVE_EASE + 0.003
+        cuff_radius = m.wrist_radius + SLEEVE_EASE + 0.002
     hood = style == "hoodie"
     return OuterSpec(
         style=style,
@@ -446,9 +642,10 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
         lapel_width=(LAPEL_WIDTH if style == "jacket_tee"
                      else FRONT_BAND_WIDTH),
         sleeve_length=sleeve_length,
-        sleeve_radius_top=m.upper_arm_radius * 1.22 + sleeve_ease,
-        sleeve_radius_elbow=m.elbow_radius + sleeve_ease,
-        sleeve_radius_cuff=m.wrist_radius + sleeve_ease + 0.004,
+        sleeve_radius_top=(m.upper_arm_radius * DELTOID_RADIUS_RATIO
+                           + SHOULDER_CAP_EASE + 0.003),
+        sleeve_radius_elbow=m.elbow_radius + ELBOW_SLEEVE_EASE + 0.002,
+        sleeve_radius_cuff=cuff_radius,
         cuff_band_height=0.045 if rolled else CUFF_BAND_HEIGHT,
         sleeve_style="rolled" if rolled else "full",
         collar_end_x=openings[-1],  # slope-ring opening = panel edge
