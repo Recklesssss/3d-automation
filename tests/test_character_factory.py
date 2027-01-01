@@ -1630,6 +1630,69 @@ class GarmentShellTests(unittest.TestCase):
                         self.assertLess(
                             mask["leg"]["shin_max_frac"], 1.0)
 
+    def test_mask_bounds_vs_cuff_hem_exposed_limbs(self):
+        # v10 screenshot regression: grey cones instead of
+        # forearms/shins. Bounds must stop one keep-ring inside
+        # cuff/hem/collar and exposed limb skin must remain.
+        from character_factory import wardrobe as wd
+        for body in ShoulderCoverageTests.BODIES:
+            for top_style in TOP_STYLES:
+                for outer_sleeve in OUTER_SLEEVE_STYLES:
+                    for bottom_style in BOTTOM_STYLES:
+                        for skirt_length in SKIRT_LENGTHS:
+                            m = measure({
+                                **body, "top_style": top_style,
+                                "outer_sleeve": outer_sleeve,
+                                "bottom_style": bottom_style,
+                                "skirt_length": skirt_length})
+                            audit = wd.covered_skin_mask_audit(m)
+                            label = (body, top_style, outer_sleeve,
+                                     bottom_style, skirt_length)
+                            for key in ("arm_keep_ring_m",
+                                        "leg_keep_ring_m",
+                                        "collar_keep_ring_m",
+                                        "crotch_keep_ring_m"):
+                                self.assertAlmostEqual(
+                                    audit[key], wd.MASK_KEEP_RING,
+                                    places=3, msg=(label, key))
+                            # Forearm + shin skin always shows
+                            # past the garment edge (hand/foot
+                            # are separate, never masked).
+                            self.assertGreater(
+                                audit["exposed_forearm_m"], 0,
+                                label)
+                            self.assertGreater(
+                                audit["exposed_shin_m"], 0, label)
+                            if bottom_style == "shorts":
+                                # Whole shin + lower thigh show.
+                                self.assertAlmostEqual(
+                                    audit["exposed_shin_m"],
+                                    m.shin_length, msg=label)
+                                self.assertGreater(
+                                    audit["exposed_thigh_m"], 0,
+                                    label)
+                            if audit["sleeve_kind"] == "rolled":
+                                # Most of the forearm shows.
+                                self.assertGreater(
+                                    audit["exposed_forearm_m"],
+                                    m.forearm_length * 0.7, label)
+                            if audit["sleeve_kind"] == "short":
+                                self.assertAlmostEqual(
+                                    audit["exposed_forearm_m"],
+                                    m.forearm_length, msg=label)
+        # Bruk's exact v10 case: child, hoodie rolled, shorts.
+        m = measure({"gender": 0.5, "age_years": 7,
+                     "top_style": "hoodie",
+                     "outer_sleeve": "rolled",
+                     "bottom_style": "shorts",
+                     "proportion_style": "stylized"})
+        audit = wd.covered_skin_mask_audit(m)
+        self.assertEqual(audit["sleeve_kind"], "rolled")
+        self.assertGreater(audit["exposed_forearm_m"],
+                           m.forearm_length * 0.7)
+        self.assertAlmostEqual(audit["exposed_shin_m"],
+                               m.shin_length)
+
     def test_builder_uses_shells_mask_and_solidify(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
@@ -1647,6 +1710,11 @@ class GarmentShellTests(unittest.TestCase):
         self.assertIn("covered_by_garment", src)
         self.assertIn('type="MASK"', src)
         self.assertIn("_apply_covered_skin_mask(ctx)", src)
+        # v10 grey-cone bug: Mask SHOWS its vertex group by
+        # default; the group is covered skin, so it must be
+        # inverted or exposed forearms/shins get hidden.
+        self.assertIn("mod.invert_vertex_group = True", src)
+        self.assertIn("covered_skin_mask_ok", src)
         self.assertNotIn("thickness = 0.003", src)
         self.assertIn("mod.thickness = CLOTH_THICKNESS", src)
         # Step 12 proves shells + stress poses before saving.
