@@ -203,7 +203,8 @@ If Blender isn't on PATH on macOS:
 | `plan.py` | The 13-step ordered build plan + validator |
 | `wardrobe.py` | Garment specs = body dims + named ease |
 | `cloth.py` | Reusable artist cloth pipeline (pure Python) |
-| `blender_build.py` | Blender executor for the plan |
+| `blender_build.py` | Blender executor for the plan (entry point; garments/shoes/materials/validate/save) |
+| `build_parts.py` | Mesh helpers + steps 01–06/10 + mobility builders, re-exported by `blender_build.py` |
 | `inspect_garments.py` | Pure `--inspect-garments` naming/offset/modifier logic |
 | `presets.py` + `presets/*.json` | Modular preset registry + composition |
 | `MODULES.md` | Module socket contract + head params |
