@@ -295,3 +295,20 @@ ECU/CU).
   relaxed finger curl (10/14/16/20deg index->pinky) + adduction
   in pose(), pose-bone rotation only, hand shape locked; gait
   still never keys fingers.
+
+## Update 2027-01-01 (walk locked, exit facing)
+
+- **GAIT LOCKED** -- Bruk: "how they walk is perfect now so lock
+  it in". Do not change `gait_phase`, stride/cadence, swing
+  amplitudes, bob, arm swing or key interpolation without
+  Bruk's explicit approval (`GAIT_LOCKED = True` in
+  build_scenes.py). Facing/blocking fixes only.
+- Backward exit after frame ~660 (shot 9, frames 611-726):
+  shot 9 inherited shot 8 facing and turned while translating
+  (Arthur 18.5deg, boy 30deg off travel; boy facing.travel dot
+  0.865 at shot start). Fix: shot 8/9 boundary facing = facing
+  of combined exit travel for both characters, so every
+  translating segment keeps dot > 0.9 at start/mid/end
+  (AST audit test over all 6 apply_walk segments). Arthur's
+  pre-turn Euler keys also made continuous (-360 equivalents)
+  so Blender no longer interpolates the long way (+206deg).
