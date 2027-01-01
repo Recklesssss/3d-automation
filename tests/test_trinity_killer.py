@@ -218,7 +218,7 @@ class EmptyRenderFixTests(unittest.TestCase):
         self.assertIn('settings.color_mode = "RGB"', src)
         self.assertNotIn('"BW"', self.source)
         self.assertIn('settings.media_type = "IMAGE"', src)
-        self.assertIn("scene.render.filepath = RENDER_FILEPATH", src)
+        self.assertIn('scene.render.filepath = cfg["filepath"]', src)
         # Portable relative output next to the .blend.
         self.assertIn('RENDER_FILEPATH = "//frames/frame_"', self.source)
         self.assertIn("use_sequencer = False", src)
@@ -425,6 +425,73 @@ class StillGateFixTests(unittest.TestCase):
                       self.source)
         self.assertIn("(-4.8, 2.55, 168)", self.source)
 
+
+class RenderPresetTests(unittest.TestCase):
+    """--preview/--final speed presets (full render too slow)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(TK, "build_scenes.py")) as fh:
+            cls.source = fh.read()
+        with open(os.path.join(TK, "README.md")) as fh:
+            cls.readme = fh.read()
+        tree = ast.parse(cls.source)
+        for node in tree.body:
+            if (isinstance(node, ast.Assign)
+                    and getattr(node.targets[0], "id", "")
+                    == "RENDER_PRESETS"):
+                cls.presets = ast.literal_eval(node.value)
+                break
+        else:
+            raise AssertionError("RENDER_PRESETS not found")
+
+    def test_preview_is_fast(self):
+        prev = self.presets["preview"]
+        self.assertEqual(prev["resolution_percentage"], 50)
+        self.assertEqual(prev["taa_render_samples"], 16)
+        self.assertFalse(prev["use_raytracing"])
+        self.assertFalse(prev["use_fast_gi"])
+        self.assertFalse(prev["compositor_glare"])
+        self.assertTrue(prev["use_simplify"])
+        self.assertEqual(prev["simplify_subdivision"], 0)
+        self.assertEqual(prev["shadow_cube_size"], "512")
+        # Preview frames can never overwrite/mix with final.
+        self.assertEqual(prev["filepath"], "//frames_preview/frame_")
+
+    def test_final_is_delivery_but_sane(self):
+        fin = self.presets["final"]
+        self.assertEqual(fin["resolution_percentage"], 100)
+        self.assertLessEqual(fin["taa_render_samples"], 64)
+        self.assertTrue(fin["use_raytracing"])
+        self.assertTrue(fin["compositor_glare"])
+        self.assertFalse(fin["use_simplify"])
+        self.assertEqual(fin["filepath"], "//frames/frame_")
+
+    def test_preset_wiring_guarded_and_printed(self):
+        self.assertIn('"--preview"', self.source)
+        self.assertIn('"--final"', self.source)
+        self.assertIn('parser.set_defaults(preset="final")',
+                      self.source)
+        self.assertIn("apply_render_preset(scene, res, preset)",
+                      self.source)
+        self.assertIn("RENDER PRESET {preset}", self.source)
+        # Blender 5.1 defensive: every Eevee knob hasattr-guarded.
+        self.assertIn("def _set_guarded(", self.source)
+        self.assertIn('"use_persistent_data", True', self.source)
+        self.assertIn('"use_motion_blur", False', self.source)
+        # Glare tree skipped entirely in preview.
+        self.assertIn('if not preset_cfg["compositor_glare"]:',
+                      self.source)
+        # configure_render re-pins preset %/filepath every call.
+        self.assertIn('cfg["resolution_percentage"]', self.source)
+        self.assertNotIn("resolution_percentage = 100", self.source)
+
+    def test_readme_preview_and_resume_workflow(self):
+        self.assertIn("--preview", self.readme)
+        self.assertIn("frames_preview", self.readme)
+        self.assertIn("-s 151 -e 2156 --render-anim", self.readme)
+        self.assertIn("do not re-render done frames",
+                      self.readme.lower())
 
 
 if __name__ == "__main__":
