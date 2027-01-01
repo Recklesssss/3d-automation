@@ -17,7 +17,8 @@
     "mobility": "mobility/none",
     "palette": "palette/board_blue",
     "material": "material/board_matte",
-    "lighting": "lighting/warm_key"
+    "lighting": "lighting/warm_key",
+    "style": "style/board"
   },
   "spec": {
     "name": "board_man",
@@ -52,6 +53,7 @@
       "sole": "#d8d4ca",
       "hair": "#241610",
       "eyes": "#2a1c12"
-    }
+    },
+    "style_mode": "board"
   }
 }
