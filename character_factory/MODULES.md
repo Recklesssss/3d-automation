@@ -152,3 +152,15 @@ pocket stitch. Approximations are listed honestly in
 REFERENCE.md v17 (procedural planes vs hand-placed facets,
 curl bumps vs strand sculpt, plaid strips vs texture,
 stubble shell vs alpha, construction-time expressions).
+
+### Style mode (v18 STYLE_PLAN)
+
+`style/board` vs `style/smooth` (spec `style_mode`, default
+`smooth` = legacy dense smooth-shaded; all character presets
+use `board`). Board is the actual board recipe: low segment
+counts (torso/garment 14, head 12, limbs 10, hair 12x5),
+flat shading (no smooth-by-angle), reduced cloth smoothing
+(piece 1/seam 2), planar 7-ring head, board proportions
+(adult head 1/7), trouser crease plane, flat matte materials.
+`detail_level` is recorded but board density overrides it.
+See REFERENCE.md v18 S1-S10 for the detailed plan + evidence.
