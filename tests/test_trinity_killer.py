@@ -835,11 +835,16 @@ class Frame632597Tests(unittest.TestCase):
                     wd.KNEE_LEG_EASE - 1e-9)
                 self.assertAlmostEqual(
                     st["point"][1], -wd.KNEE_FRONT_OFFSET, places=9)
-        # Builders actually consume the shared stations, and the
-        # pants loft subdivides like the skin leg.
+        # Builder extracts pants legs from the leg skin faces
+        # themselves (v11): same topology/weights by
+        # construction, knee ease applied per duplicated vertex.
         self.assertIn("leg_stations(m)", self.factory)
-        self.assertIn("pants_leg_stations(m, bottom)", self.factory)
-        self.assertIn('_density(ctx)["ring_subdiv"])', self.factory)
+        # v13: legs sewn into the one-piece Bottom mesh.
+        self.assertIn("_extract_connected_garment", self.factory)
+        self.assertIn('_garment_layer(ctx, "Bottom")',
+                      self.factory)
+        self.assertNotIn("pants_leg_stations(m, bottom)",
+                         self.factory)
 
     def test_bent_knee_front_clearance_simulation(self):
         # Linear-blend skinning simulation, front (-Y) surface:
