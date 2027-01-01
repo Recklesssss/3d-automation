@@ -481,3 +481,48 @@ leftovers). 4. Step 12 reports + gates extraction face
 counts; GarmentExtractionTests + docs.
 Exit: 175 tests pass; Bruk rebuilds --inspect-garments and
 screenshots shirt/pants beside character (visual gate).
+
+---
+
+## v12 — reusable cloth system (artist workflow, literal)
+
+Entry: Bruk inspected the v11 extracted shirt and said it was still
+the same garment, not made the artist way. Reference: Sebastian
+Lague RPG E06 "Clothes" steps (select body region -> Shift+D ->
+P separate -> material -> Alt+S fatten -> smooth vertices ->
+flatten top ring S/Z -> extrude ring + scale in to bridge to body
+-> manually fix armpit/shoulder/front/back intersections ->
+inherited weights with brim retarget hip 1.0 / leg 0.2-0.3 ->
+shape-key shrink of covered body). Board target: child red hoodie
+(hip length, relaxed waist, rolled sleeves, small flat hood) +
+shorts above knee.
+
+Ordered build:
+1. Docs first: REFERENCE.md v12 video steps + board reference +
+   gaps G77-G84; this plan entry before builder changes.
+2. New reusable pure module `character_factory/cloth.py`:
+   skin-face selection, normal fatten with local intersection ease
+   bumps (armpit/shoulder/crotch/front/back/waist/chest),
+   Laplacian vertex smoothing, boundary-loop detection, ring
+   flattening, inward rim extrusion/bridge, brim weight retarget,
+   covered-body shrink points, cloth audit.
+3. Builder integration: `_extract_garment` delegates mesh finishing
+   to cloth.py (duplicate actual skin polygons -> fatten -> smooth
+   -> flatten/extrude rim -> Solidify -> inherited + brim weights);
+   covered skin gets inverted Mask plus `ClothShrink` shape key.
+4. Remove loft dominance from the inspected silhouette: no shoulder
+   yoke objects, no box pockets, hood smaller/flat, outer hem at
+   hip, waist relaxed by ease, inner tee shaped by ease/smoothing
+   and a narrower opening. Collar/waistband/stitch remain small
+   detail, not garment bodies.
+5. Step 12 reports cloth audit + extracted piece finishing stats
+   (faces, smoothed verts, rim verts/loops, shrink verts) and gates
+   on them. `--inspect-garments` copies show the finished cloth.
+6. Tests: cloth pipeline identity (skin vert -> offset -> smoothed),
+   curvature reduction, rim flatten/extrude, brim weights, shrink
+   key logic + builder source wiring, silhouette bounds (hem/hood/
+   opening/no yoke/no box pockets). All tests pass.
+
+Exit: Bruk rebuilds child with `--inspect-garments`; shirt right and
+shorts left read as relaxed hip-length hoodie + shorts made from the
+body, not a pinched coat with pads/boxes. Gait/hands/timing locked.
