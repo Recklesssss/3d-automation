@@ -942,3 +942,91 @@ class Frame632597Tests(unittest.TestCase):
         gait_bones = self.source.split("GAIT_BONES =")[1].split(")")[0]
         self.assertNotIn("finger", gait_bones)
         self.assertNotIn("thumb", gait_bones)
+
+
+class WalkFacingAuditTests(unittest.TestCase):
+    """Bruk 2027-01-01: walk PERFECT, lock gait in; but after
+    frame 660 (shot 9 exit, frames 611-726) they walk backward.
+    Shot 9 inherited shot 8 facing and turned while translating
+    (boy 30deg off travel at start, facing.travel dot 0.865).
+    Audit EVERY apply_walk segment as written in build_scenes:
+    facing vector dot travel direction > 0.9 at start/mid/end
+    (shortest-path facing interpolation, as apply_walk keys it).
+    Pre-turn beats are not translating, so they are exempt --
+    but their Euler values must be continuous (no long-way
+    +206deg interpolation spin)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.g = _load_gait()
+        with open(os.path.join(TK, "build_scenes.py")) as fh:
+            cls.source = fh.read()
+        cls.tree = ast.parse(cls.source)
+
+    def _segments(self):
+        g = self.g
+        ns = {"facing_deg_for_direction":
+              g["facing_deg_for_direction"],
+              "ox2": 0.0, "ox3": 0.0,  # set origins cancel in delta
+              # Boundary facings assigned before the exit walks.
+              "arth_exit_face":
+                  g["facing_deg_for_direction"](5.75, -1.45) - 360.0,
+              "boy_exit_face":
+                  g["facing_deg_for_direction"](6.75, -3.15)}
+        segs = []
+        for node in ast.walk(self.tree):
+            if not (isinstance(node, ast.Call)
+                    and getattr(node.func, "id", "") == "apply_walk"):
+                continue
+            # apply_walk(char, f0, f1, loc_from, loc_to,
+            #            rot_from, rot_to, ...)
+            loc_from = eval(compile(ast.Expression(node.args[3]),
+                                    "loc", "eval"), ns)
+            loc_to = eval(compile(ast.Expression(node.args[4]),
+                                  "loc", "eval"), ns)
+            rot_from = eval(compile(ast.Expression(node.args[5]),
+                                    "rot", "eval"), ns)
+            rot_to = eval(compile(ast.Expression(node.args[6]),
+                                  "rot", "eval"), ns)
+            label = next((kw.value.value for kw in node.keywords
+                          if kw.arg == "label"), "?")
+            segs.append((label, loc_from, loc_to, rot_from, rot_to))
+        return segs
+
+    def test_every_walk_faces_travel(self):
+        import math
+        segs = self._segments()
+        self.assertEqual(len(segs), 6, [s[0] for s in segs])
+        for label, loc_from, loc_to, rot_from, rot_to in segs:
+            dx, dy = loc_to[0] - loc_from[0], loc_to[1] - loc_from[1]
+            n = math.hypot(dx, dy)
+            self.assertGreater(n, 0.1, label)
+            travel = (dx / n, dy / n)
+            # apply_walk interpolates facing shortest-path.
+            delta = (rot_to - rot_from + 180.0) % 360.0 - 180.0
+            for u in (0.0, 0.5, 1.0):
+                fv = self.g["facing_vector"](rot_from + delta * u)
+                dot = fv[0] * travel[0] + fv[1] * travel[1]
+                self.assertGreater(
+                    dot, 0.9,
+                    f"{label} u={u} facing.travel={dot:.3f}")
+
+    def test_exit_boundary_facing_continuous(self):
+        # Shot 8 end facing == shot 9 start facing (no snap at
+        # frame 611), and Arthur's Euler values stay continuous
+        # through the pre-turn (no +206deg long-way spin).
+        segs = {s[0]: s for s in self._segments()}
+        for who in ("S3Arthur", "S3Boy"):
+            end8 = segs[f"{who} to-exit shot8"
+                        if who == "S3Arthur"
+                        else f"{who} follow shot8"][4]
+            start9 = segs[f"{who} exit shot9"][3]
+            self.assertAlmostEqual(end8, start9, places=9)
+        self.assertIn("facing_deg_for_direction(2.25, -1.05)\n"
+                      "                             - 360.0", self.source)
+
+    def test_gait_locked(self):
+        self.assertIn("GAIT_LOCKED = True", self.source)
+        self.assertIn("GAIT LOCKED", self.source)
+        with open(os.path.join(TK, "PRODUCTION_BIBLE.md")) as fh:
+            self.assertIn("GAIT LOCKED", fh.read())
