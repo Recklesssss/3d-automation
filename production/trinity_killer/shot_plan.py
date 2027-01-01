@@ -4,12 +4,14 @@ Single source of truth for timing, cameras, lighting intent and
 character continuity. build_scenes.py imports this; tests validate
 it; PRODUCTION_BIBLE.md documents it.
 
-Timing model (research): Zack-D-style narration runs ~2.76 words/s
-median; we plan at a slightly slower, more unsettling 2.6 wps and
-add explicit holds (pattern interrupts / breathing room) per shot.
-158 VO words -> ~60.8 s of speech + 13.8 s of holds -> ~74.6 s total,
-inside the 35-75 s band where this format performs, with a new
-view every ~2.6 s on average.
+Timing model: RE-FIT to Bruk's actual VO take (2027-01-01,
+Generated_Audio_January_01__2027_-_11_05AM.wav): 60.23 s, mono
+24 kHz, mean -25.2 dB / max -2.7 dB (quiet -- loudness-normalize
+at assembly, see README). Scene starts are derived from the
+take's silence gaps + transcript (VO_TIMING.md); shot proportions
+within each scene are the original planned proportions, scaled to
+the scene's real duration. Total = 60.23 s audio + 1.77 s tail
+hold/fade = 62.0 s = 1860 frames at 30 fps.
 """
 
 from __future__ import annotations
@@ -91,30 +93,32 @@ FRAMING = {
 
 # ---------------------------------------------------------------------------
 # Voice-over: exact script lines, one per scene (SCRIPT.md is the
-# recording copy; keep the two identical). 158 words total.
+# recording copy; keep the two identical). 169 words as spoken
+# in Bruk's take (transcript wording, VO_TIMING.md).
 # Hook is Bruk's, verbatim. Scene 6 carries the cycle reveal:
 # the boy is first because the boy was Arthur himself, at ten.
 # The last line echoes the hook so the fade loops into scene 1.
 # ---------------------------------------------------------------------------
 VOICE_OVER = {
     1: "You have been marked, and you know it.",
-    2: ("You are only ten, at an arcade. You are playing a game. "
+    2: ("You are only ten at an arcade. You are playing a game. "
         "He is already watching you."),
-    3: ("He stops beside you. Calm voice. He says he is a police "
-        "officer. Something has happened to your parents. No one "
-        "stops you. You go with him."),
+    3: ("He stops beside you. In calm voice, he says he is a "
+        "police officer, and that something has happened to your "
+        "parents. You follow him, but no one stops you, and you "
+        "go with him."),
     4: ("You wake up somewhere quiet. The room is locked. No "
         "windows. No phone. Only cowboy pajamas, folded, waiting "
         "for you."),
     5: ("A toy train circles the table. Arthur sits across from "
-        "you, calling you Arthur. Not yours."),
+        "you, calling you by his name, Arthur, not yours."),
     6: ("He makes you play out the childhood he lost. The boy is "
         "first. The boy was him. He was ten. A good man, playing "
         "house."),
     7: ("When your part ends, he will bury you beneath the "
-        "foundation of a new house. Where no one will ever look."),
-    8: ("Then the woman. Then the mother. Then the father. Each "
-        "scene is from his past. You are his plaything. And you "
+        "foundation of a new house where no one will ever look."),
+    8: ("Then the woman, then the mother, then the father. Each "
+        "scene is from his past. You are his plaything, and you "
         "have been marked."),
 }
 
@@ -123,6 +127,62 @@ SCENE_TITLES = {
     4: "THE LOCKED ROOM", 5: "THE TOY TRAIN", 6: "PLAYING HOUSE",
     7: "THE FOUNDATION", 8: "THE FAMILY",
 }
+
+# ---------------------------------------------------------------------------
+# Actual-audio timing (Bruk's take, 60.23 s). Scene start = first
+# spoken word of the scene, from silence-gap analysis (see
+# VO_TIMING.md for line-by-line derivation). Scene 8 runs to
+# TOTAL_RUNTIME_S: last word ends 60.23 s, then 1.77 s tail
+# hold/fade to black (loop point).
+# ---------------------------------------------------------------------------
+AUDIO_DURATION_S = 60.23
+TAIL_HOLD_S = 1.77
+TOTAL_RUNTIME_S = AUDIO_DURATION_S + TAIL_HOLD_S   # 62.0 s
+SCENE_START_S = {1: 0.00, 2: 2.84, 3: 9.08, 4: 20.74,
+                 5: 29.26, 6: 35.61, 7: 45.45, 8: 51.93}
+
+
+def scene_duration_s(scene: int) -> float:
+    end = (SCENE_START_S[scene + 1] if scene < 8
+           else TOTAL_RUNTIME_S)
+    return end - SCENE_START_S[scene]
+
+
+# Caption lines timed to the actual take: (start_s, end_s, scene,
+# text). Boundaries are the measured silence gaps; captions.srt
+# is generated from this table (keep the two in sync -- tested).
+CAPTION_LINES = [
+    (0.00, 2.15, 1, "You have been marked, and you know it."),
+    (2.84, 5.02, 2, "You are only ten at an arcade."),
+    (5.51, 6.30, 2, "You are playing a game."),
+    (7.09, 8.42, 2, "He is already watching you."),
+    (9.08, 9.96, 3, "He stops beside you."),
+    (10.67, 11.56, 3, "In calm voice,"),
+    (12.21, 13.62, 3, "he says he is a police officer,"),
+    (14.02, 15.76, 3, "and that something has happened to your parents."),
+    (16.40, 17.02, 3, "You follow him,"),
+    (17.50, 19.42, 3, "but no one stops you, and you go with him."),
+    (20.74, 22.25, 4, "You wake up somewhere quiet."),
+    (22.88, 25.25, 4, "The room is locked. No windows. No phone."),
+    (25.88, 28.51, 4, "Only cowboy pajamas, folded, waiting for you."),
+    (29.26, 30.69, 5, "A toy train circles the table."),
+    (31.44, 32.76, 5, "Arthur sits across from you,"),
+    (33.14, 35.11, 5, "calling you by his name, Arthur, not yours."),
+    (35.61, 39.13, 6, "He makes you play out the childhood he lost. The boy is first."),
+    (39.77, 40.51, 6, "The boy was him."),
+    (40.97, 41.61, 6, "He was ten."),
+    (42.23, 44.56, 6, "A good man, playing house."),
+    (45.45, 46.45, 7, "When your part ends,"),
+    (46.90, 49.46, 7, "he will bury you beneath the foundation of a new house"),
+    (49.93, 51.15, 7, "where no one will ever look."),
+    (51.93, 52.49, 8, "Then the woman,"),
+    (52.98, 53.50, 8, "then the mother,"),
+    (54.06, 54.55, 8, "then the father."),
+    (54.96, 56.99, 8, "Each scene is from his past."),
+    (57.66, 58.53, 8, "You are his plaything,"),
+    (59.17, 60.23, 8, "and you have been marked."),
+]
+
 
 # Sets are built side by side along +X in one .blend so one timeline
 # can cut between them with camera markers (no scene-switch risk).
@@ -166,21 +226,21 @@ SHOTS = [
           "His face half-shaded by a cabinet edge, still readable",
           "match cut on his first step", "ambience dips under VO",
           focus="arthur"),
-    # -- Scene 3: THE APPROACH (27 words) ------------------------------
-    _shot(3, 6, 0.2, 35, "OTS behind boy, Arthur approaches",
+    # -- Scene 3: THE APPROACH (35 words) ------------------------------
+    _shot(3, 4, 0.2, 35, "OTS behind boy, Arthur approaches",
           "Arthur stops at polite distance, calm posture",
           "Arcade colour, slightly cooler on Arthur",
           "cut to his close-up", "footsteps stop; machine loop"),
-    _shot(3, 7, 0.3, 85, "Close-up Arthur speaking",
+    _shot(3, 10, 0.3, 85, "Close-up Arthur speaking",
           "Composed, almost kind; minimal mouth/head movement",
           "Soft key from cabinet glow, rim from behind",
           "cut to boy reaction", "VO only; arcade muffled",
           focus="arthur_face"),
-    _shot(3, 6, 0.3, 50, "Low angle boy looks up; Arthur gestures to exit",
+    _shot(3, 8, 0.3, 50, "Low angle boy looks up; Arthur gestures to exit",
           "Boy stands, leaves game mid-play",
           "Exit sign glow behind Arthur",
           "track with them", "cabinet game-over jingle, distant"),
-    _shot(3, 8, 0.8, 24, "Tracking wide inside: camera tracks with "
+    _shot(3, 13, 0.8, 24, "Tracking wide inside: camera tracks with "
           "them to the exit door",
           "Arthur leads, boy follows; exit sign/door enter frame; "
           "door closes",
@@ -205,7 +265,7 @@ SHOTS = [
           "Pajamas in the one clean pool of light",
           "slow cut to train circle", "single soft train click far away",
           focus="pajamas"),
-    # -- Scene 5: THE TOY TRAIN (16 words) -----------------------------
+    # -- Scene 5: THE TOY TRAIN (19 words) -----------------------------
     _shot(5, 6, 0.2, 35, "Low tracking at train height, circle",
           "Toy train circles table track, passes close to lens",
           "Warm practical above table; room dark beyond",
@@ -215,7 +275,7 @@ SHOTS = [
           "Warm island of light; cold edges",
           "cut to boy reaction", "train continues under",
           focus="arthur"),
-    _shot(5, 5, 0.8, 85, "Boy reaction close-up",
+    _shot(5, 8, 0.8, 85, "Boy reaction close-up",
           "He hears his 'name'; stillness, eyes down then up",
           "Warm key, dark background",
           "train circle match-cuts to scene 6 push",
@@ -277,8 +337,20 @@ def vo_word_count(scene: int) -> int:
     return len(VOICE_OVER[scene].split())
 
 
+# Original planned shot durations (s) -- used ONLY as proportions
+# within each scene, scaled to the scene's actual-audio duration.
+SHOT_WEIGHTS_S = [1.94, 2.74, 2.89, 2.12, 2.52, 2.51, 2.99, 2.61, 3.88, 2.22, 1.84, 1.94, 3.69, 2.51, 2.22, 2.72, 3.66, 3.48, 4.08, 3.28, 2.99, 3.51, 1.45, 1.45, 1.55, 4.25, 3.52]
+
+
 def shot_duration_s(shot: dict) -> float:
-    return shot["vo_words"] / WORDS_PER_SECOND + shot["hold_s"]
+    """Actual duration: scene's real duration split by the
+    original planned proportions of its shots."""
+    idx = SHOTS.index(shot)
+    scene = shot["scene"]
+    scene_weights = [w for w, s in zip(SHOT_WEIGHTS_S, SHOTS)
+                     if s["scene"] == scene]
+    return (scene_duration_s(scene) * SHOT_WEIGHTS_S[idx]
+            / sum(scene_weights))
 
 
 def shot_frames(shot: dict) -> int:
@@ -286,27 +358,46 @@ def shot_frames(shot: dict) -> int:
 
 
 def timeline() -> list[dict]:
-    """Shots with start/end frames and seconds, in edit order."""
-    out, frame = [], 1
-    for i, shot in enumerate(SHOTS, 1):
-        frames = shot_frames(shot)
-        entry = dict(shot)
-        size, subject_h, fill = FRAMING[i]
-        entry.update(shot_size=size, subject_height_m=subject_h,
-                     fill=fill,
-                     camera_distance_m=framing_distance_m(
-                         shot["lens_mm"], subject_h, fill))
-        entry.update(index=i, start_frame=frame,
-                     end_frame=frame + frames - 1,
-                     start_s=(frame - 1) / FPS,
-                     duration_s=frames / FPS)
-        out.append(entry)
-        frame += frames
+    """Shots with start/end frames and seconds, in edit order.
+
+    Scene boundaries land on the actual-audio scene starts
+    (frame = round(start_s * FPS) + 1); within a scene, shot
+    boundaries use cumulative rounding of the proportional
+    durations so no drift accumulates.
+    """
+    out = []
+    for scene in range(1, 9):
+        scene_shots = [(i, s) for i, s in enumerate(SHOTS, 1)
+                       if s["scene"] == scene]
+        start_frame = round(SCENE_START_S[scene] * FPS) + 1
+        end_frame = round((SCENE_START_S[scene]
+                           + scene_duration_s(scene)) * FPS)
+        total_weight = sum(SHOT_WEIGHTS_S[i - 1]
+                           for i, _ in scene_shots)
+        cursor_s = SCENE_START_S[scene]
+        for pos, (i, shot) in enumerate(scene_shots):
+            dur_s = (scene_duration_s(scene)
+                     * SHOT_WEIGHTS_S[i - 1] / total_weight)
+            shot_start = round(cursor_s * FPS) + 1
+            cursor_s += dur_s
+            shot_end = (end_frame if pos == len(scene_shots) - 1
+                        else round(cursor_s * FPS))
+            entry = dict(shot)
+            size, subject_h, fill = FRAMING[i]
+            entry.update(shot_size=size, subject_height_m=subject_h,
+                         fill=fill,
+                         camera_distance_m=framing_distance_m(
+                             shot["lens_mm"], subject_h, fill))
+            entry.update(index=i, start_frame=shot_start,
+                         end_frame=shot_end,
+                         start_s=(shot_start - 1) / FPS,
+                         duration_s=(shot_end - shot_start + 1) / FPS)
+            out.append(entry)
     return out
 
 
 def total_runtime_s() -> float:
-    return sum(shot_frames(s) for s in SHOTS) / FPS
+    return TOTAL_RUNTIME_S
 
 
 # ---------------------------------------------------------------------------
@@ -401,7 +492,7 @@ BG_CAST = [
 # Representative shot per scene for the --stills gate: ONE still
 # per scene at that shot's mid-frame, so Bruk gates all 8 scenes
 # at once instead of discovering scene 5 problems after rendering
-# 2156 frames.
+# 1860 frames.
 STILL_SHOT_BY_SCENE = {1: 1, 2: 3, 3: 7, 4: 11, 5: 15, 6: 19,
                        7: 21, 8: 26}
 
@@ -442,8 +533,8 @@ def validate() -> list[str]:
     if not (24 <= len(SHOTS) <= 30):
         problems.append(f"shot count {len(SHOTS)} outside 24-30")
     runtime = total_runtime_s()
-    if not (55 <= runtime <= 85):
-        problems.append(f"runtime {runtime:.1f}s outside 55-85s target")
+    if not (60 <= runtime <= 65):
+        problems.append(f"runtime {runtime:.1f}s outside 60-65s (audio+tail)")
     # Vertical framing audit: every shot declares subject+fill
     # inside its shot-size band (still_0001/0172 regression).
     if set(FRAMING) != set(range(1, len(SHOTS) + 1)):
@@ -457,6 +548,16 @@ def validate() -> list[str]:
             problems.append(f"shot {i} subject height must be > 0")
     if set(STILL_SHOT_BY_SCENE) != set(range(1, 9)):
         problems.append("still gate must cover scenes 1-8")
+    starts = [SCENE_START_S[i] for i in range(1, 9)]
+    if starts != sorted(starts) or starts[0] != 0.0:
+        problems.append("scene starts must ascend from 0")
+    if abs(TOTAL_RUNTIME_S - AUDIO_DURATION_S - TAIL_HOLD_S) > 1e-9:
+        problems.append("total must equal audio + tail hold")
+    cap = CAPTION_LINES
+    if any(cap[i][1] > cap[i + 1][0] for i in range(len(cap) - 1)):
+        problems.append("caption lines overlap / out of order")
+    if cap[0][0] != 0.0 or cap[-1][1] > AUDIO_DURATION_S:
+        problems.append("captions must span the audio")
     # New view at least every ~4 s (retention rule).
     if max(shot_duration_s(s) for s in SHOTS) > 4.5:
         problems.append("a shot runs >4.5s without a new view")
