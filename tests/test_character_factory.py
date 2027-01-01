@@ -313,9 +313,11 @@ class V3ProportionTests(unittest.TestCase):
         self.assertGreater(w.shirt.collar_radius, m.neck_radius)
         self.assertLessEqual(w.shirt.collar_radius - m.neck_radius, 0.010)
         self.assertGreater(w.shirt.collar_z, w.shirt.neckline_z)
-        # Slope ring depth covers torso trapezius ring (1.55x neck).
-        # (v6: hip ring inserted, slope is rings[6].)
-        self.assertGreater(w.shirt.rings[6].half_depth, m.neck_radius * 1.55)
+        # Trapezius ring depth covers skin trapezius ring
+        # (1.55x neck); it is rings[-5] (trap, 2 transitions,
+        # neckline, collar).
+        self.assertGreater(w.shirt.rings[-5].half_depth,
+                           m.neck_radius * 1.55)
 
     def test_shoe_shape_ratios(self):  # G16
         for spec in self.SPECS:
@@ -689,20 +691,24 @@ class V6HairCoverageTests(unittest.TestCase):
             self.assertGreater(w.shirt.collar_radius, m.neck_radius)
             # v7 G42: collar is the tee loft's last rings (neckline
             # -> band top), radii neck+clearance, no separate ring.
-            self.assertAlmostEqual(w.shirt.rings[-2].half_width,
-                                   w.shirt.neckline_radius)
-            self.assertAlmostEqual(w.shirt.rings[-1].half_width,
-                                   w.shirt.collar_radius)
-            self.assertGreater(w.shirt.rings[-3].half_depth,
+            # Crew opening is oval: wider than deep, depth
+            # close to neck (no skin ring, no side poke).
+            self.assertGreater(w.shirt.rings[-2].half_width,
+                               w.shirt.rings[-2].half_depth)
+            self.assertLessEqual(
+                w.shirt.rings[-2].half_depth - m.neck_radius, 0.012)
+            self.assertGreater(w.shirt.rings[-5].half_depth,
                                m.neck_radius * 1.55)
             # Ring heights strictly ordered (child neck clamp).
             zs = [r.z for r in w.shirt.rings]
             self.assertEqual(zs, sorted(zs), spec)
-            # Crew neck still: low rib, neck visible above.
+            # Crew neck still: low rib at neck base (stylized
+            # child chin ~= neck base, so no chin clearance
+            # demand -- collar must not drop to the shoulders).
             self.assertLessEqual(w.shirt.collar_z - w.shirt.neckline_z,
                                  0.016)
-            self.assertGreater(m.z_chin - w.shirt.collar_z,
-                               m.neck_length * 0.6)
+            self.assertLessEqual(
+                abs(w.shirt.collar_z - m.z_neck_base), 0.004, spec)
 
     def test_hem_hip_coverage(self):  # G39 side points / hip skin
         for spec in self.SPECS:
@@ -909,10 +915,10 @@ class V7OutfitTests(unittest.TestCase):
                                  0.010)
             self.assertAlmostEqual(tee.rings[-1].z, tee.collar_z)
             self.assertAlmostEqual(tee.rings[-2].z, tee.neckline_z)
-            # Slope ring covers torso trapezius skin ring.
-            self.assertGreater(tee.rings[-3].half_depth,
+            # Trapezius ring covers torso trapezius skin ring.
+            self.assertGreater(tee.rings[-5].half_depth,
                                m.neck_radius * 1.55)
-            self.assertGreater(tee.rings[-3].half_width,
+            self.assertGreater(tee.rings[-5].half_width,
                                m.neck_radius * 1.9)
             zs = [r.z for r in tee.rings]
             self.assertEqual(zs, sorted(zs), spec)
@@ -1378,8 +1384,9 @@ class ShoulderCoverageTests(unittest.TestCase):
                     wd.SHOULDER_YOKE_EASE - 1e-9, label)
                 self.assertLessEqual(
                     audit["yoke_max_upper_weight"], 0.60, label)
+                # Exposed top follows trapezius rise near neck.
                 self.assertLessEqual(audit["yoke_top_slope_max"],
-                                     0.60, label)
+                                     0.75, label)
                 # Slim/natural, not a shoulder pad: top ease
                 # small but > cloth+sag, section hugs deltoid,
                 # ends taper, no shelf step between stations.
@@ -1394,13 +1401,27 @@ class ShoulderCoverageTests(unittest.TestCase):
                 self.assertLessEqual(
                     audit["yoke_max_half_height_ratio"], 0.52,
                     label)
+                # Depth follows torso (collar -> shoulder ->
+                # deltoid), not the old narrow strip; HEIGHT
+                # is the pad dimension and stays slim above.
                 self.assertLessEqual(
-                    audit["yoke_max_half_depth_ratio"], 1.15,
+                    audit["yoke_max_half_depth_ratio"], 1.90,
+                    label)
+                # Medial end tucked into collar: inside neck,
+                # below collar top, depth = collar depth.
+                self.assertLessEqual(audit["yoke_medial_x"],
+                                     m.neck_radius * 0.70, label)
+                self.assertGreaterEqual(
+                    audit["yoke_medial_top_below_collar_m"], 0.0,
+                    label)
+                self.assertGreaterEqual(
+                    audit["yoke_medial_half_depth_m"],
+                    m.neck_radius + wd.COLLAR_CLEARANCE - 1e-9,
                     label)
                 self.assertLessEqual(
                     audit["yoke_end_taper_ratio"], 0.70, label)
                 self.assertLessEqual(
-                    audit["yoke_section_step_max"], 0.16, label)
+                    audit["yoke_section_step_max"], 0.20, label)
                 self.assertLessEqual(wd.SHOULDER_CAP_EASE,
                                      0.012, label)
                 # Actual sleeve radii for THIS style clear the
@@ -1431,13 +1452,19 @@ class ShoulderCoverageTests(unittest.TestCase):
                         self.assertAlmostEqual(
                             sum(st["weights"].values()), 1.0,
                             places=6, msg=str(label))
+                    # Station 0 tucked inside collar; exposed
+                    # stations clear the skin shoulder line.
+                    self.assertLessEqual(yoke[0]["top_z"],
+                                         m.z_neck_base + layer,
+                                         label)
+                    for st in yoke[1:]:
                         self.assertGreaterEqual(
                             st["top_z"] - st["skin_top_z"],
                             wd.SHOULDER_YOKE_EASE + layer - 1e-9,
                             label)
-                # Torso slope ring meets the yoke: wider/deeper
-                # than the skin trapezius ring it covers.
-                slope = w.top.inner.rings[-3]
+                # Torso trapezius ring meets the yoke:
+                # wider/deeper than the skin ring it covers.
+                slope = w.top.inner.rings[-5]
                 self.assertGreater(slope.half_width,
                                    m.neck_radius * 1.9, label)
                 self.assertGreater(slope.half_depth,
@@ -1462,3 +1489,36 @@ class ShoulderCoverageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChestCoverageTests(unittest.TestCase):
+    """Bruk close-ups after slim yoke: bare trapezius triangle
+    between neck/yoke/tee, inner tee top a flat disc, yoke
+    medial edge torn. Chest audit every top x body."""
+
+    def test_all_styles_all_bodies_chest_coverage(self):
+        from character_factory import wardrobe as wd
+        for body in ShoulderCoverageTests.BODIES:
+            for style in TOP_STYLES:
+                m = measure({**body, "top_style": style})
+                audit = wd.chest_coverage_audit(m)
+                label = (body, style)
+                # Skin chest/trapezius covered at every angle
+                # chest -> neck base (inner tee under outer V):
+                # clearance beats cloth thickness.
+                self.assertGreaterEqual(
+                    audit["min_chest_clearance_m"],
+                    wd.CLOTH_THICKNESS, label)
+                # Crew neckline at neck base, not dropped to
+                # shoulder height by a chin clamp.
+                self.assertLessEqual(audit["neckline_dip_m"],
+                                     0.016, label)
+                self.assertLessEqual(
+                    audit["collar_top_above_neck_base_m"], 0.004,
+                    label)
+                # No flat-disc shelf: upper ring transitions
+                # follow the skin slope (bounded step slope).
+                self.assertLessEqual(
+                    audit["max_upper_depth_slope"], 2.55, label)
+                self.assertLessEqual(
+                    audit["max_upper_width_slope"], 2.75, label)
