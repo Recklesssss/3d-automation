@@ -36,6 +36,21 @@ ADULT = {"gender": 1.0, "age_years": 30, "height_m": 1.78,
          "muscle": 0.5, "weight": 0.5}
 
 
+
+def _builder_source(root):
+    """Whole builder source: blender_build.py + build_parts.py
+    (split for push size). Source-audit tests cover both;
+    build_parts' __future__ import is dropped so the
+    concatenation still parses as one module for AST audits."""
+    parts = []
+    for name in ("blender_build.py", "build_parts.py"):
+        with open(os.path.join(root, "character_factory", name)) as fh:
+            parts.append(fh.read())
+    parts[1] = parts[1].replace(
+        "from __future__ import annotations\n", "", 1)
+    return "\n".join(parts)
+
+
 class MeasurementTests(unittest.TestCase):
     def test_taller_spec_taller_landmarks(self):
         short = measure({**ADULT, "height_m": 1.60})
@@ -1087,9 +1102,7 @@ class V9PolishTests(unittest.TestCase):
         # to _density, no top-level name 'ctx'.
         import ast
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "character_factory",
-                                   "blender_build.py")) as fh:
-            src = fh.read()
+        src = _builder_source(root)
         tree = ast.parse(src)
         for node in tree.body:
             for sub in ast.walk(node):
@@ -1310,8 +1323,7 @@ class V91RigOrderTests(unittest.TestCase):
         import ast
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        src = open(os.path.join(
-            root, "character_factory", "blender_build.py")).read()
+        src = _builder_source(root)
         self.assertNotIn("LIMB_SIDES", src)
         tree = ast.parse(src)
         funcs = {n.name: n for n in tree.body
@@ -1475,9 +1487,7 @@ class ShoulderCoverageTests(unittest.TestCase):
     def test_builder_no_yoke_closed_cap_cloth(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
-        with open(os.path.join(root, "character_factory",
-                               "blender_build.py")) as fh:
-            src = fh.read()
+        src = _builder_source(root)
         # v12: shoulder coverage is cloth ease/smoothing/rim +
         # covered-body shrink, never a shoulder-pad yoke object.
         self.assertNotIn('f"ShoulderYoke', src)
