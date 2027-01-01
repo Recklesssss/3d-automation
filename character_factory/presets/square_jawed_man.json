@@ -5,7 +5,8 @@
     "head": "head/square",
     "hair": "hair/swept",
     "top": "top/jacket_tee",
-    "bottom": "bottom/jeans"
+    "bottom": "bottom/jeans",
+    "style": "style/board"
   },
   "spec": {
     "name": "square_jawed_man",
@@ -38,6 +39,7 @@
       "chin": 1.15,
       "cheek": 1.02,
       "brow": 1.15
-    }
+    },
+    "style_mode": "board"
   }
 }
