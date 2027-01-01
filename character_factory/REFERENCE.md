@@ -886,3 +886,46 @@ brim weights are retargeted, and covered-body shrink moves only
 covered vertices inward. Blender visual gate remains Bruk's
 `--inspect-garments` child screenshot: shirt right, pants/shorts
 left, character centre.
+
+# v13 — connected cloth: one sewn mesh per layer
+
+Bruk inspected the v12 shirt and pointed at the arm: the arm cloth
+was separate from the torso cloth and not smoothly connected, so
+the garment read as pieces stuck together, not one shirt. He was
+right about the construction: v11/v12 extracted each piece as its
+own object (torso tube, sleeve tubes closed by a shoulder cap fan,
+outer panels, pelvis, leg tubes), so at the armhole two closed
+surfaces merely intersected. A real shirt is one sewn mesh: torso
+and sleeves joined at the armhole seam; pants are pelvis and legs
+joined at the leg seam.
+
+## Gap table G85-G90 (v12 pieces vs sewn garment)
+
+| # | Gap | Root cause | v13 fix |
+|---|---|---|---|
+| G85 | Sleeve tube separate from torso cloth, step at armhole | Sleeve cap fan closed the tube; torso cloth had no armhole cut | Cut a real armhole in the torso cloth, remove the sleeve cap fan, bridge armhole loop -> sleeve ring with a quad strip (2 interpolated rings, slight outward bow) |
+| G86 | Outer panels separate at back centre | Panels extracted per side, shared skin verts smoothed apart | Weld verts sharing skin source identity + ease, average position, blend weights |
+| G87 | Pants legs separate from pelvis; thigh/shin and upper-arm/forearm tubes separate at knee/elbow | Segment tubes met at cap fans | Same sewing at legholes and at elbow/knee junctions: cut cap fans, bridge rings |
+| G88 | Weight cliff chest -> upper arm at the seam | Torso weights vs sleeve weights met unblended | Seam loops lean toward the other side (chest/clavicle <-> upper arm; hips <-> thigh), bridge rings interpolate; max weight step <= 0.30 gated |
+| G89 | Crease/step where bridge meets cloth | Bridge strip unsmoothed | Laplacian smoothing across the seam, pinned by distance from bridge; seam curvature after < before gated |
+| G90 | Low-detail armhole cut merged into neckline/front opening | Ellipse reaches shoulder slope / front-top corner at coarse density | Never cut faces touching a pre-existing boundary vertex (shoulder-seam strip remains); pinch-vertex split only kept when it truly separates loops |
+
+Layer plan (`wardrobe.garment_layer_plan`): `Tee` = torso +
+sleeves (own short inner sleeves under an outer layer, ease nested
+below the outer sleeve), `Outer` = panels + sleeves, `Bottom` =
+pelvis + legs. Skirt stays a loft (flare has no skin surface to
+bridge). Builder creates one object per layer, so
+`--inspect-garments` shows a one-piece shirt and one-piece pants.
+Step 12 gates every layer: single connected component, bridge
+faces present, seam weight step and curvature bounds.
+
+Verification: synthetic-skin tests build every layer for child/
+adult/elder/female specs across detail levels and assert one
+component from the faces themselves; a 180-combination sweep
+(5 bodies x 4 tops x 3 bottoms x 3 detail levels) builds clean,
+worst seam weight step 0.252, worst bridge edge 0.061m. Blender
+visual gate remains Bruk's `--inspect-garments` screenshot,
+specifically the armhole/shoulder join and leg/crotch join.
+Honest leftovers unchanged: no cloth drape/wrinkle sculpting, no
+corrective shape keys; seam is a smooth slope, not a tailored
+armhole curve with easing.
