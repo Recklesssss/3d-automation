@@ -7,7 +7,8 @@
     "facial_hair": "facial_hair/beard",
     "accessory": "accessory/glasses",
     "top": "top/jacket_tee",
-    "bottom": "bottom/jeans"
+    "bottom": "bottom/jeans",
+    "style": "style/board"
   },
   "spec": {
     "name": "elder_man",
@@ -38,6 +39,7 @@
       "chin": 0.95,
       "cheek": 0.92,
       "brow": 1.1
-    }
+    },
+    "style_mode": "board"
   }
 }
