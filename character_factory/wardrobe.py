@@ -143,8 +143,8 @@ CREW_DIP = 0.012          # neckline below neck base; collar top
                           # showed between neck, yoke and tee)
 LAYER_OFFSET = 0.011      # outer panel/sleeve over inner tee:
                           # measured, so layers never z-fight (G41)
-LAPEL_WIDTH = 0.038       # v9: lapels must read (board)       # jacket lapel fold width
-FRONT_BAND_WIDTH = 0.018  # hoodie/cardigan front edge band
+LAPEL_WIDTH = 0.032       # v12: lapel detail must not dominate cloth
+FRONT_BAND_WIDTH = 0.010  # v12: slim edge detail, rim bridge is the edge
 CUFF_BAND_HEIGHT = 0.030  # jacket/hoodie cuff band
 BOTTOM_EASE = 0.006       # waist/hip rings over body
 WAISTBAND_HEIGHT = 0.028  # jeans/shorts/skirt waistband (G44)
@@ -1069,8 +1069,10 @@ def tee_spec(m: Measurements) -> TeeSpec:
     inner_layer = m.top_style != "tee" and not tucked
     # v9 G58: inner tee ends at belt line, jacket hem lower (board);
     # v8 tee hung to the crotch below the jacket.
+    # v12 board silhouette: inner tee ends just above the outer
+    # hip hem (not at the waist as a visible slab, not coat-long).
     hem_z = (m.z_waist - 0.010 if tucked
-             else m.z_waist - 0.005 if inner_layer
+             else m.z_hip + 0.018 if inner_layer
              else m.z_hip - TEE_HEM_DROP)
     neckline_z, neckline_r = _neckline(m)
     return TeeSpec(
@@ -1098,7 +1100,7 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
     if style == "tee":
         return None
     ease = TEE_EASE + LAYER_OFFSET
-    hem_z = m.z_hip + (0.010 if style == "cardigan" else -0.025)  # v9 lower than tee
+    hem_z = m.z_hip + (-0.005 if style == "cardigan" else 0.004)  # v12 hip length, not coat
     # Panel rings: tee torso rings minus neckline/collar (the
     # outer collar is an arc behind the neck, built separately).
     rings = _torso_rings(m, ease, hem_z)[:-2]
@@ -1107,8 +1109,8 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
     chest_half = m.chest_width / 2
     # v9: opening curves in at waist, V opens to neck (board)
     # One per panel ring (hem..neck transition rings).
-    opening_factors = (0.38, 0.34, 0.24, 0.26, 0.30, 0.34,
-                       0.40, 0.42, 0.38, 0.34)
+    opening_factors = (0.34, 0.29, 0.21, 0.23, 0.26, 0.29,
+                       0.33, 0.35, 0.32, 0.29)  # v12 narrower V
     openings = tuple(chest_half * f for f in opening_factors)
     rolled = m.outer_sleeve == "rolled" and style != "cardigan"
     # Cuff radius from the skin at the sleeve END station (v9.2).
@@ -1147,9 +1149,9 @@ def outer_spec(m: Measurements) -> OuterSpec | None:
         collar_end_x=openings[-1],  # slope-ring opening = panel edge
         collar_end_y=-(rings[-1].half_depth * 0.92),
         collar_end_z=rings[-1].z,
-        hood_half_width=m.head_width * 0.50 if hood else 0.0,
-        hood_half_depth=m.head_depth * 0.34 if hood else 0.0,
-        hood_height=m.head_height * 0.34 if hood else 0.0,
+        hood_half_width=m.head_width * 0.40 if hood else 0.0,  # v12 small/flat
+        hood_half_depth=m.head_depth * 0.24 if hood else 0.0,
+        hood_height=m.head_height * 0.24 if hood else 0.0,
         pocket_width=m.hip_width * 0.20 if hood else 0.0,
         pocket_height=m.height_m * 0.055 if hood else 0.0,
         pocket_z=m.z_hip + 0.02 if hood else 0.0,
