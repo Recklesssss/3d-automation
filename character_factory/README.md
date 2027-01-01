@@ -20,11 +20,16 @@ This factory inverts that:
    each declaring dependencies/inputs/outputs. `validate_plan()`
    proves nothing is skipped or out of order.
 3. **`wardrobe.py`** — every garment dimension is
-   `body measurement + named ease allowance`. Garments are offset
-   shells of our own skin stations (the pro duplicate-faces
-   workflow, procedural): identical stations/weights, Solidify
-   thickness, covered skin masked. If the waist grows, the shirt
-   grows, by a formula you can read.
+   `body measurement + named ease allowance`. Garment bodies are
+   EXTRACTED from our own skin meshes the way Blender artists
+   make clothes (v11): select the skin faces the garment covers
+   (region contract in `garment_extraction_plan`), duplicate
+   them, offset along normals by ease, Solidify thickness, copy
+   the skin vertex weights verbatim, mask covered skin. Detail
+   pieces with no skin under them (collar, yoke, lapels,
+   pockets, stitch, belt, hood, skirt flare) remain measured
+   lofts. If the waist grows, the shirt grows, by a formula
+   you can read.
 4. **`blender_build.py`** — executes the plan step by step in Blender,
    printing `STEP nn <id>` as it goes. Stylized-realism style **by
    construction** (lofted elliptical rings, density by
