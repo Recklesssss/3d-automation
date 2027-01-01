@@ -130,11 +130,10 @@ class ScreenshotPolishTests(unittest.TestCase):
         self.assertIn('obj.type in ("ARMATURE", "EMPTY", "CAMERA", "LIGHT")',
                       self.source)
         self.assertIn("obj.hide_viewport = True", self.source)
-        self.assertIn("obj.hide_render = True", self.source)
         self.assertIn("obj.show_in_front = False", self.source)
         self.assertNotIn("show_in_front = True", self.source)
         # Sweep runs before the .blend is saved.
-        self.assertLess(self.source.index("hide_all_helpers()\n    os.makedirs"),
+        self.assertLess(self.source.index("hide_all_helpers()"),
                         self.source.index("save_as_mainfile"))
 
     def test_stand_pose_elbow_bend_and_relaxed_hands(self):
@@ -168,6 +167,110 @@ class ScreenshotPolishTests(unittest.TestCase):
         # connected to the legs, not a narrow grey tab.
         self.assertGreater(outer.opening_half_widths[0],
                            m.chest_width * 0.16)
+
+
+class EmptyRenderFixTests(unittest.TestCase):
+    """Bruk screenshot 2027-01-01: Render Result was an empty
+    transparent checkerboard, Output Media Type=Video, Color=BW.
+    Causes: hide_render on cameras/lights + unpinned render
+    settings (+ a half-built compositor tree left enabled)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(TK, "build_scenes.py")) as f:
+            cls.source = f.read()
+        cls.tree = ast.parse(cls.source)
+        with open(os.path.join(TK, "README.md")) as f:
+            cls.readme = f.read()
+
+    def _func_source(self, name):
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.FunctionDef) and node.name == name:
+                return ast.get_source_segment(self.source, node)
+        self.fail(f"{name} not found")
+
+    def test_camera_light_never_hide_render(self):
+        src = self._func_source("hide_helper")
+        # CAMERA/LIGHT branch: hide_render=False, never True.
+        cam_branch = src.split('if obj.type in ("CAMERA", "LIGHT"):')[1]
+        cam_branch = cam_branch.split("else:")[0]
+        self.assertIn("obj.hide_render = False", cam_branch)
+        self.assertNotIn("obj.hide_render = True", cam_branch)
+        # ARMATURE/EMPTY branch still hides in render.
+        else_branch = src.split("else:")[1]
+        self.assertIn("obj.hide_render = True", else_branch)
+        # Viewport display hidden for all helpers.
+        self.assertIn("obj.hide_viewport = True", src)
+        # Nowhere else may hide_render=True be assigned to a
+        # camera/light: only hide_helper's else-branch has it.
+        self.assertEqual(self.source.count("hide_render = True"), 1)
+
+    def test_render_settings_pinned(self):
+        src = self._func_source("configure_render")
+        self.assertIn("scene.frame_start = 1", src)
+        self.assertIn("scene.frame_end = TOTAL_FRAMES", src)
+        self.assertIn("scene.render.fps = sp.FPS", src)
+        self.assertIn("scene.render.film_transparent = False", src)
+        self.assertNotIn("film_transparent = True", self.source)
+        self.assertIn('settings.file_format = "PNG"', src)
+        self.assertIn('settings.color_mode = "RGB"', src)
+        self.assertNotIn('"BW"', self.source)
+        self.assertIn('settings.media_type = "IMAGE"', src)
+        self.assertIn("scene.render.filepath = RENDER_FILEPATH", src)
+        # Portable relative output next to the .blend.
+        self.assertIn('RENDER_FILEPATH = "//frames/frame_"', self.source)
+        self.assertIn("use_sequencer = False", src)
+
+    def test_render_check_asserts_and_prints(self):
+        src = self._func_source("render_check")
+        self.assertIn("RENDER CHECK meshes=", src)
+        self.assertIn("active_camera=", src)
+        self.assertIn("lights_renderable=", src)
+        self.assertIn("cameras_renderable=", src)
+        self.assertIn("assert scene.camera is not None", src)
+        self.assertIn("assert not scene.camera.hide_render", src)
+        self.assertIn("assert lights_on", src)
+        self.assertIn("assert not hidden_meshes", src)
+        # Check runs after the sweep, before save.
+        self.assertLess(self.source.index("hide_all_helpers()"),
+                        self.source.index("render_check(scene)"))
+        self.assertLess(self.source.index("render_check(scene)"),
+                        self.source.index("save_as_mainfile"))
+
+    def test_geometry_and_collections_forced_renderable(self):
+        src = self._func_source("hide_all_helpers")
+        self.assertIn("obj.hide_render = False", src)
+        self.assertIn("coll.hide_render = False", src)
+        self.assertIn("layer_coll.exclude = False", src)
+
+    def test_compositor_failure_cannot_empty_render(self):
+        # Glare failure -> passthrough; passthrough failure ->
+        # compositing disabled. Never a half-built enabled tree.
+        self.assertIn("_compositor(with_glare=False)", self.source)
+        self.assertIn("use_compositing = False", self.source)
+
+    def test_stills_flag_and_proof_frames(self):
+        self.assertIn('"--stills", "--render-stills"', self.source)
+        self.assertIn("STILL_FRAMES = (1,", self.source)
+        src = self._func_source("render_stills")
+        self.assertIn("bpy.ops.render.render(write_still=True)", src)
+        self.assertIn("STILL frame", src)
+        self.assertIn('"stills"', src)
+        # Stills frame 2 is inside the arcade-wide shot (scene 2).
+        timeline = sp.timeline()
+        arcade = timeline[2]
+        self.assertEqual(arcade["scene"], 2)
+        self.assertTrue(arcade["start_frame"] <= arcade["start_frame"] + 30
+                        <= arcade["end_frame"])
+
+    def test_readme_produce_video_steps(self):
+        for needle in ("git pull", "--stills", "RENDER CHECK",
+                       "still_0001.png", "still_0172.png",
+                       "Material Preview", "Ctrl+F12", "--render-anim",
+                       "frame_%04d.png", "vo.wav", "libx264",
+                       "yuv420p", "-c:a aac", "captions.srt",
+                       "Troubleshooting"):
+            self.assertIn(needle, self.readme)
 
 
 if __name__ == "__main__":
