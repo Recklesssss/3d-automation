@@ -125,7 +125,7 @@ from character_factory.wardrobe import (  # noqa: E402
     detail_features, glasses_layout, hair_surface_points,
     leg_stations, outer_collar_points, pants_leg_stations,
     pocket_points, shoulder_cap_overlap, shoulder_yoke_stations,
-    sleeve_stations, wardrobe_for)
+    skin_torso_rings, sleeve_stations, wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
 # v9 G57: a stray module-level _density(ctx) assignment here
@@ -463,28 +463,8 @@ def step_02_body(ctx):
     # Torso rings (v2 trapezius slope, v3 pelvis, v7 top ring).
     # v8: interpolated extra rings (ring_subdiv) for smooth
     # shading; landmark rings/radii unchanged.
-    rings = [
-        (m.pelvis_bottom_z, m.pelvis_bottom_half_width,
-         m.pelvis_bottom_half_depth),
-        ((m.pelvis_bottom_z + m.z_hip) / 2, m.hip_width * 0.47,
-         m.hip_depth * 0.47),
-        (m.z_hip, m.hip_width / 2, m.hip_depth / 2),
-        ((m.z_hip + m.z_waist) / 2,
-         (m.hip_width + m.waist_width) / 4,
-         (m.hip_depth + m.waist_depth) / 4),
-        (m.z_waist, m.waist_width / 2, m.waist_depth / 2),
-        ((m.z_waist + m.z_chest) / 2,
-         (m.waist_width + m.chest_width) / 4,
-         (m.waist_depth + m.chest_depth) / 4),      # rib ring
-        (m.z_chest, m.chest_width / 2, m.chest_depth / 2),
-        ((m.z_chest + m.z_shoulder) / 2, m.shoulder_width * 0.40,
-         m.chest_depth * 0.46),                     # upper chest
-        (m.z_shoulder, m.shoulder_width * 0.42, m.chest_depth * 0.44),
-        ((m.z_shoulder + m.z_neck_base) / 2,
-         m.neck_radius * 1.9, m.neck_radius * 1.55),
-        (m.z_neck_base - 0.01, m.neck_radius * 1.08,
-         m.neck_radius * 1.08),
-    ]
+    rings = [(r.z, r.half_width, r.half_depth)
+             for r in skin_torso_rings(m)]
     weights = [{"hips": 1.0}, {"hips": 0.9, "spine": 0.1},
                {"hips": 0.8, "spine": 0.2}, {"hips": 0.4, "spine": 0.6},
                {"spine": 1.0}, {"spine": 0.6, "chest": 0.4},
