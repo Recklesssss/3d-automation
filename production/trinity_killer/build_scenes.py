@@ -36,7 +36,7 @@ for _p in (_REPO_ROOT, _HERE):
         sys.path.insert(0, _p)
 
 import bpy  # noqa: E402
-from mathutils import Euler, Matrix, Vector  # noqa: E402
+from mathutils import Euler, Matrix, Quaternion, Vector  # noqa: E402
 
 import shot_plan as sp  # noqa: E402
 from character_factory import blender_build as cf  # noqa: E402
@@ -52,7 +52,7 @@ POSE_ARM_DOWN_DEG = 44.0
 # animation). Bones the gait drives, parents first. Hands/fingers
 # are LOCKED and never keyed by the gait (wrist only via the
 # play->stand arm blend, same as pose()).
-GAIT_BONES = ("hips", "thigh.L", "thigh.R", "shin.L", "shin.R",
+GAIT_BONES = ("hips", "chest", "thigh.L", "thigh.R", "shin.L", "shin.R",
               "foot.L", "foot.R", "upper_arm.L", "upper_arm.R",
               "forearm.L", "forearm.R")
 # Cadence clamp: 0.55-1.15 full cycles/s = 66-138 steps/min.
@@ -670,6 +670,117 @@ def head_key(char, frame, pitch_deg=0.0, yaw_deg=0.0):
 # NEGATIVE angle swings a limb forward (sit thigh -82, play
 # forearm -38); knee bend is POSITIVE (sit shin +82).
 # ---------------------------------------------------------------------------
+# --- Axis-correct swing math (pure python, unit-tested) ----------
+# Character rest facing is -Y (toes/jaw point -Y in the factory
+# rig), up is +Z, so the lateral (hip/shoulder hinge) axis in
+# ARMATURE space is up x facing = +X. Limb swing MUST rotate
+# about that lateral axis: negative angle = limb forward (toward
+# -Y), positive = backward; knee flexion is positive (shin tip
+# travels backward, never forward). Rotating about any other
+# axis adducts/twists the limb across the body.
+# Frame_0429 root causes: (1) walk facing angles (armature
+# rotation_z) were sign-flipped vs the travel direction, so
+# Arthur walked sideways and correct forward leg swing read as
+# legs crossing; (2) gait reset pose-bone matrices parent+child
+# with no depsgraph update between, so each child's local
+# rotation decomposed against its parent's STALE matrix and the
+# error compounded down the chain. Both fixed below; the swing
+# axis itself is now derived, not assumed.
+REST_FACING = (0.0, -1.0, 0.0)
+REST_UP = (0.0, 0.0, 1.0)
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _normalized(v):
+    n = math.sqrt(_dot(v, v)) or 1.0
+    return tuple(c / n for c in v)
+
+
+def lateral_axis(facing=REST_FACING, up=REST_UP):
+    """Hinge axis for limb swing: up x facing (+X at rest)."""
+    return _normalized(_cross(up, facing))
+
+
+def facing_vector(rot_z_deg):
+    """World facing for an armature rotation_z (rest facing -Y)."""
+    t = math.radians(rot_z_deg)
+    return (math.sin(t), -math.cos(t), 0.0)
+
+
+def facing_deg_for_direction(dx, dy):
+    """rotation_z that faces travel direction (dx, dy).
+
+    facing_vector(deg) == normalized (dx, dy): east = +90,
+    north = 180, south = 0, west = -90. (The old walk angles
+    used the negated convention -- east was -90 -- which is why
+    characters travelled sideways/backward.)"""
+    return math.degrees(math.atan2(dx, -dy))
+
+
+def quat_axis_angle(axis, deg):
+    """Quaternion (w, x, y, z) for a rotation about `axis`."""
+    a = _normalized(axis)
+    half = math.radians(deg) / 2.0
+    s = math.sin(half)
+    return (math.cos(half), a[0] * s, a[1] * s, a[2] * s)
+
+
+def quat_mul(q1, q2):
+    w1, x1, y1, z1 = q1
+    w2, x2, y2, z2 = q2
+    return (w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+            w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+            w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2)
+
+
+def quat_conjugate(q):
+    return (q[0], -q[1], -q[2], -q[3])
+
+
+def quat_rotate_vector(q, v):
+    r = quat_mul(quat_mul(q, (0.0, v[0], v[1], v[2])),
+                 quat_conjugate(q))
+    return (r[1], r[2], r[3])
+
+
+def basis_apply(rest_basis, v):
+    """rest_basis: bone local X/Y/Z axes as armature-space column
+    vectors. Maps a bone-local vector to armature space."""
+    return tuple(sum(rest_basis[col][row] * v[col]
+                     for col in range(3)) for row in range(3))
+
+
+def local_axis_for_armature_axis(rest_basis, axis):
+    """Armature-space axis expressed in bone-local coordinates:
+    local = R_rest^T @ axis, so R_rest @ local == axis exactly
+    for any bone roll/rest orientation."""
+    return _normalized(tuple(_dot(col, axis) for col in rest_basis))
+
+
+def swing_quaternion(rest_basis, deg, facing=REST_FACING):
+    """Bone-LOCAL quaternion equivalent to swinging `deg` about
+    the armature lateral axis, for a bone with the given rest
+    basis (matrix_local columns). Negative deg = forward."""
+    local = local_axis_for_armature_axis(
+        rest_basis, lateral_axis(facing))
+    return quat_axis_angle(local, deg)
+
+
+def armature_swing_quaternion(deg, facing=REST_FACING):
+    """Armature-space swing quaternion about the lateral axis."""
+    return quat_axis_angle(lateral_axis(facing), deg)
+
+
 def gait_phase(phase, amplitude=1.0, thigh_amp_deg=22.0,
                knee_amp_deg=38.0, arm_amp_deg=16.0, bob_amp_m=0.022,
                sway_amp_deg=3.0):
@@ -710,8 +821,11 @@ def gait_phase(phase, amplitude=1.0, thigh_amp_deg=22.0,
     # that arm swings forward.
     arm_l = -arm_amp_deg * math.cos(2 * math.pi * (p + 0.5))
     arm_r = -arm_amp_deg * math.cos(2 * math.pi * p)
-    fore_l = -(4.0 + 7.0 * max(0.0, -arm_l / max(arm_amp_deg, 1e-6)))
-    fore_r = -(4.0 + 7.0 * max(0.0, -arm_r / max(arm_amp_deg, 1e-6)))
+    # Elbow stays bent through the swing (frame_0429 arms read
+    # stiff-straight): ~12deg base, opening to ~26deg as the arm
+    # comes forward, on top of the stand-pose elbow bend.
+    fore_l = -(12.0 + 14.0 * max(0.0, -arm_l / max(arm_amp_deg, 1e-6)))
+    fore_r = -(12.0 + 14.0 * max(0.0, -arm_r / max(arm_amp_deg, 1e-6)))
     return {
         "thigh_l": thigh_l * amp, "thigh_r": thigh_r * amp,
         "knee_l": knee_l * amp, "knee_r": knee_r * amp,
@@ -726,6 +840,10 @@ def gait_phase(phase, amplitude=1.0, thigh_amp_deg=22.0,
         # counter-yaw. Subtle: controlled, never cartoonish.
         "sway_deg": sway_amp_deg * amp * math.sin(2 * math.pi * p),
         "hip_yaw_deg": 4.0 * amp * math.sin(2 * math.pi * p),
+        # Shoulder counter-yaw/roll against the hips (natural
+        # walk; without it the torso rides like a plank).
+        "chest_yaw_deg": -2.8 * amp * math.sin(2 * math.pi * p),
+        "chest_roll_deg": 1.8 * amp * math.sin(2 * math.pi * p),
     }
 
 
@@ -767,23 +885,48 @@ def walk_cycle_params(distance_m, duration_s, leg_length_m):
         "cycles": duration_s / cycle_time,
         "thigh_amp_deg": thigh_amp,
         "knee_amp_deg": max(14.0, min(46.0, 1.7 * thigh_amp)),
-        "arm_amp_deg": max(6.0, min(20.0, 0.7 * thigh_amp)),
+        "arm_amp_deg": max(7.0, min(22.0, 0.85 * thigh_amp)),
         "bob_amp_m": max(0.010, min(0.030, 0.0009 * thigh_amp)),
     }
 
 
 def _rot_pb(arm, bone_name, axis, deg):
     """Rotate pose bone about an armature-space axis through its
-    CURRENT head (FK-correct: parents must be rotated first, with
-    a view-layer update between levels). No update here -- the
-    caller batches levels to keep build time sane."""
+    CURRENT head. Axis may be "X"/"Y"/"Z" or a vector; limb swing
+    passes lateral_axis() explicitly. The rotation quaternion is
+    built by the pure helpers above (bone-local equivalent via
+    swing_quaternion/rest basis is unit-tested); applying it as an
+    armature-space matrix rotation about the head is exact for
+    any bone roll. Depsgraph updates BEFORE (fresh head/parent)
+    and AFTER (children follow) -- skipping these was half the
+    frame_0429 twist: child matrices decomposed against stale
+    parent matrices."""
     pb = arm.pose.bones.get(bone_name)
     if pb is None or abs(deg) < 1e-9:
         return
+    bpy.context.view_layer.update()
+    axis_vec = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0),
+                "Z": (0.0, 0.0, 1.0)}.get(axis, axis)
     head = Vector(pb.head)
-    rot = Matrix.Rotation(math.radians(deg), 4, axis)
+    rot = Quaternion(quat_axis_angle(axis_vec, deg)) \
+        .to_matrix().to_4x4()
     pb.matrix = (Matrix.Translation(head) @ rot
                  @ Matrix.Translation(-head) @ pb.matrix)
+    bpy.context.view_layer.update()
+
+
+def _reset_pose_bones(char, bone_names):
+    """Reset bones to captured base matrices, parents first, with
+    a depsgraph update after EACH bone. Setting a child's matrix
+    while its parent's pose is stale decomposes the child against
+    the wrong parent transform (frame_0429 leg twist)."""
+    arm = char["armature"]
+    base = char["base_matrix"]
+    for bone_name in bone_names:
+        pb = arm.pose.bones.get(bone_name)
+        if pb is not None and bone_name in base:
+            pb.matrix = base[bone_name].copy()
+            bpy.context.view_layer.update()
 
 
 def _smoothstep(x):
@@ -830,27 +973,22 @@ def apply_walk(char, frame_from, frame_to, loc_from, loc_to,
         # Reset to posed base, then FK levels: hips, thighs/arms,
         # shins/forearms, feet (update between levels so child
         # heads follow their parents).
-        for bone_name in GAIT_BONES:
-            pb = arm.pose.bones.get(bone_name)
-            if pb is not None and bone_name in base:
-                pb.matrix = base[bone_name].copy()
-        bpy.context.view_layer.update()
+        _reset_pose_bones(char, GAIT_BONES)
+        swing = lateral_axis()  # armature-space hinge (+X)
         _rot_pb(arm, "hips", "Y", g["sway_deg"])
         _rot_pb(arm, "hips", "Z", g["hip_yaw_deg"])
-        bpy.context.view_layer.update()
-        _rot_pb(arm, "thigh.L", "X", g["thigh_l"])
-        _rot_pb(arm, "thigh.R", "X", g["thigh_r"])
-        _rot_pb(arm, "upper_arm.L", "X", g["arm_l"] * arm_scale)
-        _rot_pb(arm, "upper_arm.R", "X", g["arm_r"] * arm_scale_r)
-        bpy.context.view_layer.update()
-        _rot_pb(arm, "shin.L", "X", g["knee_l"])
-        _rot_pb(arm, "shin.R", "X", g["knee_r"])
-        _rot_pb(arm, "forearm.L", "X", g["forearm_l"] * arm_scale)
-        _rot_pb(arm, "forearm.R", "X", g["forearm_r"] * arm_scale_r)
-        bpy.context.view_layer.update()
-        _rot_pb(arm, "foot.L", "X", g["ankle_l"])
-        _rot_pb(arm, "foot.R", "X", g["ankle_r"])
-        bpy.context.view_layer.update()
+        _rot_pb(arm, "chest", "Y", g["chest_roll_deg"])
+        _rot_pb(arm, "chest", "Z", g["chest_yaw_deg"])
+        _rot_pb(arm, "thigh.L", swing, g["thigh_l"])
+        _rot_pb(arm, "thigh.R", swing, g["thigh_r"])
+        _rot_pb(arm, "upper_arm.L", swing, g["arm_l"] * arm_scale)
+        _rot_pb(arm, "upper_arm.R", swing, g["arm_r"] * arm_scale_r)
+        _rot_pb(arm, "shin.L", swing, g["knee_l"])
+        _rot_pb(arm, "shin.R", swing, g["knee_r"])
+        _rot_pb(arm, "forearm.L", swing, g["forearm_l"] * arm_scale)
+        _rot_pb(arm, "forearm.R", swing, g["forearm_r"] * arm_scale_r)
+        _rot_pb(arm, "foot.L", swing, g["ankle_l"])
+        _rot_pb(arm, "foot.R", swing, g["ankle_r"])
         for bone_name in GAIT_BONES:
             pb = arm.pose.bones.get(bone_name)
             if pb is not None:
@@ -866,10 +1004,7 @@ def apply_walk(char, frame_from, frame_to, loc_from, loc_to,
         arm.keyframe_insert("rotation_euler", frame=frame)
     # Leave the rig at the destination in base pose for whatever
     # the builder does next (keys already hold the animation).
-    for bone_name in GAIT_BONES:
-        pb = arm.pose.bones.get(bone_name)
-        if pb is not None and bone_name in base:
-            pb.matrix = base[bone_name].copy()
+    _reset_pose_bones(char, GAIT_BONES)
     arm.location = loc_to
     arm.rotation_euler = Euler((0, 0, math.radians(rot_to_deg)))
     bpy.context.view_layer.update()
@@ -895,24 +1030,20 @@ def blend_arms_to_stand(char, frame_from, frame_to):
               "hand.L": -POSE_HAND_RELAX_DEG,
               "hand.R": -POSE_HAND_RELAX_DEG}
     bones = tuple(deltas)
-    for bone_name in bones:  # key play base, then build target
-        pb = arm.pose.bones.get(bone_name)
-        if pb is not None:
-            pb.matrix = char["base_matrix"][bone_name].copy()
-    bpy.context.view_layer.update()
+    _reset_pose_bones(char, bones)  # key play base, build target
     for bone_name in bones:
         pb = arm.pose.bones.get(bone_name)
         if pb is not None:
             pb.keyframe_insert("rotation_quaternion", frame=frame_from)
             pb.keyframe_insert("location", frame=frame_from)
     for bone_name in ("upper_arm.L", "upper_arm.R"):
-        _rot_pb(arm, bone_name, "X", deltas[bone_name])
+        _rot_pb(arm, bone_name, lateral_axis(), deltas[bone_name])
     bpy.context.view_layer.update()
     for bone_name in ("forearm.L", "forearm.R"):
-        _rot_pb(arm, bone_name, "X", deltas[bone_name])
+        _rot_pb(arm, bone_name, lateral_axis(), deltas[bone_name])
     bpy.context.view_layer.update()
     for bone_name in ("hand.L", "hand.R"):
-        _rot_pb(arm, bone_name, "X", deltas[bone_name])
+        _rot_pb(arm, bone_name, lateral_axis(), deltas[bone_name])
     bpy.context.view_layer.update()
     for bone_name in bones:
         pb = arm.pose.bones.get(bone_name)
@@ -1698,7 +1829,7 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
     screens, _door = build_arcade(collections[2], sp.SET_ORIGINS[2])
     flicker(screens, SHOT[3]["start_frame"], SHOT[5]["end_frame"])
     boy2 = spawn("S2Boy", "boy_arcade", 2, "play", (-1.2, 2.55, 0), 172)
-    arth2 = spawn("S2Arthur", "arthur", 2, "stand", (3.6, -1.6, 0), -35)
+    arth2 = spawn("S2Arthur", "arthur", 2, "stand", (3.6, -1.6, 0), -131)
     bg_spots = [(-4.8, 2.55, 168), (0.0, 2.55, 192), (2.4, 2.55, 175),
                 (-4.75, 0.2, 90), (1.2, 2.55, 186), (3.6, 2.55, 170)]
     for i, (x, y, rz) in enumerate(bg_spots):
@@ -1709,12 +1840,17 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
     # Arthur waits in the background (shots 3-4), then walks in
     # during shot 5 (blocking: "Arthur enters bg, watches") --
     # previously one linear glide across all three shots.
+    # Facing angles via facing_deg_for_direction (rest facing
+    # -Y): Arthur watches the boy, then walks FACING his travel
+    # direction. Old angles were sign-flipped (sideways walk,
+    # frame_0429 legs-crossed read).
     key_loc_rot(arth2["armature"], SHOT[3]["start_frame"],
-                (ox2 + 3.6, -1.6, 0), math.radians(-35))
+                (ox2 + 3.6, -1.6, 0), math.radians(-131))
     key_loc_rot(arth2["armature"], SHOT[5]["start_frame"],
-                (ox2 + 3.6, -1.6, 0), math.radians(-35))
+                (ox2 + 3.6, -1.6, 0), math.radians(-131))
     apply_walk(arth2, SHOT[5]["start_frame"], SHOT[5]["end_frame"],
-               (ox2 + 3.6, -1.6, 0), (ox2 + 2.2, 0.1, 0), -35, -18,
+               (ox2 + 3.6, -1.6, 0), (ox2 + 2.2, 0.1, 0), -131,
+               facing_deg_for_direction(-1.4, 1.7),
                label="S2Arthur enter shot5")
     set_linear(arth2["armature"])
     breathe(boy2, SHOT[3]["start_frame"], SHOT[5]["end_frame"], 0.8)
@@ -1725,37 +1861,59 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
                                    cold=True)
     flicker(screens3, SHOT[6]["start_frame"], SHOT[9]["end_frame"])
     boy3 = spawn("S3Boy", "boy_arcade", 3, "play", (-1.2, 2.55, 0), 180)
-    arth3 = spawn("S3Arthur", "arthur", 3, "gesture", (0.6, 0.6, 0), 125)
+    arth3 = spawn("S3Arthur", "arthur", 3, "gesture", (0.6, 0.6, 0), -137)
     ox3 = sp.SET_ORIGINS[3]
     # Arthur approaches (shot 6), HOLDS through his speaking CU
     # (shot 7 -- previously he glided through it), gestures/walks
     # to the exit (shot 8), exits (shot 9). Gesture arm swings at
     # 35% so the open-hand gesture survives the walk.
     apply_walk(arth3, SHOT[6]["start_frame"], SHOT[6]["end_frame"],
-               (ox3 + 1.5, -0.6, 0), (ox3 + 0.15, 0.85, 0), 140, 155,
+               (ox3 + 1.5, -0.6, 0), (ox3 + 0.15, 0.85, 0),
+               facing_deg_for_direction(-1.35, 1.45),
+               facing_deg_for_direction(-1.35, 1.7),  # face the boy
                arm_scale_r=0.35, label="S3Arthur approach shot6")
+    # Turn toward the exit during the last 18 frames before shot
+    # 8 (gesture beat), so the walk itself faces travel (65deg)
+    # instead of turning ~150deg mid-stride.
+    key_loc_rot(arth3["armature"], SHOT[8]["start_frame"] - 18,
+                (ox3 + 0.15, 0.85, 0),
+                math.radians(facing_deg_for_direction(-1.35, 1.7)))
     key_loc_rot(arth3["armature"], SHOT[8]["start_frame"],
-                (ox3 + 0.15, 0.85, 0), math.radians(155))
+                (ox3 + 0.15, 0.85, 0),
+                math.radians(facing_deg_for_direction(2.25, -1.05)))
     apply_walk(arth3, SHOT[8]["start_frame"], SHOT[8]["end_frame"],
-               (ox3 + 0.15, 0.85, 0), (ox3 + 2.4, -0.2, 0), 155, -105,
+               (ox3 + 0.15, 0.85, 0), (ox3 + 2.4, -0.2, 0),
+               facing_deg_for_direction(2.25, -1.05),
+               facing_deg_for_direction(2.25, -1.05),
                arm_scale_r=0.35, label="S3Arthur to-exit shot8")
     apply_walk(arth3, SHOT[9]["start_frame"], SHOT[9]["end_frame"],
-               (ox3 + 2.4, -0.2, 0), (ox3 + 5.9, -0.6, 0), -105, -90,
+               (ox3 + 2.4, -0.2, 0), (ox3 + 5.9, -0.6, 0),
+               facing_deg_for_direction(2.25, -1.05),
+               facing_deg_for_direction(3.5, -0.4),
                arm_scale_r=0.35, label="S3Arthur exit shot9")
     set_linear(arth3["armature"])
     # Boy plays through shots 6-7, arms drop to stand just before
     # shot 8, then follows Arthur out (shots 8-9).
     key_loc_rot(boy3["armature"], SHOT[6]["start_frame"],
                 (ox3 - 1.2, 2.55, 0), math.radians(180))
-    key_loc_rot(boy3["armature"], SHOT[8]["start_frame"],
+    # Boy turns from the cabinet (180) to his travel direction
+    # (46) during the arm-drop beat, then walks facing travel.
+    key_loc_rot(boy3["armature"], SHOT[8]["start_frame"] - 18,
                 (ox3 - 1.2, 2.55, 0), math.radians(180))
+    key_loc_rot(boy3["armature"], SHOT[8]["start_frame"],
+                (ox3 - 1.2, 2.55, 0),
+                math.radians(facing_deg_for_direction(2.0, -1.95)))
     blend_arms_to_stand(boy3, SHOT[8]["start_frame"] - 18,
                         SHOT[8]["start_frame"])
     apply_walk(boy3, SHOT[8]["start_frame"], SHOT[8]["end_frame"],
-               (ox3 - 1.2, 2.55, 0), (ox3 + 0.8, 0.6, 0), 180, -100,
+               (ox3 - 1.2, 2.55, 0), (ox3 + 0.8, 0.6, 0),
+               facing_deg_for_direction(2.0, -1.95),
+               facing_deg_for_direction(2.0, -1.95),
                label="S3Boy follow shot8")
     apply_walk(boy3, SHOT[9]["start_frame"], SHOT[9]["end_frame"],
-               (ox3 + 0.8, 0.6, 0), (ox3 + 5.55, -0.6, 0), -100, -90,
+               (ox3 + 0.8, 0.6, 0), (ox3 + 5.55, -0.6, 0),
+               facing_deg_for_direction(2.0, -1.95),
+               facing_deg_for_direction(4.75, -1.2),
                label="S3Boy exit shot9")
     set_linear(boy3["armature"])
     head_key(boy3, SHOT[8]["start_frame"], pitch_deg=-14)  # looks up
