@@ -11,6 +11,8 @@ from character_factory.measurements import Measurements, measure
 from character_factory.plan import PLAN, plan_as_text, validate_plan
 from character_factory.presets import (
     MODULES, compose_spec, list_modules, list_presets, load_preset)
+from character_factory.library import (
+    board_library_audit, lighting_plan, palette_colors)
 from character_factory.wardrobe import Wardrobe, wardrobe_for
 
 __all__ = [
@@ -19,4 +21,5 @@ __all__ = [
     "Wardrobe", "wardrobe_for",
     "MODULES", "compose_spec", "list_modules", "list_presets",
     "load_preset",
+    "board_library_audit", "lighting_plan", "palette_colors",
 ]
