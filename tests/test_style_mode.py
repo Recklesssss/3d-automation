@@ -53,16 +53,17 @@ class StyleModeTests(unittest.TestCase):
         self.assertEqual(d["garment_sides"], 18)
         self.assertEqual(d["head_sides"], 18)
         self.assertEqual(d["limb_sides"], 12)
-        self.assertEqual(d["hair_sides"], 18)
-        self.assertEqual(d["hair_rings"], 7)
+        # v22 hair 12x5 faceted (v21 smooth helmet).
+        self.assertEqual(d["hair_sides"], 12)
+        self.assertEqual(d["hair_rings"], 5)
         self.assertEqual(d["ring_subdiv"], 1)
         self.assertEqual(d["head_subdiv"], 1)
-        self.assertEqual(d["hair_grooves"], 3)
+        self.assertEqual(d["hair_grooves"], 2)
         self.assertEqual(d["stitch_strips"], 1)
         self.assertEqual(d["lace_pairs"], 2)
         # Wardrobe consumers see board density too.
         feats = detail_features(m)
-        self.assertEqual(feats["hair_grooves"], 3)
+        self.assertEqual(feats["hair_grooves"], 2)
         self.assertEqual(feats["stitch_rows"], 1)
         self.assertEqual(wardrobe_for(m).hair.sides,
                          BOARD_DENSITY["hair_sides"])
@@ -77,6 +78,9 @@ class StyleModeTests(unittest.TestCase):
         self.assertTrue(pol["board"])
         self.assertTrue(50 <= pol["smooth_by_angle_deg"] <= 60)
         self.assertFalse(pol["weighted_normal"])
+        # v22 head/hair flat facets only.
+        self.assertIn("Head", pol["flat_objects"])
+        self.assertIn("Hair", pol["flat_objects"])
         self.assertEqual(cloth_smooth_iterations(m),
                          {"piece": 2, "seam": 3})
         from character_factory.cloth import cloth_audit
@@ -124,7 +128,8 @@ class StyleModeTests(unittest.TestCase):
         self.assertIn('poly.use_smooth = policy["use_smooth"]',
                       build)
         self.assertIn('if policy.get("board"):', build)
-        self.assertIn("board smooth-by-angle", build)
+        self.assertIn("head/hair FLAT facets", build)
+        self.assertIn("flat_objects", build)
         self.assertIn("TrouserCrease", build)
         self.assertIn('"style_mode": m.style_mode', build)
         # v21: board head is a subdivided cube dragged by
