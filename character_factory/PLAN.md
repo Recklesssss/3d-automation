@@ -716,3 +716,22 @@ wall, flat front wall, diamond eyes, helmet hair.
 4. tests test_head_bones/test_style_mode v20 + full suite.
 Exit: Bruk board_man front/side/three-quarter vs board;
 facets small with soft steps, jaw diagonal, no slab/wall.
+
+## v21 — Subdivided-cube head (Lague method)
+
+Entry: Bruk v20 "worse now, watch youtube". Lague: new cube,
+subdiv applied, subdiv again, proportional drags front+side,
+mirror. Rings/lofts abandoned for the board head.
+1. head.py: pure Catmull-Clark (98-vert cage), plane
+   flattening, 15 mirrored proportional landmark pulls
+   (face_type bone params = strengths), final subdiv
+   386v/384f, exact symmetry, surface_y_at sampling.
+2. build_parts/wardrobe_extract: board head from mesh
+   verts/faces + jaw weights; eyes/brows/glasses sample the
+   deformed surface at their own x; ears on temple landmark.
+   Smooth legacy + Trinity untouched.
+3. tests test_head_bones rewritten v21 (subdiv counts,
+   symmetry, chin<cheek, profile landmarks, sampling) +
+   test_style_mode wiring; docs REFERENCE/PLAN/MODULES.
+Exit: Bruk board_man front/side/three-quarter vs board;
+head must read as one shaped blob, not stacked blocks.
