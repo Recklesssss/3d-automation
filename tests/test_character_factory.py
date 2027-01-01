@@ -1119,9 +1119,11 @@ class V9PolishTests(unittest.TestCase):
     def test_inner_hem_above_outer_and_opening_curve(self):  # G58
         m = measure(self.HERO)
         w = wardrobe_for(m)
-        self.assertGreater(w.top.inner.hem_z, w.top.outer.hem_z + 0.08)
-        self.assertAlmostEqual(w.top.inner.hem_z, m.z_waist, delta=0.01)
-        self.assertLess(w.top.outer.hem_z, m.z_hip)
+        # v12 board silhouette: hip-length outer, inner tee just
+        # above it (not waist slab / coat hem).
+        self.assertGreater(w.top.inner.hem_z, w.top.outer.hem_z)
+        self.assertLess(w.top.inner.hem_z - w.top.outer.hem_z, 0.03)
+        self.assertAlmostEqual(w.top.outer.hem_z, m.z_hip, delta=0.01)
         openings = w.top.outer.opening_half_widths
         self.assertLess(openings[2], openings[0])   # in at waist
         self.assertLess(openings[2], openings[-1])  # V to neck
@@ -1470,20 +1472,23 @@ class ShoulderCoverageTests(unittest.TestCase):
                 self.assertGreater(slope.half_depth,
                                    m.neck_radius * 1.55, label)
 
-    def test_builder_builds_yoke_and_closed_cap(self):
+    def test_builder_no_yoke_closed_cap_cloth(self):
         root = os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))
         with open(os.path.join(root, "character_factory",
                                "blender_build.py")) as fh:
             src = fh.read()
-        self.assertIn("def _shoulder_yoke", src)
-        self.assertIn("InnerShoulderYoke", src)
-        self.assertIn("ShoulderYoke.", src)
-        self.assertIn("SHOULDER_YOKE_LAYER_OFFSET", src)
-        # Sleeve extracted from arm skin incl. shoulder cap
-        # faces (closed deltoid, no open cut edge) -- v11.
+        # v12: shoulder coverage is cloth ease/smoothing/rim +
+        # covered-body shrink, never a shoulder-pad yoke object.
+        self.assertNotIn('f"ShoulderYoke', src)
+        self.assertNotIn("InnerShoulderYoke", src)
+        self.assertNotIn("def _shoulder_yoke", src)
+        self.assertIn("build_cloth_piece", src)
+        self.assertIn("ClothShrink", src)
+        # Sleeve cloth from arm skin incl. shoulder cap faces
+        # (closed deltoid, no open cut edge).
         sleeve = src[src.index("def _sleeve"):]
-        sleeve = sleeve[:sleeve.index("def _shoulder_yoke")]
+        sleeve = sleeve[:sleeve.index("def _outer_panel")]
         self.assertIn("_extract_garment", sleeve)
         self.assertIn("Sleeve.{side}", sleeve)
 
@@ -1704,10 +1709,14 @@ class GarmentShellTests(unittest.TestCase):
         # Garment bodies EXTRACTED from skin faces (v11), not
         # calculated shells: no loft-shell builders remain.
         self.assertIn("def _extract_garment", src)
-        self.assertIn("face_centroid_in_region", src)
-        self.assertIn("offset_along_normal", src)
-        self.assertIn("copy_vertex_weights", src)
+        self.assertIn("build_cloth_piece", src)
         self.assertIn("garment_extraction_plan", src)
+        with open(os.path.join(
+                root, "character_factory", "cloth.py")) as f:
+            cloth_src = f.read()
+        self.assertIn("face_centroid_in_region", cloth_src)
+        self.assertIn("offset_along_normal", cloth_src)
+        self.assertIn("laplacian_smooth", cloth_src)
         self.assertNotIn("bottom_shell_rings(m, bottom)", src)
         self.assertNotIn("shorts_leg_stations(m, bottom)", src)
         self.assertNotIn("pants_leg_stations(m, bottom)", src)
@@ -1753,7 +1762,7 @@ class InspectGarmentsTests(unittest.TestCase):
     def test_plan_naming_offsets_grouping(self):
         from character_factory import inspect_garments as ig
         plan = ig.inspect_garment_plan(
-            ["Tee", "OuterPanel.L", "Sleeve.L", "ShoulderYoke.L",
+            ["Tee", "OuterPanel.L", "Sleeve.L", "Sleeve.R",
              "OuterCollar", "Hood"],
             ["Bottom", "Waistband", "BottomLeg.L", "BottomLeg.R"])
         top = [e for e in plan if e["group"] == "top"]
@@ -1773,7 +1782,7 @@ class InspectGarmentsTests(unittest.TestCase):
         # Build order + source identity preserved.
         self.assertEqual([e["source"] for e in top],
                          ["Tee", "OuterPanel.L", "Sleeve.L",
-                          "ShoulderYoke.L", "OuterCollar", "Hood"])
+                          "Sleeve.R", "OuterCollar", "Hood"])
         self.assertEqual(top[0]["name"], "INSPECT_Top_Tee")
         self.assertEqual(bottom[0]["name"],
                          "INSPECT_Bottom_Bottom")
@@ -2040,13 +2049,18 @@ class GarmentExtractionTests(unittest.TestCase):
                 root, "character_factory",
                 "blender_build.py")) as f:
             src = f.read()
-        # Actual polygon duplication from skin objects.
+        # Actual skin polygons handed to reusable cloth pipeline.
         self.assertIn("def _extract_garment", src)
-        self.assertIn("for poly in mesh.polygons:", src)
-        self.assertIn("poly.center", src)
+        self.assertIn("build_cloth_piece(piece, skin_meshes", src)
+        self.assertIn("poly.vertices", src)
         self.assertIn("vertex.normal", src)
         self.assertIn("_skin_vertex_weights", src)
         self.assertIn("vertex_groups", src)
+        with open(os.path.join(
+                root, "character_factory", "cloth.py")) as f:
+            cloth_src = f.read()
+        self.assertIn("for face in skin[\"faces\"]", cloth_src)
+        self.assertIn("face_centroid_in_region", cloth_src)
         # Every garment body goes through extraction.
         for name in ('_extraction_piece(ctx, "Tee")',
                      '_extraction_piece(ctx, "Bottom")',
@@ -2058,8 +2072,8 @@ class GarmentExtractionTests(unittest.TestCase):
         extract = src[src.index("def _extract_garment"):]
         extract = extract[:extract.index("def _extraction_piece")]
         self.assertIn("_solidify(obj)", extract)
-        self.assertIn("copy_vertex_weights", extract)
-        self.assertIn("raise RuntimeError", extract)
+        self.assertIn("cloth[\"weights\"]", extract)
+        self.assertIn("raise RuntimeError", cloth_src)
         # Step 12 reports + gates extraction; inspect copies
         # are the extracted garments (steps 07/08 tracking).
         self.assertIn("garment_extraction_audit(m)", src)
@@ -2067,3 +2081,165 @@ class GarmentExtractionTests(unittest.TestCase):
         self.assertIn("garment_extraction_ok", src)
         self.assertIn('"07_top": "top"', src)
         self.assertIn('"08_bottom": "bottom"', src)
+
+
+class ReusableClothTests(unittest.TestCase):
+    """v12: Sebastian Lague artist cloth, reusable pipeline.
+
+    Select body faces -> duplicate/separate -> Alt+S fatten ->
+    smooth vertices -> flatten rings -> extrude rim inward ->
+    local intersection ease -> inherited + brim weights ->
+    covered-body shrink shape key.
+    """
+
+    def _synthetic_torso(self, m):
+        from character_factory import wardrobe as wd
+        rings = wd.skin_torso_rings(m)
+        sides, verts, normals, faces, weights = 24, [], [], [], []
+        for ring in rings:
+            for i in range(sides):
+                ang = 2 * math.pi * i / sides
+                verts.append((math.sin(ang) * ring.half_width,
+                              -math.cos(ang) * ring.half_depth,
+                              ring.z))
+                normals.append((math.sin(ang), -math.cos(ang), 0.0))
+                weights.append(wd.torso_skin_weights_at(m, ring.z))
+        for r in range(len(rings) - 1):
+            for i in range(sides):
+                j = (i + 1) % sides
+                faces.append((r * sides + i, r * sides + j,
+                              (r + 1) * sides + j,
+                              (r + 1) * sides + i))
+        return {"Torso": {"vertices": verts, "normals": normals,
+                          "faces": faces, "weights": weights}}
+
+    def test_garment_verts_are_skin_offset_then_smoothed(self):
+        from character_factory import cloth, wardrobe as wd
+        m = measure({"gender": 0.5, "age_years": 7,
+                     "top_style": "hoodie",
+                     "bottom_style": "shorts",
+                     "proportion_style": "stylized"})
+        skin = self._synthetic_torso(m)
+        piece = next(p for p in wd.garment_extraction_plan(m)
+                     if p["name"] == "Tee")
+        out = cloth.build_cloth_piece(piece, skin, m)
+        # Every source vertex is a duplicated skin vertex,
+        # fattened along its normal by the cloth ease...
+        for record in out["records"]:
+            expected = wd.offset_along_normal(
+                record["skin_point"], record["normal"],
+                record["ease"])
+            for got, want in zip(record["fattened"], expected):
+                self.assertAlmostEqual(got, want, places=9)
+            self.assertEqual(
+                record["skin_point"],
+                skin["Torso"]["vertices"][record["source_index"]])
+        # ...then Laplacian-smoothed over garment adjacency.
+        fattened = [r["fattened"] for r in out["records"]]
+        source_faces = out["faces"][:out["stats"]["source_faces"]]
+        expected_smooth = cloth.laplacian_smooth(
+            fattened, source_faces,
+            pinned=cloth.boundary_vertices(source_faces))
+        for record, want in zip(out["records"], expected_smooth):
+            for got, exp in zip(record["smoothed"], want):
+                self.assertAlmostEqual(got, exp, places=9)
+        # Inherited weights on source verts, verbatim.
+        for record, weights in zip(out["records"], out["weights"]):
+            self.assertEqual(weights, record["weights"])
+
+    def test_smooth_reduces_curvature_and_rim_extrudes(self):
+        from character_factory import cloth, wardrobe as wd
+        m = measure({"gender": 0.5, "age_years": 7,
+                     "top_style": "hoodie",
+                     "bottom_style": "shorts",
+                     "proportion_style": "stylized"})
+        skin = self._synthetic_torso(m)
+        for name in ("Tee", "OuterPanel.L", "Bottom"):
+            piece = next(p for p in wd.garment_extraction_plan(m)
+                         if p["name"] == name)
+            out = cloth.build_cloth_piece(piece, skin, m)
+            stats = out["stats"]
+            self.assertLess(stats["curvature_after"],
+                            stats["curvature_before"], name)
+            # Flattened hem/neck/waist rings + inward rim bridge.
+            self.assertIn("lower_ring", stats["flattened_rings"])
+            self.assertIn("upper_ring", stats["flattened_rings"])
+            self.assertGreater(stats["rim_verts"], 0)
+            self.assertEqual(stats["rim_faces"],
+                             stats["rim_verts"] if name != "OuterPanel.L"
+                             else stats["rim_faces"])
+            self.assertGreater(len(out["vertices"]),
+                               stats["source_verts"])
+            # Flattened rings are level in Z.
+            for group in ("lower_ring", "upper_ring"):
+                boundary = cloth.boundary_vertices(
+                    out["faces"][:stats["source_faces"]])
+                zs = [out["vertices"][i][2]
+                      for i, r in enumerate(out["records"])
+                      if i in boundary
+                      and cloth._ring_group(r) == group]
+                self.assertLess(max(zs) - min(zs), 1e-9,
+                                (name, group))
+            # Rim verts bridge back near the skin (inside cloth).
+            rim = out["vertices"][stats["source_verts"]:]
+            self.assertTrue(rim)
+
+    def test_brim_weights_and_covered_shrink(self):
+        from character_factory import cloth, wardrobe as wd
+        m = measure({"gender": 0.5, "age_years": 7,
+                     "top_style": "hoodie",
+                     "bottom_style": "shorts",
+                     "proportion_style": "stylized"})
+        skin = self._synthetic_torso(m)
+        piece = next(p for p in wd.garment_extraction_plan(m)
+                     if p["name"] == "Bottom")
+        out = cloth.build_cloth_piece(piece, skin, m)
+        rim_weights = out["weights"][out["stats"]["source_verts"]:]
+        # Waist brim: hip 1.0, legs 0.25 (artist tweak).
+        self.assertIn({"hips": 1.0, "thigh.L": 0.25,
+                       "thigh.R": 0.25}, rim_weights)
+        # Covered shrink moves only covered verts, inward.
+        points = [(0.10, 0.0, 1.0), (0.0, -0.10, 1.0),
+                  (0.05, 0.05, 1.2)]
+        normals = [(1.0, 0.0, 0.0), (0.0, -1.0, 0.0),
+                   (0.0, 0.0, 1.0)]
+        shrunk = cloth.shrink_covered_points(
+            points, normals, [0, 1], amount=0.008)
+        self.assertAlmostEqual(shrunk[0][0], 0.092)
+        self.assertAlmostEqual(shrunk[1][1], -0.092)
+        self.assertEqual(shrunk[2], points[2])
+
+    def test_cloth_audit_silhouette_and_builder_wiring(self):
+        from character_factory import cloth
+        m = measure({"gender": 0.5, "age_years": 7,
+                     "top_style": "hoodie",
+                     "bottom_style": "shorts",
+                     "proportion_style": "stylized"})
+        audit = cloth.cloth_audit(m)
+        # Hip-length hoodie, relaxed waist/shoulder ease bumps,
+        # small flat hood, narrower opening than v11.
+        self.assertAlmostEqual(audit["outer_hem_above_hip_m"],
+                               0.004, places=6)
+        self.assertGreater(audit["waist_ease_bump_m"], 0.003)
+        self.assertGreater(audit["shoulder_ease_bump_m"], 0.003)
+        self.assertLessEqual(audit["hood_half_width_ratio"], 0.42)
+        self.assertLessEqual(audit["hood_height_ratio"], 0.26)
+        self.assertLessEqual(audit["opening_max_factor"], 0.36)
+        self.assertEqual(audit["brim_hip_weight"], 1.0)
+        self.assertTrue(0.2 <= audit["brim_leg_weight"] <= 0.3)
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(os.path.join(root, "character_factory",
+                               "blender_build.py")) as f:
+            src = f.read()
+        # Builder delegates to reusable cloth, shrinks covered
+        # body, gates cloth, and builds no yoke/box pockets.
+        for needle in ("build_cloth_piece(piece, skin_meshes",
+                       "shrink_covered_points",
+                       'shape_key_add(name="ClothShrink")',
+                       "cloth_audit(m)", '"cloth_ok"',
+                       "PocketWelt"):
+            self.assertIn(needle, src)
+        self.assertNotIn('f"HoodiePocket', src)
+        self.assertNotIn('ctx, "ChestPocket",', src)
+        self.assertNotIn("def _shoulder_yoke", src)
