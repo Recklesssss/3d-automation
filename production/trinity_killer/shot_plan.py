@@ -7,7 +7,7 @@ it; PRODUCTION_BIBLE.md documents it.
 Timing model (research): Zack-D-style narration runs ~2.76 words/s
 median; we plan at a slightly slower, more unsettling 2.6 wps and
 add explicit holds (pattern interrupts / breathing room) per shot.
-150 VO words -> ~58 s of speech + ~14 s of holds -> ~72 s total,
+158 VO words -> ~60.8 s of speech + 13.8 s of holds -> ~74.6 s total,
 inside the 35-75 s band where this format performs, with a new
 view every ~2.6 s on average.
 """
@@ -90,27 +90,32 @@ FRAMING = {
 }
 
 # ---------------------------------------------------------------------------
-# Voice-over: exact script lines, one per scene.
+# Voice-over: exact script lines, one per scene (SCRIPT.md is the
+# recording copy; keep the two identical). 158 words total.
+# Hook is Bruk's, verbatim. Scene 6 carries the cycle reveal:
+# the boy is first because the boy was Arthur himself, at ten.
+# The last line echoes the hook so the fade loops into scene 1.
 # ---------------------------------------------------------------------------
 VOICE_OVER = {
     1: "You have been marked, and you know it.",
-    2: ("Trinity Killer is known for planning ahead and normally "
-        "leading a normal life."),
-    3: ("You're at an arcade when a man approaches you. Calm voice. "
-        "He tells you he's a police officer and something has "
-        "happened to your parents. You go with him."),
-    4: ("When you wake up, you're in a locked room. There's a pair "
-        "of pajamas waiting for you."),
-    5: ("A toy train circles the track. Arthur sits across from "
-        "you, calling you by his own name."),
-    6: ("He's making you play out the childhood he lost. He's a "
-        "good man, isn't he? So sad. It's almost like playing "
-        "house with him."),
-    7: ("And when your part is over, he plans to bury you beneath "
-        "the foundation of a new house."),
-    8: ("Then comes the woman. The mother. The father. Each one "
-        "is another scene from his past. He's creating a story, "
-        "and you are his plaything."),
+    2: ("You are only ten, at an arcade. You are playing a game. "
+        "He is already watching you."),
+    3: ("He stops beside you. Calm voice. He says he is a police "
+        "officer. Something has happened to your parents. No one "
+        "stops you. You go with him."),
+    4: ("You wake up somewhere quiet. The room is locked. No "
+        "windows. No phone. Only cowboy pajamas, folded, waiting "
+        "for you."),
+    5: ("A toy train circles the table. Arthur sits across from "
+        "you, calling you Arthur. Not yours."),
+    6: ("He makes you play out the childhood he lost. The boy is "
+        "first. The boy was him. He was ten. A good man, playing "
+        "house."),
+    7: ("When your part ends, he will bury you beneath the "
+        "foundation of a new house. Where no one will ever look."),
+    8: ("Then the woman. Then the mother. Then the father. Each "
+        "scene is from his past. You are his plaything. And you "
+        "have been marked."),
 }
 
 SCENE_TITLES = {
@@ -134,35 +139,35 @@ def _shot(scene, vo_words, hold_s, lens, camera, blocking, lighting,
     }
 
 
-# 28 shots. vo_words per shot must sum to the scene VO word count
+# 27 shots. vo_words per shot must sum to the scene VO word count
 # (validated). hold_s = silence/breath after that shot's words.
 SHOTS = [
-    # -- Scene 1: THE MARK (7 words) -----------------------------------
-    _shot(1, 5, 0.4, 85, "ECU face, slow dolly-in",
+    # -- Scene 1: THE MARK (8 words) -----------------------------------
+    _shot(1, 4, 0.4, 85, "ECU face, slow dolly-in",
           "Boy face half in darkness, still; breathing only",
           "Narrow overhead spot key, near-zero fill, faint rim",
           "cut on eye movement", "room tone, single low pulse"),
-    _shot(1, 3, 1.2, 85, "ECU eyes, dolly continues, hold",
+    _shot(1, 4, 1.2, 85, "ECU eyes, dolly continues, hold",
           "Eyes flick to lens on 'know it', then hold",
           "Same spot; eyes catch the key",
           "hard cut to arcade wide (dark->colour shock)",
           "pulse stops; arcade ambience slams in", focus="eyes"),
-    # -- Scene 2: THE ARCADE (13 words) --------------------------------
-    _shot(2, 5, 0.2, 24, "Wide establishing, slow track right",
+    # -- Scene 2: THE ARCADE (17 words) --------------------------------
+    _shot(2, 7, 0.2, 24, "Wide establishing, slow track right",
           "Arcade rows, glowing machines, bg cast playing",
           "Coloured practicals (cyan/magenta/amber), dim ceiling",
           "continuous track", "arcade bleeps, crowd murmur, music bed"),
-    _shot(2, 4, 0.2, 35, "Track past machines to boy at cabinet",
+    _shot(2, 5, 0.2, 35, "Track past machines to boy at cabinet",
           "Boy playing, ordinary kids/adults around him",
           "Screen glow on boy's face",
           "foreground machine wipe", "cabinet clicks, coin sound"),
-    _shot(2, 4, 0.6, 50, "Track settles: medium, man in background",
+    _shot(2, 5, 0.6, 50, "Track settles: medium, man in background",
           "Arthur enters bg, ordinary, watches; focus racks to him",
           "His face half-shaded by a cabinet edge, still readable",
           "match cut on his first step", "ambience dips under VO",
           focus="arthur"),
-    # -- Scene 3: THE APPROACH (29 words) ------------------------------
-    _shot(3, 9, 0.2, 35, "OTS behind boy, Arthur approaches",
+    # -- Scene 3: THE APPROACH (27 words) ------------------------------
+    _shot(3, 6, 0.2, 35, "OTS behind boy, Arthur approaches",
           "Arthur stops at polite distance, calm posture",
           "Arcade colour, slightly cooler on Arthur",
           "cut to his close-up", "footsteps stop; machine loop"),
@@ -171,15 +176,15 @@ SHOTS = [
           "Soft key from cabinet glow, rim from behind",
           "cut to boy reaction", "VO only; arcade muffled",
           focus="arthur_face"),
-    _shot(3, 9, 0.3, 50, "Low angle boy looks up; Arthur gestures to exit",
+    _shot(3, 6, 0.3, 50, "Low angle boy looks up; Arthur gestures to exit",
           "Boy stands, leaves game mid-play",
           "Exit sign glow behind Arthur",
           "track with them", "cabinet game-over jingle, distant"),
-    _shot(3, 4, 0.8, 24, "Static wide: they walk out, camera stays",
+    _shot(3, 8, 0.8, 24, "Static wide: they walk out, camera stays",
           "Silhouettes cross to exit door; door closes",
           "Light cools/desaturates toward exit",
           "cut to black on door close", "door latch; ambience cut dead"),
-    # -- Scene 4: THE LOCKED ROOM (17 words) ---------------------------
+    # -- Scene 4: THE LOCKED ROOM (20 words) ---------------------------
     _shot(4, 5, 0.3, 85, "ECU eyes opening",
           "Boy wakes; eyes open, blink once, stare",
           "Cold overhead, thin light slit from door side",
@@ -193,17 +198,17 @@ SHOTS = [
           "No movement from door; handle still, boy implied off-frame",
           "Light slit under door",
           "cut to pajamas", "faint house hum"),
-    _shot(4, 4, 1.0, 50, "Cowboy pajamas folded neat; hold",
+    _shot(4, 7, 1.0, 50, "Cowboy pajamas folded neat; hold",
           "Boy looks door -> pajamas; does not touch them",
           "Pajamas in the one clean pool of light",
           "slow cut to train circle", "single soft train click far away",
           focus="pajamas"),
-    # -- Scene 5: THE TOY TRAIN (17 words) -----------------------------
+    # -- Scene 5: THE TOY TRAIN (16 words) -----------------------------
     _shot(5, 6, 0.2, 35, "Low tracking at train height, circle",
           "Toy train circles table track, passes close to lens",
           "Warm practical above table; room dark beyond",
           "train pass wipes frame", "toy train clicks, rhythmic"),
-    _shot(5, 6, 0.3, 50, "Reveal: Arthur across table, boy FG soft",
+    _shot(5, 5, 0.3, 50, "Reveal: Arthur across table, boy FG soft",
           "Arthur composed, hands folded, looking at boy",
           "Warm island of light; cold edges",
           "cut to boy reaction", "train continues under",
@@ -213,26 +218,26 @@ SHOTS = [
           "Warm key, dark background",
           "train circle match-cuts to scene 6 push",
           "train click lands on cut", focus="boy_face"),
-    # -- Scene 6: PLAYING HOUSE (24 words) -----------------------------
+    # -- Scene 6: PLAYING HOUSE (25 words) -----------------------------
     _shot(6, 9, 0.2, 50, "Slow dolly-in on Arthur across table",
           "Arthur calm; staged family objects on table",
           "Warm table light vs cold room",
           "cut to hands/objects", "room tone, train slowing",
           focus="arthur"),
-    _shot(6, 6, 0.4, 85, "Close-up: Arthur's hands arrange objects",
+    _shot(6, 8, 0.4, 85, "Close-up: Arthur's hands arrange objects",
           "Straightens a photo frame / toy house piece, precise",
           "Practical glow on hands",
           "cut to two-shot", "small object taps", focus="hands"),
-    _shot(6, 9, 1.0, 35, "Symmetrical two-shot, table as boundary; hold",
+    _shot(6, 8, 1.0, 35, "Symmetrical two-shot, table as boundary; hold",
           "Neither moves; boy in pajamas now (continuity beat)",
           "Symmetrical warm pool, shadows unnatural",
           "hard cut to foundation concrete", "music thins to one note"),
-    # -- Scene 7: THE FOUNDATION (18 words) ----------------------------
-    _shot(7, 6, 0.2, 24, "Wide construction site, empty",
+    # -- Scene 7: THE FOUNDATION (21 words) ----------------------------
+    _shot(7, 8, 0.2, 24, "Wide construction site, Arthur silhouette at foundation edge",
           "Foundation slab/formwork, house frame skeleton",
           "Desaturated daylight, long shadows (area key)",
           "crane-down begins", "wind, distant site silence"),
-    _shot(7, 6, 0.3, 35, "Crane down toward foundation edge",
+    _shot(7, 7, 0.3, 35, "Crane down toward foundation edge",
           "Rebar, formwork, dark space beneath slab edge",
           "Shadow side of foundation",
           "low track along foundation", "gravel under camera move"),
@@ -241,24 +246,24 @@ SHOTS = [
           "Grey cement fills frame, light dies",
           "match cut concrete -> family room wall",
           "wet cement pour, then muffled silence", focus="cement"),
-    # -- Scene 8: THE FAMILY (25 words) --------------------------------
-    _shot(8, 4, 0.3, 50, "Medium: the woman, composed",
+    # -- Scene 8: THE FAMILY (24 words) --------------------------------
+    _shot(8, 3, 0.3, 50, "Medium: the woman, composed",
           "Woman by bathtub silhouette/mirror, still (symbol only)",
           "Warm family light, slightly wrong shadows",
           "lateral move to mother", "house tone, clock tick"),
-    _shot(8, 4, 0.3, 50, "Medium: the mother by tall window",
+    _shot(8, 3, 0.3, 50, "Medium: the mother by tall window",
           "Mother in window light, looking out (symbol only)",
           "Bright window key, room dim",
           "lateral move to father", "clock tick continues"),
-    _shot(8, 5, 0.4, 50, "Medium: the father at table, hammer resting",
+    _shot(8, 3, 0.4, 50, "Medium: the father at table, hammer resting",
           "Father seated; hammer on table, untouched (symbol)",
           "Warm practical, hard shadow",
           "pull back reveals arrangement", "tick stops"),
-    _shot(8, 6, 0.4, 35, "Staged family blocking revealed; Arthur places boy",
+    _shot(8, 10, 0.4, 35, "Staged family blocking revealed; Arthur places boy",
           "Boy positioned inside the staged scene like a prop",
           "Even warm light, too even",
           "dolly-out begins", "single piano/music note"),
-    _shot(8, 6, 1.6, 24, "Slow dolly-out: boy small in frame; still hold",
+    _shot(8, 5, 1.6, 24, "Slow dolly-out: boy small in frame; still hold",
           "Whole staged room; nobody moves; fade to black",
           "Light dims with fade; final sound into darkness",
           "fade to black (loop point to scene 1 darkness)",
