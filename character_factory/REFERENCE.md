@@ -1093,3 +1093,83 @@ rebuilds board_man; front/side/back + head close-up vs board.
 Honest limit: procedural planes approximate hand-placed board
 facets; counts/shading/proportions are now the board recipe,
 exact facet placement is not a sculpt copy.
+
+## v19 — Face structure: bone-first head, not extruded silhouette
+
+Bruk (2027-01-01): "you see the front view of the picture then
+you push that picture in front then fit other part to fit it,
+but that is not how it works. Yes the face is rectangular but
+that is the general shape surrounding the face; when you move
+from jaw to nose it is completely different bone and shape that
+is associated with the shape of jaw, which gives the general
+shape of the face."
+
+Correct, and v18 S5 was exactly that mistake in milder form:
+7 superellipse SECTION rings (one width + one depth per height)
+is a front outline extruded through depth, however flat the
+shading. A section cannot put jaw width at the BACK, recess a
+socket behind a brow, or shave a temple flat while the
+cheekbone turns forward -- width and depth were locked together
+per height.
+
+### How the structure actually works (research)
+
+- **Loomis**: cranium is a sphere with the sides SHAVED FLAT
+  (temporal planes); the face is a wedge hung below/front of it;
+  the jaw is a separate wedge whose angle sits back and out,
+  underside plane running forward to the chin.
+- **Asaro planes**: each value step is a named bone plane --
+  forehead, temple, brow shelf, recessed socket, cheekbone
+  turn, maxilla (muzzle) barrel, masseter plane, jaw underside,
+  chin box, nose wedge (bridge/sides/base).
+- "Rectangular" is an EMERGENT outline: square = wide low
+  posterior jaw angles + wide temples + strong chin box; oval =
+  cheekbone turn is widest, jaw angles tuck in and up. Same
+  topology, different skeleton -- face_type must move bones,
+  not scale an outline.
+
+### Exact modification (character_factory/head.py, pure)
+
+`head_planes(m)` returns 11 rings x 12 stations; every station
+is a bone landmark (front_center, front_edge, side_front =
+cheekbone turn/temple corner/masseter edge, side_mid = temple
+flat/zygomatic arch/jaw angle, side_back, back_edge,
+back_center, mirrored), so width and depth vary independently
+per bone. Rings chin->crown: chin_box, chin_top, jaw_angle
+(angle posterior, front of ring is the narrow chin column),
+muzzle (maxilla barrel, cheek hollow, ramus tuck), cheekbone
+(turn depth is a bone parameter), socket (front plane recessed
+~9-12mm behind brow shelf, temple flat begins), brow_ridge
+(shelf forward of socket AND forehead, same temple x), forehead
+(steps back), cranium, skull_upper, crown (top = z_crown).
+
+`FACE_BONE_PARAMS[face_type]`: jaw_angle_x/z, masseter,
+cheek_turn_y, temple_x, chin_box_x, chin_forward, brow_shelf,
+socket_recess, muzzle, cranium_x. Square jaw angle wider AND
+lower than oval; oval/round cheekbone wider than jaw angle;
+oval/round cheek turn further forward; square temple wider
+than long. Measured jaw/cheek/chin dims (spec["head"] scales)
+still feed the landmarks, capped as before.
+
+Builder (board mode only; smooth legacy section loft byte-for-
+byte unchanged): `_board_head_mesh` lofts the landmark rings,
+jaw-underside cap fan, weights by bone ring (chin/jaw ride jaw
+bone, muzzle blends). Features seat on the bone front profile
+(`head.front_y_at` via `_face_front_y`): eyes in the recessed
+socket, brows on the shelf, nose wedge off the glabella, lips
+on the muzzle barrel. Ears seat on the temple plane; glasses
+frame sits proud of the socket plane (wardrobe_extract).
+`head_audit(m)` proves the relationships numerically (socket
+recess, temple flat spread = 0, chin forward of jaw underside,
+jaw front narrower than jaw angle).
+
+Verification: tests/test_head_bones.py (socket<brow depth,
+oval cheek>jaw, square jaw wider+lower, temple flat, chin
+forward, profile order nose<brow<muzzle<socket<jaw angle<
+occiput, face_type moves bones, ring topology/bounds for all
+presets, glasses seating, builder wiring + smooth legacy kept)
++ full suite + name audit. Visual gate: Bruk rebuilds board_man
+head close-up front AND side -- side profile must show brow
+shelf step, recessed eye, muzzle barrel, chin box, jaw angle
+back; front must read rectangular from the jaw angles/temples,
+not from a flat front wall.
