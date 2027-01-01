@@ -1,0 +1,43 @@
+{
+  "name": "square_jawed_man",
+  "description": "Broad square jaw, strong chin, heavy brow. The HUNTED predator base.",
+  "modules": {
+    "head": "head/square",
+    "hair": "hair/swept",
+    "top": "top/jacket_tee",
+    "bottom": "bottom/jeans"
+  },
+  "spec": {
+    "name": "square_jawed_man",
+    "gender": 1.0,
+    "age_years": 30,
+    "height_m": 1.78,
+    "muscle": 0.65,
+    "weight": 0.45,
+    "hair_style": "swept",
+    "facial_hair": "none",
+    "accessory": "none",
+    "expression": "neutral",
+    "top_style": "jacket_tee",
+    "bottom_style": "jeans",
+    "colors": {
+      "skin": "#c98e6a",
+      "top": "#2e3138",
+      "inner_top": "#e8e6e0",
+      "bottom": "#33527e",
+      "belt": "#4a3421",
+      "shoes": "#f0ede6",
+      "sole": "#c9c4ba",
+      "hair": "#1f140d"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "outer_sleeve": "rolled",
+    "head": {
+      "jaw": 1.18,
+      "chin": 1.15,
+      "cheek": 1.02,
+      "brow": 1.15
+    }
+  }
+}
