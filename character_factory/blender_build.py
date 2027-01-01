@@ -2143,8 +2143,18 @@ def step_11_materials(ctx):
         if key in ("metal",):
             _set_bsdf_input(bsdf, ("Metallic",), 0.85)
         if key in ("skin", "skin_shadow", "lips"):
+            # Preview polish (mother 53-55s): ear/hand glowed
+            # RED backlit by the tall window. Cause: subsurface
+            # weight 0.22 with Blender's default radius
+            # (1.0, 0.2, 0.1) -- metre-scale red transmission
+            # through thin parts. Skin-toned millimetre radius
+            # + lower weight keeps the softness, kills the glow.
             _set_bsdf_input(
-                bsdf, ("Subsurface Weight", "Subsurface"), 0.22)
+                bsdf, ("Subsurface Weight", "Subsurface"), 0.08)
+            _set_bsdf_input(
+                bsdf, ("Subsurface Radius",), (0.012, 0.006, 0.004))
+            _set_bsdf_input(
+                bsdf, ("Subsurface Scale",), 0.01)
         if key == "hair":
             # v6 G37: front hair facets washed grey in v5 shots —
             # matte, low specular so dark hair stays dark.
