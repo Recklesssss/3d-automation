@@ -735,3 +735,17 @@ mirror. Rings/lofts abandoned for the board head.
    test_style_mode wiring; docs REFERENCE/PLAN/MODULES.
 Exit: Bruk board_man front/side/three-quarter vs board;
 head must read as one shaped blob, not stacked blocks.
+
+## v22 — Faceted cage + layer clearance
+
+Entry: Bruk v21 screenshots (smooth blob/helmet, tiny mouth,
+wedge nose, white shoulder patches, weak jaw).
+1. head.py FINAL_SUBDIV=0 (98/96 cage), stronger pulls +
+   side_taper; measurements flat_objects head/hair, hair
+   12x5, nose/brow factors up.
+2. build_parts lips seat at own-x surface, fuller; nose
+   sections wider. blender_build flat head/hair only.
+3. wardrobe_extract inner sleeve ease down, outer up;
+   layer_clearance_audit + step-12 gate.
+Exit: Bruk board_man front/side; facets read, mouth full
+width, no white patches on shoulders.
