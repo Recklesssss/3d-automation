@@ -60,6 +60,47 @@ STILLS = sp.scene_still_frames()
 # path stays portable when the folder moves.
 RENDER_FILEPATH = "//frames/frame_"
 
+# Render speed presets (Bruk 2027-01-01: full render too slow,
+# ~frame 150). PREVIEW is for checking motion/cuts/timing fast:
+# half resolution (540x960 vertical = 1/4 the pixels), 16 Eevee
+# samples, no raytracing/fast-GI, small shadow maps, no
+# compositor glare, simplified subdivisions, DOF kept but stopped
+# down to f/8 (cheaper + sharper). FINAL is delivery quality but
+# still sane Eevee: 100%, 64 samples max, raytracing on, 1024
+# shadow maps, glare on. Preview frames go to frames_preview/ so
+# they can NEVER mix into / overwrite the final PNG sequence --
+# final frames already rendered stay valid and resumable.
+RENDER_PRESETS = {
+    "preview": {
+        "resolution_percentage": 50,
+        "taa_render_samples": 16,
+        "use_raytracing": False,
+        "use_fast_gi": False,
+        "shadow_ray_count": 1,
+        "shadow_cube_size": "512",
+        "shadow_cascade_size": "512",
+        "compositor_glare": False,
+        "use_simplify": True,
+        "simplify_subdivision": 0,
+        "min_aperture_fstop": 8.0,
+        "filepath": "//frames_preview/frame_",
+    },
+    "final": {
+        "resolution_percentage": 100,
+        "taa_render_samples": 64,
+        "use_raytracing": True,
+        "use_fast_gi": True,
+        "shadow_ray_count": 2,
+        "shadow_cube_size": "1024",
+        "shadow_cascade_size": "1024",
+        "compositor_glare": True,
+        "use_simplify": False,
+        "simplify_subdivision": 6,
+        "min_aperture_fstop": 0.0,
+        "filepath": "//frames/frame_",  # == RENDER_FILEPATH
+    },
+}
+
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
@@ -207,7 +248,74 @@ def hide_all_helpers():
     return hidden
 
 
-def configure_render(scene, res):
+def _set_guarded(obj, attr, value):
+    """Set attr if it exists on this Blender version; never crash
+    the build over a cosmetic/performance property (5.1 API)."""
+    if obj is not None and hasattr(obj, attr):
+        try:
+            setattr(obj, attr, value)
+            return True
+        except Exception:
+            return False
+    return False
+
+
+def apply_render_preset(scene, res, preset="final"):
+    """Apply Eevee speed/quality preset; print RENDER PRESET proof.
+
+    Every property is hasattr-guarded: Eevee Next (4.2+/5.1)
+    renamed/removed several shadow/GI knobs vs legacy Eevee.
+    """
+    cfg = RENDER_PRESETS[preset]
+    for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+        try:
+            scene.render.engine = engine
+            break
+        except Exception:
+            continue
+    eevee = getattr(scene, "eevee", None)
+    for attr in ("taa_render_samples", "use_raytracing",
+                 "use_fast_gi", "shadow_ray_count",
+                 "shadow_cube_size", "shadow_cascade_size"):
+        _set_guarded(eevee, attr, cfg[attr])
+    _set_guarded(eevee, "taa_samples", cfg["taa_render_samples"])
+    _set_guarded(eevee, "use_shadow", True)
+    _set_guarded(eevee, "use_volumetric_lights", False)
+    _set_guarded(eevee, "gi_diffuse_bounces",
+                 1 if preset == "preview" else 3)
+    # Nested raytracing options object on Eevee Next, if present.
+    rt = getattr(eevee, "ray_tracing_options", None)
+    _set_guarded(rt, "resolution_scale",
+                 "1/4" if preset == "preview" else "1/2")
+    # Persistent data: keep geometry/textures between frames
+    # instead of reloading every frame (big win on sequences).
+    _set_guarded(scene.render, "use_persistent_data", True)
+    # Motion blur was never part of the look; Eevee MB is costly.
+    _set_guarded(scene.render, "use_motion_blur", False)
+    _set_guarded(scene.render, "use_save_buffers", False)
+    _set_guarded(scene.render, "use_simplify", cfg["use_simplify"])
+    _set_guarded(scene.render, "simplify_subdivision",
+                 cfg["simplify_subdivision"])
+    # Preview: keep DOF (framing/focus check stays honest) but
+    # stop down to f/8 -- cheaper and everything reads sharp.
+    if cfg["min_aperture_fstop"]:
+        for obj in bpy.data.objects:
+            if obj.type == "CAMERA":
+                dof = getattr(obj.data, "dof", None)
+                if dof is not None and hasattr(dof, "aperture_fstop"):
+                    dof.aperture_fstop = max(
+                        dof.aperture_fstop, cfg["min_aperture_fstop"])
+    pct = cfg["resolution_percentage"]
+    print(f"    RENDER PRESET {preset} "
+          f"resolution={res[0] * pct // 100}x{res[1] * pct // 100} "
+          f"({pct}%) samples={cfg['taa_render_samples']} "
+          f"raytracing={cfg['use_raytracing']} "
+          f"glare={cfg['compositor_glare']} "
+          f"persistent_data=True output={cfg['filepath']}")
+    return cfg
+
+
+def configure_render(scene, res, preset="final"):
     """Pin every render setting that can empty/grey the output.
 
     Bruk's screenshot showed Media Type=Video, Color=BW and a
@@ -219,10 +327,12 @@ def configure_render(scene, res):
     scene.frame_start = 1
     scene.frame_end = TOTAL_FRAMES
     scene.render.fps = sp.FPS
+    cfg = RENDER_PRESETS[preset]
     scene.render.resolution_x, scene.render.resolution_y = res
-    scene.render.resolution_percentage = 100
+    scene.render.resolution_percentage = cfg["resolution_percentage"]
     scene.render.film_transparent = False
-    scene.render.filepath = RENDER_FILEPATH
+    scene.render.filepath = cfg["filepath"]
+    _set_guarded(scene.render, "use_persistent_data", True)
     scene.render.use_file_extension = True
     settings = scene.render.image_settings
     settings.file_format = "PNG"
@@ -275,7 +385,9 @@ def render_check(scene):
           f"active_camera={scene.camera.name} "
           f"frames={scene.frame_start}-{scene.frame_end} "
           f"resolution={scene.render.resolution_x}x"
-          f"{scene.render.resolution_y} fps={scene.render.fps} "
+          f"{scene.render.resolution_y}"
+          f"@{scene.render.resolution_percentage}% "
+          f"fps={scene.render.fps} "
           f"film_transparent={scene.render.film_transparent} "
           f"format={scene.render.image_settings.file_format}/"
           f"{scene.render.image_settings.color_mode} "
@@ -976,7 +1088,7 @@ def build_cameras(coll, focus_empty, horizontal=False):
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-def build(out_dir, horizontal=False, stills=False):
+def build(out_dir, horizontal=False, stills=False, preset="final"):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     for block in (bpy.data.meshes, bpy.data.cameras, bpy.data.lights):
@@ -1165,24 +1277,8 @@ def build(out_dir, horizontal=False, stills=False):
     build_cameras(cam_coll, focus, horizontal=horizontal)
     res = (sp.RESOLUTION_HORIZONTAL if horizontal
            else sp.RESOLUTION_VERTICAL)
-    configure_render(scene, res)
-    for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
-        try:
-            scene.render.engine = engine
-            break
-        except Exception:
-            continue
-    eevee = getattr(scene, "eevee", None)
-    if eevee is not None:
-        for attr, value in (("use_raytracing", True),
-                            ("use_shadow", True),
-                            ("shadow_ray_count", 2),
-                            ("use_volumetric_lights", False)):
-            if hasattr(eevee, attr):
-                try:
-                    setattr(eevee, attr, value)
-                except Exception:
-                    pass
+    configure_render(scene, res, preset)
+    preset_cfg = apply_render_preset(scene, res, preset)
     try:
         scene.view_settings.view_transform = "AgX"
         scene.view_settings.look = "Medium High Contrast"
@@ -1235,9 +1331,15 @@ def build(out_dir, horizontal=False, stills=False):
         if hasattr(scene.render, "use_compositing"):
             scene.render.use_compositing = True
 
-    try:
+    if not preset_cfg["compositor_glare"]:
+        # Preview: no glare tree at all (compositor is per-frame
+        # CPU/GPU cost); bloom is a final-only look.
+        _set_guarded(scene.render, "use_compositing", False)
+        print("  compositor glare OFF (preview preset)")
+    else:
+      try:
         _compositor(with_glare=True)
-    except Exception as exc:
+      except Exception as exc:
         print(f"  compositor glare skipped ({exc}); passthrough")
         try:
             _compositor(with_glare=False)
@@ -1247,7 +1349,7 @@ def build(out_dir, horizontal=False, stills=False):
                 scene.render.use_compositing = False
     # Re-pin render settings after compositor/world touches, then
     # active camera = first marker camera, frame 1.
-    configure_render(scene, res)
+    configure_render(scene, res, preset)
     scene.frame_set(1)
     if scene.timeline_markers:
         scene.camera = scene.timeline_markers[0].camera
@@ -1255,7 +1357,9 @@ def build(out_dir, horizontal=False, stills=False):
     hide_all_helpers()
     render_check(scene)
     os.makedirs(out_dir, exist_ok=True)
-    os.makedirs(os.path.join(os.path.abspath(out_dir), "frames"),
+    frames_dir = ("frames_preview" if preset == "preview"
+                  else "frames")
+    os.makedirs(os.path.join(os.path.abspath(out_dir), frames_dir),
                 exist_ok=True)
     blend_path = os.path.join(os.path.abspath(out_dir),
                               "trinity_killer.blend")
@@ -1266,7 +1370,7 @@ def build(out_dir, horizontal=False, stills=False):
         # re-save so the .blend on disk is the clean sequence
         # setup (relative //frames/frame_ output).
         render_stills(scene, out_dir)
-        configure_render(scene, res)
+        configure_render(scene, res, preset)
         scene.frame_set(1)
         if scene.timeline_markers:
             scene.camera = scene.timeline_markers[0].camera
@@ -1287,11 +1391,23 @@ def main(argv):
                         dest="stills", action="store_true",
                         help="also render proof stills (one per "
                              "scene, 8 total) to <out>/stills/")
+    speed = parser.add_mutually_exclusive_group()
+    speed.add_argument("--preview", dest="preset",
+                       action="store_const", const="preview",
+                       help="fast check render: 50%% res, 16 "
+                            "samples, no raytracing/glare, "
+                            "frames_preview/ output")
+    speed.add_argument("--final", dest="preset",
+                       action="store_const", const="final",
+                       help="delivery render (default): 100%% "
+                            "res, 64 samples, frames/ output")
+    parser.set_defaults(preset="final")
     args = parser.parse_args(argv)
     problems = sp.validate()
     if problems:
         raise RuntimeError(f"shot plan invalid: {problems}")
-    build(args.out, horizontal=args.horizontal, stills=args.stills)
+    build(args.out, horizontal=args.horizontal,
+          stills=args.stills, preset=args.preset)
 
 
 if __name__ == "__main__":
