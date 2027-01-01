@@ -120,7 +120,8 @@ from character_factory.plan import PLAN, validate_plan  # noqa: E402
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
 from character_factory.wardrobe import (  # noqa: E402
-    CLOTH_THICKNESS, FOREARM_PROFILE, NOSTRIL_PROJECTION_RATIO,
+    CLOTH_THICKNESS, FOREARM_PROFILE, MASK_KEEP_RING,
+    NOSTRIL_PROJECTION_RATIO,
     NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO,
     SHOULDER_CAP_RISE_RATIO, SHOULDER_YOKE_LAYER_OFFSET,
     UPPER_ARM_PROFILE, belt_visible,
@@ -1271,6 +1272,13 @@ def _apply_covered_skin_mask(ctx):
     skin kept inside collar/cuff/hem edges). Covered skin cannot
     poke through cloth it no longer renders under; garment
     openings (collar, cuff, hem, skirt) still show skin.
+
+    CRITICAL (Bruk v10 screenshot, grey-cone forearms/shins):
+    Blender's Mask SHOWS the vertex group by default and hides
+    everything else. The group here is the COVERED skin, so
+    invert_vertex_group MUST be True -- without it the mask
+    keeps covered skin and hides exposed forearm/hand-side and
+    shin/ankle skin, exactly backwards.
     """
     m = ctx["m"]
     spec = covered_skin_mask(m)
@@ -1281,18 +1289,21 @@ def _apply_covered_skin_mask(ctx):
         return ((Vector(point) - Vector(a)).dot(axis)
                 / max(1e-9, axis.length_squared))
 
-    def mask_object(name, keep):
+    def mask_object(name, covered):
         obj = ctx["objects"].get(name)
         if obj is None:
             return
         indices = [v.index for v in obj.data.vertices
-                   if keep(tuple(v.co))]
+                   if covered(tuple(v.co))]
         if not indices:
             return
         group = obj.vertex_groups.new(name="covered_by_garment")
         group.add(indices, 1.0, "REPLACE")
         mod = obj.modifiers.new(name="CoveredSkinMask", type="MASK")
         mod.vertex_group = group.name
+        # Group = covered skin to HIDE; Mask shows the group
+        # unless inverted (v10 grey-cone bug). Never remove.
+        mod.invert_vertex_group = True
         ctx["masked_skin"][name] = len(indices)
 
     z_lo, z_hi = spec["torso_z"]
@@ -2454,6 +2465,18 @@ def step_12_validate(ctx):
     if unrigged:
         raise RuntimeError(f"unrigged mesh objects: {unrigged}")
     shell = report["garment_shell"]
+    mask_audit = shell["mask_audit"]
+    # Mask boundaries stop one keep-ring inside every garment
+    # edge, and exposed forearm/shin skin always remains
+    # (v10 grey-cone regression gate; invert flag in builder).
+    mask_ok = (
+        all(abs(mask_audit[k] - MASK_KEEP_RING) < 0.002
+            for k in ("arm_keep_ring_m", "leg_keep_ring_m",
+                      "collar_keep_ring_m",
+                      "crotch_keep_ring_m"))
+        and mask_audit["exposed_forearm_m"] > 0
+        and mask_audit["exposed_shin_m"] > 0)
+    report["covered_skin_mask_ok"] = mask_ok
     report["garment_shell_ok"] = (
         shell["tee_shell_clearance_m"] > CLOTH_THICKNESS
         and shell["bottom_shell_clearance_m"] > CLOTH_THICKNESS
@@ -2462,6 +2485,7 @@ def step_12_validate(ctx):
         and shell["torso_weight_diff"] == 0.0
         and all(v > 0 for v in
                 report["pose_stress_clearance_m"].values())
+        and mask_ok
         and bool(report["masked_skin_verts"]))
     if (not report["height_ok"] or not report["clearance_ok"]
             or not report["garment_shell_ok"]):
