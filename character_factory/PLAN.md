@@ -560,3 +560,11 @@ Ordered build:
 Exit: Bruk rebuilds child with `--inspect-garments`; shirt right
 reads as one sewn hoodie (sleeves joined at the armhole, no step),
 shorts left one piece. Gait/hands/timing locked.
+
+## v14 armhole notch fix
+
+Smaller/lower armhole cut, 3 bridge rings bowed to target
+radius + side bow, post-smoothing outward projection. Step 12
+also gates surface_deviation_m <= 0.0015,
+armhole_boundary_loops == 0, max_bridge_edge_m <= 0.085.
+Exit: Bruk inspect screenshot, armhole flush, no notch/sliver.
