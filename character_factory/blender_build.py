@@ -139,6 +139,8 @@ from character_factory.measurements import (detail_density,  # noqa: E402,F401
 from character_factory.inspect_garments import (  # noqa: E402
     inspect_garment_plan, inspect_modifier_kept, parse_build_args)
 from character_factory.presets import compose_spec  # noqa: E402
+from character_factory.library import (  # noqa: E402
+    lighting_plan, material_preset_data, palette_colors)
 from character_factory.mobility import (  # noqa: E402
     mobility_audit, mobility_plan)  # noqa: F401
 from character_factory.cloth import (  # noqa: E402
@@ -170,7 +172,8 @@ from character_factory.wardrobe import (  # noqa: E402
 from character_factory.build_parts import (  # noqa: E402,F401
     _accessory, _band, _build_cane, _build_wheelchair,
     _density, _detail, _face_front_y, _facial_hair, _frame,
-    _hair_continuous, _head_mesh, _mobility, _pose_bone,
+    _hair_continuous, _hair_extras, _head_mesh, _mobility,
+    _pose_bone,
     _prop, _solidify, _stitch_band, _strip, _subdivide,
     _torso_weights, _torus_yz, _tube_between,
     apply_rig, lerp_point, limb_sections, make_box,
@@ -217,6 +220,10 @@ DEFAULT_COLORS = {
     "mobility_frame": "#3a3f46",
     "mobility_seat": "#1e2126",
     "cane_wood": "#6e4a2a",
+    # v17 board clothing detail.
+    "tie": "#5a2430",
+    "plaid": "#7a2e2e",
+    "plaid_dark": "#3a1e22",
 }
 
 
@@ -392,7 +399,8 @@ def _lapel(ctx, outer, side, sign):
     Hoodie/cardigan front edge is the cloth rim itself.
     """
     m = ctx["m"]
-    if outer.style != "jacket_tee":
+    if outer.style not in ("jacket_tee", "suit", "open_shirt",
+                           "flannel"):
         return
     start = 4
     verts, faces, rows = [], [], []
@@ -410,7 +418,8 @@ def _lapel(ctx, outer, side, sign):
     for r in range(len(rows) - 1):
         faces.append((rows[r][0], rows[r][1],
                       rows[r + 1][1], rows[r + 1][0]))
-    label = "Lapel"
+    label = "Lapel" if outer.style in ("jacket_tee", "suit") \
+        else "ShirtCollar"
     strip = make_custom_mesh(ctx, f"{label}.{side}", verts, faces)
     _solidify(strip)
     per_vertex = [dict() for _ in verts]
@@ -632,6 +641,112 @@ def step_07_top(ctx):
                      m.z_chest - 0.082), (0.004, 0.004, 0.009))
                 _detail(ctx, aglet.name, aglet, "metal", "chest")
 
+    # v17 board clothing detail (detail lofts on the sewn
+    # outer layer): shirt buttons + chest pocket, flannel
+    # plaid strips, suit tie, puffer quilt bands + zipper.
+    if outer.style in ("open_shirt", "flannel", "suit"):
+        for i in range(5):
+            z = outer.hem_z + 0.06 + i * (
+                (m.z_chest - outer.hem_z) / 5)
+            ring = min(outer.rings, key=lambda r: abs(r.z - z))
+            opening = outer.opening_half_widths[
+                list(outer.rings).index(ring)]
+            for side, sign in (("L", 1), ("R", -1)):
+                button = make_ellipsoid(
+                    ctx, f"ShirtButton{i}.{side}",
+                    (sign * (opening + 0.012),
+                     -(ring.half_depth * 0.97), z),
+                    (0.005, 0.003, 0.005))
+                _detail(ctx, button.name, button, "trim",
+                        "chest" if z > m.z_waist else "spine")
+        # Chest pocket: flat stitch outline (board shirt).
+        _strip(ctx, "ShirtPocketStitch", [
+            (m.chest_width * 0.28 - 0.032,
+             -(m.chest_depth / 2 + outer.ease + 0.002),
+             m.z_chest + 0.045),
+            (m.chest_width * 0.28 + 0.032,
+             -(m.chest_depth / 2 + outer.ease + 0.002),
+             m.z_chest + 0.045),
+            (m.chest_width * 0.28 + 0.032,
+             -(m.chest_depth / 2 + outer.ease),
+             m.z_chest - 0.015),
+            (m.chest_width * 0.28 - 0.032,
+             -(m.chest_depth / 2 + outer.ease),
+             m.z_chest - 0.015)],
+            0.0016, "stitch_light", "chest")
+    if outer.style == "flannel":
+        # Plaid: raised vertical + horizontal strips following
+        # the panel surface (approximation of woven check).
+        for side, sign in (("L", 1), ("R", -1)):
+            for j, x_frac in enumerate((0.45, 0.75)):
+                pts = []
+                for ring, opening in zip(
+                        outer.rings, outer.opening_half_widths):
+                    x = opening + (ring.half_width - opening) \
+                        * x_frac
+                    frac = min(0.97, x / ring.half_width)
+                    y = -(ring.half_depth
+                          * math.sqrt(max(0.0, 1 - frac * frac))
+                          + 0.002)
+                    pts.append((sign * x, y, ring.z))
+                _strip(ctx, f"PlaidV{j}.{side}", pts, 0.004,
+                       "plaid_dark",
+                       [_torso_weights(m, r.z)
+                        for r in outer.rings])
+            for j in range(3):
+                z = outer.hem_z + 0.09 + j * 0.14
+                ring = min(outer.rings,
+                           key=lambda r: abs(r.z - z))
+                opening = outer.opening_half_widths[
+                    list(outer.rings).index(ring)]
+                _strip(ctx, f"PlaidH{j}.{side}", [
+                    (sign * (opening + 0.01),
+                     -(ring.half_depth * 0.98), z),
+                    (sign * ring.half_width * 0.72,
+                     -(ring.half_depth * 0.72), z),
+                    (sign * ring.half_width * 0.98,
+                     -(ring.half_depth * 0.18), z)],
+                    0.004, "plaid", _torso_weights(m, z)
+                    and "chest")
+    if outer.style == "suit":
+        # Tie: knot + tapered blade over the inner tee.
+        knot = make_box(ctx, "TieKnot",
+                        (0, -(m.neck_radius + 0.030),
+                         m.z_neck_base - 0.018),
+                        (0.032, 0.014, 0.040))
+        _detail(ctx, "TieKnot", knot, "tie", "neck")
+        blade, blade_rings = tapered_tube(ctx, "TieBlade", [
+            ((0, -(m.chest_depth / 2 + 0.020), m.z_chest + 0.06),
+             0.020, 0.005),
+            ((0, -(m.chest_depth / 2 + 0.018), m.z_chest - 0.05),
+             0.026, 0.005),
+            ((0, -(m.waist_depth / 2 + 0.020), m.z_waist + 0.02),
+             0.030, 0.005),
+            ((0, -(m.waist_depth / 2 + 0.018), m.z_waist - 0.05),
+             0.006, 0.004),
+        ], Vector((1, 0, 0)), Vector((0, 1, 0)), sides=8)
+        _detail(ctx, "TieBlade", blade, "tie",
+                ring_weights(blade_rings,
+                             [{"chest": 1.0}] * 2
+                             + [{"spine": 1.0}] * 2,
+                             len(blade.data.vertices)))
+    if outer.style == "puffer":
+        # Quilt bands: horizontal stitch rings over the loft
+        # ease + centre zipper strip.
+        for j in range(outer.quilt_rows):
+            z = outer.hem_z + 0.07 + j * (
+                (m.z_shoulder - outer.hem_z - 0.10)
+                / max(1, outer.quilt_rows))
+            ring = min(outer.rings, key=lambda r: abs(r.z - z))
+            _stitch_band(ctx, f"PufferQuilt{j}", z,
+                         ring.half_width, ring.half_depth,
+                         "stitch_light")
+        _strip(ctx, "PufferZipper", [
+            (0, -(r.half_depth + 0.003), r.z)
+            for r in outer.rings[1:-2]],
+            0.004, "metal",
+            [_torso_weights(m, r.z) for r in outer.rings[1:-2]])
+
     # Collar arc behind the neck (jacket/cardigan collar, hoodie
     # hood rim): tube from front-side around the back.
     # v9: ends tucked onto panel slope edge, slimmer tube — no
@@ -825,7 +940,9 @@ def step_08_bottom(ctx):
                      for k, w in st["weights"].items()})
             if len(seam_pts) >= 2:
                 _strip(ctx, f"OutseamStitch.{side}", seam_pts,
-                       0.0016, "stitch", seam_weights)
+                       0.0016,
+                       "stitch_light" if bottom.style == "trousers"
+                       else "stitch", seam_weights)
             hip = m.joint_hip if sign > 0 else mirror(m.joint_hip)
             hem_pt = (hip[0], hip[1], bottom.hem_z)
             if bottom.style == "shorts":
@@ -1033,8 +1150,67 @@ def _principled_bsdf(mat):
     return None
 
 
+def _add_studio_lighting(ctx):
+    """Board Lighting Setup (Studio): lights + camera.
+
+    Pure plan from library.lighting_plan (positions scaled by
+    height, aimed at chest/face); here only Blender objects.
+    Lights/camera are not meshes, so the step-12 rigged check
+    ignores them; names recorded in ctx for the report.
+    Default lighting_preset=none adds nothing (Trinity sets
+    own their lighting).
+    """
+    plan = lighting_plan(ctx["m"])
+    ctx["studio_lighting"] = {
+        "preset": plan["preset"],
+        "lights": [light["name"] for light in plan["lights"]],
+        "camera": plan["camera"]["name"] if plan["camera"]
+        else None}
+    if not plan["lights"]:
+        return
+    if plan["world"]:
+        world = bpy.data.worlds.new("StudioWorld")
+        world.use_nodes = True
+        bg = world.node_tree.nodes.get("Background")
+        if bg is not None:
+            bg.inputs[0].default_value = _hex_to_linear(
+                plan["world"])
+            bg.inputs[1].default_value = 0.55
+        bpy.context.scene.world = world
+    for light in plan["lights"]:
+        data = bpy.data.lights.new(light["name"], light["kind"])
+        data.energy = light["energy"]
+        data.color = _hex_to_linear(light["color"])[:3]
+        if hasattr(data, "shape"):
+            data.shape = "RECTANGLE"
+            data.size = light["size"]
+            data.size_y = light["size"] * 0.75
+        obj = bpy.data.objects.new(light["name"], data)
+        obj.location = light["location"]
+        direction = Vector(light["target"]) - obj.location
+        obj.rotation_euler = direction.to_track_quat(
+            "-Z", "Y").to_euler()
+        ctx["collection"].objects.link(obj)
+        ctx["objects"][light["name"]] = obj
+        ctx["prop_objects"].add(light["name"])
+    cam = plan["camera"]
+    data = bpy.data.cameras.new(cam["name"])
+    data.lens = cam["lens_mm"]
+    obj = bpy.data.objects.new(cam["name"], data)
+    obj.location = cam["location"]
+    direction = Vector(cam["target"]) - obj.location
+    obj.rotation_euler = direction.to_track_quat(
+        "-Z", "Y").to_euler()
+    ctx["collection"].objects.link(obj)
+    ctx["objects"][cam["name"]] = obj
+    ctx["prop_objects"].add(cam["name"])
+    bpy.context.scene.camera = obj
+
+
 def step_11_materials(ctx):
     colors = dict(DEFAULT_COLORS)
+    # v17 palette under explicit spec colours (explicit wins).
+    colors.update(palette_colors(ctx["m"].palette))
     spec_colors = dict(ctx["spec"].get("colors") or {})
     # v7 G47: legacy colour keys map onto the outfit system —
     # shirt -> top (outer layer or tee), pants -> bottom. Explicit
@@ -1079,7 +1255,20 @@ def step_11_materials(ctx):
                      "hair_dark": 0.95, "mobility_frame": 0.35,
                      "mobility_seat": 0.85,
                      "cane_wood": 0.55}.get(key, 0.85)
+        _preset = material_preset_data(ctx["m"].material_preset)
+        roughness = min(1.0, roughness
+                        * _preset["roughness_scale"])
         _set_bsdf_input(bsdf, ("Roughness",), roughness)
+        if _preset["metallic"] and key not in (
+                "skin", "skin_shadow", "lips", "eye_white",
+                "highlight", "nostril"):
+            _set_bsdf_input(bsdf, ("Metallic",),
+                            _preset["metallic"])
+        _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"),
+                        _preset["sheen"])
+        _set_bsdf_input(
+            bsdf, ("Specular IOR Level", "Specular"),
+            _preset["specular"])
         if key in ("metal", "mobility_frame"):
             _set_bsdf_input(bsdf, ("Metallic",), 0.85)
         if key in ("skin", "skin_shadow", "lips"):
@@ -1156,6 +1345,7 @@ def step_11_materials(ctx):
             smoothed += 1
         except Exception:
             pass  # plain smooth fallback
+    _add_studio_lighting(ctx)
     print(f"    materials applied to {len(ctx['material_of'])} objects; "
           f"smooth-by-angle {policy['smooth_by_angle_deg']}deg "
           f"on {smoothed} meshes (no WeightedNormal)")
@@ -1191,7 +1381,7 @@ def step_12_validate(ctx):
         clearances["layer_offset"] = top.outer.layer_offset
         clearances["outer_sleeve_elbow"] = (
             top.outer.sleeve_radius_elbow - m.elbow_radius)
-    if bottom.style == "jeans":
+    if bottom.style in ("jeans", "trousers"):
         clearances["belt_over_waistband"] = (
             bottom.belt_half_width - bottom.waist.half_width)
         clearances["jeans_knee"] = bottom.knee_radius - m.knee_radius
@@ -1225,6 +1415,13 @@ def step_12_validate(ctx):
         "facial_hair": m.facial_hair,
         "accessory": m.accessory,
         "expression": m.expression,
+        # v17 board library selections.
+        "face_type": m.face_type, "nose_type": m.nose_type,
+        "brow_type": m.brow_type, "eye_type": m.eye_type,
+        "body_type": m.body_type, "palette": m.palette,
+        "material_preset": m.material_preset,
+        "lighting_preset": m.lighting_preset,
+        "studio_lighting": ctx.get("studio_lighting", {}),
         "eye_protrusion_m": m.eye_protrusion,
         "eye_inset_ok": m.eye_protrusion <= 0.004,
         "hair_volume_height_m": m.hair_volume_height,
