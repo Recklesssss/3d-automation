@@ -7,6 +7,7 @@ Split from test_character_factory.py (push size limit). Run:
 import json
 import math
 import os
+import struct
 import sys
 import unittest
 
@@ -924,6 +925,33 @@ def _synthetic_skin(m):
     return meshes
 
 
+def _float32(value):
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+def _realistic_skin(m):
+    """Synthetic skin as Blender actually hands it back.
+
+    Blender stores mesh coordinates as float32 and the builder
+    reads them through matrix_world, while joints/region
+    bounds are float64 measurements. Quantizing every vertex
+    and normal to float32 reproduces the wheelchair_man
+    crash: the shin cap fan's centroid lands at limb frac
+    -2.8e-9 (just outside a 1e-9 region tolerance), so the
+    cap faces were never selected and the knee seam cut
+    torso=20 cap=0. Float64 synthetic skin cannot see this.
+    """
+    meshes = _synthetic_skin(m)
+    for mesh in meshes.values():
+        mesh["vertices"] = [
+            tuple(_float32(c) for c in v)
+            for v in mesh["vertices"]]
+        mesh["normals"] = [
+            tuple(_float32(c) for c in v)
+            for v in mesh["normals"]]
+    return meshes
+
+
 class ConnectedClothTests(unittest.TestCase):
     """v13: Bruk -- arm cloth separate from torso cloth, not
     smoothly connected, unnatural. Every garment layer is now
@@ -1054,6 +1082,147 @@ class ConnectedClothTests(unittest.TestCase):
                     self.assertTrue(
                         0.98 <= sum(weights.values()) <= 1.51,
                         (label, weights))
+
+    def test_all_presets_synthetic_and_realistic_skin(self):
+        # Every preset body, every layer, on float64 synthetic
+        # skin AND float32 realistic (Blender) skin. The
+        # realistic pass is the wheelchair_man knee.L /
+        # cane_woman elbow.L regression: cap fans on the frac
+        # bound must survive float32 rounding.
+        from character_factory import cloth, wardrobe as wd
+        from character_factory.presets import (list_presets,
+                                               load_preset)
+        for name in list_presets():
+            m = measure(load_preset(name)["spec"])
+            pieces = {p["name"]: p for p in
+                      wd.garment_extraction_plan(m)}
+            for skin_label, meshes in (
+                    ("synthetic", _synthetic_skin(m)),
+                    ("realistic-f32", _realistic_skin(m))):
+                for layer in wd.garment_layer_plan(m):
+                    label = (name, skin_label, layer["name"])
+                    out = cloth.build_connected_cloth(
+                        layer, pieces, meshes, m,
+                        smooth_iterations=1)
+                    stats = out["stats"]
+                    self.assertEqual(stats["components"], 1,
+                                     label)
+                    self.assertEqual(
+                        len(cloth.connected_components(
+                            out["vertices"], out["faces"])),
+                        1, label)
+                    self.assertGreater(
+                        stats["bridge_faces"], 0, label)
+                    self.assertEqual(
+                        stats["armhole_boundary_loops"], 0,
+                        label)
+                    seam_kinds = {(s["kind"], s["side"])
+                                  for s in stats["seams"]}
+                    for seam in layer["seams"]:
+                        self.assertIn(
+                            (seam["kind"], seam["side"]),
+                            seam_kinds, label)
+                    # Junction seams (knee/elbow) sewn too.
+                    for piece_name in layer["pieces"]:
+                        sources = pieces[piece_name]["sources"]
+                        pairs = [(a["segment"], b["segment"])
+                                 for a, b in zip(sources,
+                                                 sources[1:])]
+                        for pair in pairs:
+                            if pair == ("thigh", "shin"):
+                                kind = "knee"
+                            elif pair == ("upper", "fore"):
+                                kind = "elbow"
+                            else:
+                                continue
+                            side = piece_name.rsplit(".", 1)[-1]
+                            self.assertIn((kind, side),
+                                          seam_kinds, label)
+
+    def test_cap_absent_tube_still_bridges(self):
+        # Even if a cap fan is missing from the selected cloth
+        # entirely (tube already open at the joint ring), the
+        # seam must bridge that open ring -- not crash on
+        # cut cap=0, and not bridge to the cuff/hem.
+        from character_factory import cloth, wardrobe as wd
+        from character_factory.presets import load_preset
+        m = measure(load_preset("wheelchair_man")["spec"])
+        meshes = _realistic_skin(m)
+        joints = {"Shin.L": m.joint_knee,
+                  "Shin.R": (-m.joint_knee[0], m.joint_knee[1],
+                             m.joint_knee[2]),
+                  "Forearm.L": m.joint_elbow,
+                  "Forearm.R": (-m.joint_elbow[0],
+                                m.joint_elbow[1],
+                                m.joint_elbow[2])}
+        for obj, joint in joints.items():
+            mesh = meshes[obj]
+            mesh["faces"] = [
+                face for face in mesh["faces"]
+                if not (len(face) == 3 and any(
+                    math.dist(mesh["vertices"][i], joint)
+                    <= cloth.CAP_CENTRE_TOLERANCE_M
+                    for i in face))]
+        pieces = {p["name"]: p for p in
+                  wd.garment_extraction_plan(m)}
+        for layer in wd.garment_layer_plan(m):
+            out = cloth.build_connected_cloth(
+                layer, pieces, meshes, m, smooth_iterations=1)
+            self.assertEqual(out["stats"]["components"], 1,
+                             layer["name"])
+            for seam in out["stats"]["seams"]:
+                if seam["kind"] in ("knee", "elbow"):
+                    self.assertEqual(seam["cut_cap_faces"], 0,
+                                     seam)
+                    self.assertTrue(seam["cap_absent"], seam)
+                    self.assertGreater(seam["bridge_faces"], 0,
+                                       seam)
+
+    def test_region_and_cap_tolerances_cover_float32(self):
+        from character_factory import cloth, wardrobe as wd
+        m = measure({**ADULT, "top_style": "jacket_tee",
+                     "bottom_style": "jeans"})
+        plan = {p["name"]: p
+                for p in wd.garment_extraction_plan(m)}
+        shin_source = plan["BottomLeg.L"]["sources"][1]
+        knee, ankle = m.joint_knee, m.joint_ankle
+        # Shin cap fan with float32-rounded verts: its
+        # centroid lands a hair above the knee (frac ~ -3e-9,
+        # the rounding that crashed wheelchair_man), outside
+        # the strict centroid predicate -- but cloth selection
+        # must still take it, by cap geometry. A side quad
+        # above the knee must not be pulled in.
+        centre = tuple(_float32(c) for c in knee)
+        ring = [(centre[0] + 0.05, centre[1], centre[2]),
+                (centre[0], centre[1] + 0.05, centre[2])]
+        skin = {"vertices": [centre] + ring}
+        centroid = tuple(
+            sum(p[i] for p in skin["vertices"]) / 3
+            for i in range(3))
+        self.assertTrue(cloth._face_selected(
+            (0, 1, 2), centroid, shin_source, skin))
+        above = tuple(
+            knee[i] + (knee[i] - ankle[i]) * 0.01
+            for i in range(3))
+        self.assertFalse(cloth._face_selected(
+            (1, 2, 0), above, shin_source,
+            {"vertices": [above, ring[0], ring[1]]}))
+        # Cap detection by geometry: centre vert 1mm off the
+        # joint (float32/matrix error) still reads as a cap;
+        # a tube side quad near the joint does not.
+        ring = [(knee[0] + 0.05, knee[1], knee[2]),
+                (knee[0], knee[1] + 0.05, knee[2]),
+                (knee[0] - 0.05, knee[1], knee[2]),
+                (knee[0], knee[1] - 0.05, knee[2])]
+        records = [{"skin_point": (knee[0] + 0.001, knee[1],
+                                   knee[2])}] + [
+            {"skin_point": p} for p in ring]
+        self.assertTrue(
+            cloth._is_cap_face((0, 1, 2), records, knee))
+        self.assertFalse(
+            cloth._is_cap_face((1, 2, 3), records, knee))
+        self.assertFalse(
+            cloth._is_cap_face((1, 2, 3, 4), records, knee))
 
     def test_builder_and_inspect_show_one_piece_shirt(self):
         root = os.path.dirname(os.path.dirname(
