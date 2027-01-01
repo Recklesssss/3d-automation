@@ -47,36 +47,42 @@ class StyleModeTests(unittest.TestCase):
         m = measure(BOARD_MAN)
         d = style_density(m)
         self.assertEqual(d, BOARD_DENSITY)
-        self.assertLessEqual(d["torso_sides"], 14)
-        self.assertLessEqual(d["garment_sides"], 14)
-        self.assertLessEqual(d["head_sides"], 12)
-        self.assertLessEqual(d["limb_sides"], 10)
-        self.assertLessEqual(d["hair_sides"], 12)
+        # v20: a little more sides (Bruk: too blocky), still
+        # far below smooth-high 32-side tubes.
+        self.assertEqual(d["torso_sides"], 18)
+        self.assertEqual(d["garment_sides"], 18)
+        self.assertEqual(d["head_sides"], 18)
+        self.assertEqual(d["limb_sides"], 12)
+        self.assertEqual(d["hair_sides"], 18)
+        self.assertEqual(d["hair_rings"], 7)
         self.assertEqual(d["ring_subdiv"], 1)
         self.assertEqual(d["head_subdiv"], 1)
-        self.assertEqual(d["hair_grooves"], 0)
-        self.assertEqual(d["stitch_strips"], 0)
-        self.assertEqual(d["lace_pairs"], 0)
+        self.assertEqual(d["hair_grooves"], 3)
+        self.assertEqual(d["stitch_strips"], 1)
+        self.assertEqual(d["lace_pairs"], 2)
         # Wardrobe consumers see board density too.
         feats = detail_features(m)
-        self.assertEqual(feats["hair_grooves"], 0)
-        self.assertEqual(feats["stitch_rows"], 0)
+        self.assertEqual(feats["hair_grooves"], 3)
+        self.assertEqual(feats["stitch_rows"], 1)
         self.assertEqual(wardrobe_for(m).hair.sides,
                          BOARD_DENSITY["hair_sides"])
 
-    def test_board_flat_shading_and_cloth_counts(self):
+    def test_board_shading_and_cloth_counts(self):
+        # v20: small facets, soft value steps -- smooth-by-
+        # angle ~55deg, not flat Lego, not smooth tubes.
         m = measure(BOARD_MAN)
         pol = style_shading_policy(m)
-        self.assertFalse(pol["use_smooth"])
-        self.assertTrue(pol["flat"])
-        self.assertIsNone(pol["smooth_by_angle_deg"])
+        self.assertTrue(pol["use_smooth"])
+        self.assertFalse(pol["flat"])
+        self.assertTrue(pol["board"])
+        self.assertTrue(50 <= pol["smooth_by_angle_deg"] <= 60)
         self.assertFalse(pol["weighted_normal"])
         self.assertEqual(cloth_smooth_iterations(m),
-                         {"piece": 1, "seam": 2})
+                         {"piece": 2, "seam": 3})
         from character_factory.cloth import cloth_audit
         audit = cloth_audit(m)
-        self.assertEqual(audit["smooth_iterations"], 1)
-        self.assertEqual(audit["seam_smooth_iterations"], 2)
+        self.assertEqual(audit["smooth_iterations"], 2)
+        self.assertEqual(audit["seam_smooth_iterations"], 3)
 
     def test_board_proportions_head_one_seventh(self):
         m = measure(BOARD_MAN)
@@ -103,7 +109,7 @@ class StyleModeTests(unittest.TestCase):
             m = measure(doc["spec"])
             self.assertEqual(m.style_mode, "board", name)
             self.assertEqual(style_density(m)["torso_sides"],
-                             14, name)
+                             18, name)
         board = measure(load_preset("board_man")["spec"])
         self.assertAlmostEqual(board.height_m, 1.8, places=6)
         self.assertAlmostEqual(board.head_units, 7.0, places=6)
@@ -117,8 +123,8 @@ class StyleModeTests(unittest.TestCase):
         self.assertIn("style_shading_policy(ctx[\"m\"])", build)
         self.assertIn('poly.use_smooth = policy["use_smooth"]',
                       build)
-        self.assertIn('if policy["flat"]:', build)
-        self.assertIn("FLAT shading (board style", build)
+        self.assertIn('if policy.get("board"):', build)
+        self.assertIn("board smooth-by-angle", build)
         self.assertIn("TrouserCrease", build)
         self.assertIn('"style_mode": m.style_mode', build)
         # v19: board head is bone-built (head.py landmark rings),
