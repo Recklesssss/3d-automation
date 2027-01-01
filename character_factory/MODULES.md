@@ -34,19 +34,30 @@ HUNTED predator is a new preset file, zero new code. A new part
 First presets: `square_jawed_man`, `round_face_woman`,
 `elder_man`, `child_hoodie` (board outfits), plus
 `elder_woman` (bun/glasses/cardigan/long skirt),
-`wheelchair_man`, `cane_woman` (mobility modules below).
+`wheelchair_man`, `cane_woman` (mobility modules below),
+and `board_man` (v17 Customization Board hero: 180cm,
+blue open shirt rolled over white tee, black trousers,
+belt, white sneakers, warm-key studio lighting).
 
 ## Modules (registry: `presets.MODULES`)
 
 | Slot | Module ids | Drives |
 |---|---|---|
 | `head` | `head/square`, `head/round`, `head/elder`, `head/child`, `head/standard` | `spec["head"]` params |
-| `hair` | `hair/swept|short|ponytail|bun|bald` | `hair_style` |
-| `facial_hair` | `facial_hair/none|moustache|beard|goatee` | `facial_hair` |
-| `accessory` | `accessory/none|glasses|cap` | `accessory` |
-| `expression` | `expression/neutral|smile|angry|sad|surprised` | `expression` |
-| `top` | `top/tee|jacket_tee|hoodie|cardigan` | `top_style` |
-| `bottom` | `bottom/jeans|shorts|skirt` | `bottom_style` |
+| `face` | `face/square|oval|round|long|standard` | `face_type` (head-param defaults) |
+| `nose` | `nose/straight|aquiline|button|broad|narrow|upturned` | `nose_type` |
+| `brow` | `brow/straight_thick|angled|arched|tapered` | `brow_type` |
+| `eye` | `eye/almond|round|narrow|wide|deep_set|hooded` | `eye_type` |
+| `hair` | `hair/swept|quiff|curly|wavy|side_part|slick|long|short|ponytail|bun|bald` | `hair_style` |
+| `facial_hair` | `facial_hair/none|stubble|moustache|goatee|short_beard|full_beard|boxed_beard|chinstrap|beard` | `facial_hair` |
+| `accessory` | `accessory/none|glasses|cap|sunglasses|headphones|beanie` | `accessory` |
+| `expression` | `expression/neutral|angry|smile|surprised|sad|fear|disgust|determined` | `expression` |
+| `body` | `body/slim|average|athletic|heavy|custom` | `body_type` (muscle/weight defaults) |
+| `top` | `top/tee|jacket_tee|hoodie|cardigan|open_shirt|flannel|suit|puffer` | `top_style` |
+| `bottom` | `bottom/jeans|trousers|shorts|skirt` | `bottom_style` |
+| `palette` | `palette/none|board_blue|board_warm|board_dark|board_earth` | `palette` |
+| `material` | `material/board_matte|soft_fabric|glossy|metallic` | `material_preset` |
+| `lighting` | `lighting/none|warm_key|blue_rim|dramatic|golden` | `lighting_preset` |
 | `mobility` | `mobility/none|wheelchair|cane` | `mobility` |
 
 Style modules are generated from the measurement enums, so the
@@ -115,3 +126,29 @@ hand/finger geometry stay locked.
   on the ground, seat under pelvis, hand on handle).
 - Colours: `colors.mobility_frame`, `colors.mobility_seat`,
   `colors.cane_wood`.
+
+### Customization Board library (v17)
+
+Every panel of Bruk's Low-Poly Character Customization
+Board is a module slot (table above; counts audited by
+`library.board_library_audit()`): Face x4, Nose x6,
+Eyebrow x4, Eye x6, Hair x7, Facial Hair x8, Accessories
+x5, Expressions x8, Body x4, Clothing x6, palette swatches,
+material spheres, studio lighting x4. Feature types are
+bounded param tables in `measurements.py` (face = head-param
+defaults, explicit `head` keys win; nose/brow/eye scale the
+measured feature dims the builder already consumes).
+Palettes/materials/lighting data live in `library.py`;
+builder step 11 applies palette colours under explicit
+`colors`, material roughness/metallic/sheen adjustments,
+and studio lights + camera from `lighting_plan()`
+(`lighting/none` = pre-v17 build, Trinity unaffected).
+New clothing tops are connected-cloth outer layers like
+jacket/hoodie (one sewn mesh) with style detail: shirt
+collar/buttons/chest pocket, flannel plaid strips, suit
+lapels+tie, puffer quilt bands + bigger loft ease.
+`bottom/trousers` = belted black pants, no jeans cuff/
+pocket stitch. Approximations are listed honestly in
+REFERENCE.md v17 (procedural planes vs hand-placed facets,
+curl bumps vs strand sculpt, plaid strips vs texture,
+stubble shell vs alpha, construction-time expressions).
