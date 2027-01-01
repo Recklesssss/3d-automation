@@ -1369,8 +1369,46 @@ def flicker(screen_mats, frame_from, frame_to):
             frame += 9
 
 
+
+def family_photo(coll, name, x, y, z, w, h, figures=2,
+                 tilt_deg=0.0, yaw_deg=0.0):
+    """Framed photo: muted backdrop + dark silhouette figures.
+
+    Preview polish: inners were blank #d8cfc0 slabs reading as
+    white rectangles. Silhouettes (head disc + shoulders) on a
+    desaturated ground read as a family photo at video scale.
+    Figures face -Y (toward camera); tilt/yaw for the staged
+    table photo. Silhouette parts are offset -Y from backdrop.
+    """
+    rot = (math.radians(tilt_deg), 0, math.radians(yaw_deg))
+    box(coll, name, (x, y, z), (w, 0.03, h),
+        mat("photo_ground", "#8a7f72", 0.95), rot=rot)
+    sil = mat("photo_silhouette", "#2e2a33", 0.95)
+    # Local offsets rotated by yaw around Z (tilt is small).
+    cy, sy = math.cos(math.radians(yaw_deg)), math.sin(
+        math.radians(yaw_deg))
+
+    def place(dx, dy, dz):
+        return (x + dx * cy - dy * sy, y + dx * sy + dy * cy, z + dz)
+
+    spread = w * 0.52
+    for i in range(figures):
+        fx = 0.0 if figures == 1 else -spread / 2 + spread * i / (
+            figures - 1)
+        fh = h * (0.62 if i % 2 == 0 else 0.52)  # adult / child
+        head_r = w * 0.11
+        cyl(coll, f"{name}Head{i}",
+            place(fx, -0.028, -h / 2 + fh - head_r),
+            head_r, 0.02, sil,
+            rot=(math.radians(90 + tilt_deg), 0,
+                 math.radians(yaw_deg)), vertices=14)
+        box(coll, f"{name}Body{i}",
+            place(fx, -0.028, -h / 2 + (fh - head_r * 1.6) / 2),
+            (w * 0.30, 0.02, fh - head_r * 1.6), sil, rot=rot)
+
+
 def build_locked_room(coll, ox):
-    room_shell(coll, ox, 5.5, 5, 2.9, "#3a3f47", "#2c2f36", "LockedRoom")
+    room_shell(coll, ox, 5.5, 5, 2.9, "#4a505c", "#3a3e46", "LockedRoom")  # polish: lifted, still cold
     bed_m = mat("bed_frame", "#4a4238", 0.8)
     sheet = mat("sheet", "#b8bcc2", 0.95)
     box(coll, "BedFrame", (ox - 1.6, 1.2, 0.28), (1.1, 2.3, 0.35), bed_m)
@@ -1392,24 +1430,53 @@ def build_locked_room(coll, ox):
                    (0.19, 0.19)):
         box(coll, "ChairLeg", (ox + 0.9 + dx, 0.4 + dy, 0.23),
             (0.05, 0.05, 0.46), bed_m)
-    pj = mat("pajamas", "#a8c4d8", 0.95)
-    pj_trim = mat("pajama_trim", "#7a4a3a", 0.9)
+    pj = mat("pajamas", "#c4dcee", 0.95)  # polish: pale, reads in dim room
+    pj_trim = mat("pajama_trim", "#a85a3a", 0.9)
     box(coll, "PajamasFolded", (ox + 0.9, 0.4, 0.545), (0.38, 0.34, 0.11), pj)
     box(coll, "PajamasFoldTop", (ox + 0.9, 0.4, 0.615), (0.34, 0.3, 0.04), pj)
     box(coll, "PajamaTrim", (ox + 0.9, 0.225, 0.58), (0.38, 0.02, 0.05),
         pj_trim)
-    light(coll, "LockedKey", "SPOT", (ox - 0.5, -0.5, 2.8), 650,
+    # Cowboy pattern: trim diamonds + buttons on the top fold,
+    # so the insert reads "cowboy pajamas", not a dark box.
+    for i, dx in enumerate((-0.11, 0.0, 0.11)):
+        for dy in (-0.08, 0.05):
+            box(coll, f"PajamaStar{i}", (ox + 0.9 + dx, 0.4 + dy, 0.638),
+                (0.045, 0.045, 0.008), pj_trim,
+                rot=(0, 0, math.radians(45)))
+    for i, dy in enumerate((-0.11, -0.04, 0.03, 0.10)):
+        cyl(coll, f"PajamaButton{i}", (ox + 0.9, 0.4 + dy, 0.64),
+            0.012, 0.01, pj_trim, vertices=10)
+    # Sparse lived-in props: folded blanket at bed foot, rug,
+    # tally marks scratched by the door (someone counted days).
+    box(coll, "BedBlanket", (ox - 1.6, 0.42, 0.64), (1.0, 0.55, 0.09),
+        mat("blanket", "#6e5a6e", 1.0))
+    box(coll, "LockedRug", (ox - 0.2, 0.2, 0.02), (2.2, 1.6, 0.03),
+        mat("locked_rug", "#54424a", 1.0))
+    tally = mat("tally_marks", "#22242a", 0.95)
+    for i in range(9):
+        box(coll, f"TallyMark{i}", (ox + 1.15 + (i % 5) * 0.07,
+                                    2.44, 1.55 - (i // 5) * 0.22),
+            (0.018, 0.02, 0.16), tally,
+            rot=(0, 0, math.radians(38 if i % 5 == 4 else 4)))
+    light(coll, "LockedKey", "SPOT", (ox - 0.5, -0.5, 2.8), 840,
           (0.82, 0.88, 1.0), target=(ox - 0.8, 0.8, 0.6), spot_deg=55)
-    light(coll, "LockedFill", "POINT", (ox + 1.8, -1.6, 2.2), 28,
+    light(coll, "LockedFill", "POINT", (ox + 1.8, -1.6, 2.2), 58,
           (0.7, 0.78, 1.0))
+    # Warm spill from the door slit across the floor.
+    light(coll, "DoorSlitGlow", "POINT", (ox + 2.0, 2.05, 0.18), 14,
+          (1.0, 0.80, 0.52))
     light(coll, "LockedRim", "SPOT", (ox + 2.2, 2.2, 2.4), 260,
           (1.0, 0.85, 0.6), target=(ox - 1.4, 1.4, 0.9), spot_deg=40)
 
 
 def build_table_room(coll, ox, staged=False):
     room_shell(coll, ox, 6, 5.5, 2.9, "#443c34", "#33291f", "TableRoom")
-    wood = mat("table_wood", "#6e5136", 0.75)
+    wood = mat("table_wood", "#8a6a48", 0.75)  # polish: was near-black in frame
     box(coll, "TableTop", (ox, 0, 0.74), (2.3, 1.35, 0.07), wood)
+    # Pale runner down the middle: tabletop catches the practical
+    # and reads as a surface, not a black slab (42-45s polish).
+    box(coll, "TableRunner", (ox, 0, 0.782), (1.9, 0.62, 0.012),
+        mat("table_runner", "#c9b18a", 0.95))
     for dx, dy in ((-1.05, -0.58), (1.05, -0.58), (-1.05, 0.58),
                    (1.05, 0.58)):
         box(coll, "TableLeg", (ox + dx, dy, 0.36), (0.08, 0.08, 0.72), wood)
@@ -1456,20 +1523,22 @@ def build_table_room(coll, ox, staged=False):
         frame = box(coll, "PhotoFrame", (ox + 0.85, 0.3, 0.9),
                     (0.3, 0.03, 0.38), mat("photo_frame", "#2a2019", 0.6),
                     rot=(math.radians(-10), 0, math.radians(-18)))
-        box(coll, "PhotoInner", (ox + 0.85, 0.285, 0.9), (0.24, 0.035, 0.31),
-            mat("photo_inner", "#d8cfc0", 0.9),
-            rot=(math.radians(-10), 0, math.radians(-18)))
+        family_photo(coll, "StagedPhoto", ox + 0.85, 0.285, 0.9,
+                     0.24, 0.31, figures=2, tilt_deg=-10, yaw_deg=-18)
         for i, dx in enumerate((-0.3, 0.0, 0.3)):
             cyl(coll, f"ToyFigure{i}", (ox + dx, -0.42, 0.85), 0.035, 0.16,
                 mat(f"toy_fig{i}", ["#b53a3a", "#33527e", "#4e7a52"][i],
                     0.8))
     # Warm practical island above table + cold rim.
     cyl(coll, "LampShade", (ox, 0, 2.05), 0.34, 0.3,
-        mat("lamp_shade", "#2e2a26", 0.7), vertices=16)
+        mat("lamp_shade", "#5a4a3a", 0.7), vertices=16)
     bulb = mat("bulb", "#201408", 0.3, emission="#ffb45e",
                emission_strength=4.0)
     cyl(coll, "LampBulb", (ox, 0, 1.92), 0.07, 0.1, bulb)
     light(coll, "TableKey", "POINT", (ox, 0, 1.85), 320, (1.0, 0.72, 0.42))
+    # Low practical bounce onto the tabletop/runner itself.
+    light(coll, "TableTopGlow", "POINT", (ox, -0.2, 1.35), 85,
+          (1.0, 0.78, 0.52))
     light(coll, "TableRim", "SPOT", (ox - 2.4, 2.4, 2.5), 300,
           (0.65, 0.78, 1.0), target=(ox, 0.6, 1.0), spot_deg=45)
     light(coll, "TableFill", "POINT", (ox + 2.2, -2.0, 2.0), 22,
@@ -1521,16 +1590,14 @@ def build_foundation(coll, ox):
     plane(coll, "SiteGround", (ox, 0, 0), (30, 22), ground)
     # Dusk sky: stacked emissive bands, orange horizon to deep
     # blue. Low emission so it reads as sky, not a lightbox.
-    sky_bands = (("#e8834a", 0.85, 1.1), ("#c65f4e", 0.65, 2.6),
-                 ("#7a5570", 0.5, 4.4), ("#3d4a6e", 0.42, 6.6),
-                 ("#232c47", 0.38, 9.6))
-    z0 = 0.0
-    for i, (hex_col, strength, z1) in enumerate(sky_bands):
+    # 36 interpolated bands (shot_plan.dusk_sky_bands): adjacent
+    # colour steps <= ~12/255, no hard stripes (preview polish).
+    for i, (z0, z1, hex_col, strength) in enumerate(
+            sp.dusk_sky_bands()):
         band = mat(f"dusk_sky_{i}", _shade(hex_col, 0.6), 1.0,
                    emission=hex_col, emission_strength=strength)
         box(coll, f"DuskSky{i}", (ox, 11.0, (z0 + z1) / 2),
-            (36, 0.2, z1 - z0), band)
-        z0 = z1
+            (36, 0.2, (z1 - z0) + 0.02), band)
     concrete = concrete_material()
     wood = mat("formwork", "#8a6e4a", 0.9)
     # Foundation slab + formwork + dark space beneath the edge.
@@ -1655,17 +1722,23 @@ def build_family_room(coll, ox):
         mat("rug", "#7a4a42", 1.0))
     # Symbols, tasteful: bathtub (woman), tall window (mother),
     # hammer resting on side table (father). Nothing graphic.
-    tub = mat("bathtub", "#d8dbe0", 0.35)
+    tub = mat("bathtub", "#c2c7ce", 0.35)
     box(coll, "Bathtub", (ox - 3.1, 1.4, 0.42), (0.85, 1.9, 0.62), tub)
     box(coll, "BathtubInner", (ox - 3.1, 1.4, 0.68), (0.68, 1.7, 0.1),
         mat("bath_water", "#9ab8c4", 0.15))
     box(coll, "Mirror", (ox - 3.95, 1.4, 1.7), (0.06, 0.9, 1.3),
-        mat("mirror", "#b8c8d0", 0.08))
+        mat("mirror", "#6e7f8a", 0.15))  # polish: not a white slab
     window = mat("window_glow", "#202830", 0.3, emission="#ffe9c4",
-                 emission_strength=2.6)
+                 emission_strength=1.7)  # polish: softer backlight (mother red glow)
     box(coll, "TallWindow", (ox + 3.4, 2.9, 1.65), (1.25, 0.08, 2.5), window)
     box(coll, "WindowFrameV", (ox + 3.4, 2.86, 1.65), (0.07, 0.1, 2.5),
         mat("window_frame", "#3a322a", 0.8))
+    for dz in (-0.62, 0.0, 0.62):  # mullions break the glow slab
+        box(coll, "WindowMullionH", (ox + 3.4, 2.85, 1.65 + dz),
+            (1.25, 0.1, 0.06), mat("window_frame", "#3a322a", 0.8))
+    for dx in (-0.42, 0.42):
+        box(coll, "WindowMullionV", (ox + 3.4 + dx, 2.85, 1.65),
+            (0.06, 0.1, 2.5), mat("window_frame", "#3a322a", 0.8))
     box(coll, "SideTable", (ox + 2.5, 0.9, 0.36), (0.65, 0.65, 0.72),
         mat("side_table", "#5a4230", 0.8))
     cyl(coll, "HammerHandle", (ox + 2.5, 0.9, 0.76), 0.02, 0.34,
@@ -1678,8 +1751,8 @@ def build_family_room(coll, ox):
     for i, x in enumerate((-1.2, -0.4, 0.4, 1.2)):
         box(coll, f"FamilyPhoto{i}", (ox + x, 2.9, 2.0), (0.55, 0.05, 0.7),
             mat("photo_frame2", "#2a2019", 0.6))
-        box(coll, f"FamilyPhotoIn{i}", (ox + x, 2.87, 2.0),
-            (0.45, 0.05, 0.6), mat("photo_inner2", "#d8cfc0", 0.9))
+        family_photo(coll, f"FamilyPhotoIn{i}", ox + x, 2.87, 2.0,
+                     0.45, 0.6, figures=2 if i % 2 else 3)
     cyl(coll, "FloorLampShade", (ox - 2.2, 2.3, 1.62), 0.26, 0.34,
         mat("lamp_shade2", "#e8d9b8", 0.9, emission="#ffb45e",
             emission_strength=0.9), vertices=16)
@@ -1687,7 +1760,7 @@ def build_family_room(coll, ox):
         mat("lamp_pole", "#2a2019", 0.6))
     light(coll, "FamilyKey", "POINT", (ox - 2.2, 2.0, 1.7), 300,
           (1.0, 0.74, 0.45))
-    light(coll, "FamilyWindow", "AREA", (ox + 3.4, 2.7, 1.7), 650,
+    light(coll, "FamilyWindow", "AREA", (ox + 3.4, 2.7, 1.7), 460,
           (1.0, 0.9, 0.72), target=(ox + 1.5, 0, 1.0), size=1.6)
     light(coll, "FamilyFill", "POINT", (ox, -2.4, 2.4), 60,
           (0.9, 0.85, 0.78))
@@ -1762,16 +1835,16 @@ CAMERAS = {
     # Arthur (0,1.05) facing -Y eyes z~1.19, table top z=0.74.
     14: _cam(5, (0.25, 0.30, 0.82), (-0.85, -0.55, 0.10),
              (-0.25, 0.35, 0.82), (-0.70, -0.70, 0.10), 4.0, 1.0),
-    15: _cam(5, (0, 1.05, 1.16), (-0.22, -1, 0.10),
-             (0, 1.05, 1.16), (-0.18, -1, 0.09), 4.0, 0.96),
+    15: _cam(5, (0, 1.05, 1.10), (-0.22, -1, 0.30),
+             (0, 1.05, 1.10), (-0.18, -1, 0.27), 4.0, 0.96),
     16: _cam(5, (0, -1.05, 1.09), (0.42, 1, 0.10),
              (0, -1.05, 1.09), (0.38, 1, 0.09), 4.5, 0.94),
-    17: _cam(6, (0, 1.05, 1.18), (-0.20, -1, 0.10),
-             (0, 1.05, 1.18), (-0.16, -1, 0.09), 4.0, 0.80),
+    17: _cam(6, (0, 1.05, 1.08), (-0.20, -1, 0.34),
+             (0, 1.05, 1.08), (-0.16, -1, 0.30), 4.0, 0.80),
     18: _cam(6, (0.35, 0.50, 0.82), (0.65, -0.45, 0.62),
              (0.25, 0.50, 0.82), (0.60, -0.40, 0.58), 4.5, 0.92),
-    19: _cam(6, (0, 0.25, 0.98), (0, -1, 0.16),
-             (0, 0.25, 0.98), (0, -1, 0.15), 4.5, 0.96),
+    19: _cam(6, (0, 0.25, 1.00), (0, -1, 0.38),
+             (0, 0.25, 1.00), (0, -1, 0.35), 4.5, 0.96),
     # S7 FOUNDATION: slab centre (0,0.6), front edge y=-2.2.
     20: _cam(7, (0, 0.90, 1.25), (-0.62, -1, 0.40),
              (0, 0.90, 1.25), (-0.55, -1, 0.34), 8.0, 0.92),
