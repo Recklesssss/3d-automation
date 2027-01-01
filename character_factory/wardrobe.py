@@ -45,11 +45,26 @@ CLOTH_THICKNESS = 0.003   # Solidify shell thickness (inward);
                           # every ease must exceed this + polygon
                           # sag, or skin pokes through the shell
 SHOULDER_CAP_EASE = 0.012  # cap radius over deltoid skin (1.22x)
-SHOULDER_CAP_OVERLAP = 0.038  # cap centre this far medial to the
+SHOULDER_CAP_OVERLAP = 0.052  # cap centre this far medial to the
                           # shoulder joint, so the cap tube crosses
                           # the torso shoulder ring (no skin gap
-                          # between torso top and sleeve)
-SHOULDER_CAP_RISE_RATIO = 0.30  # cap centre above joint, x arm r
+                          # between torso top and sleeve). Widened
+                          # 0.038 -> 0.052 (preview polish): the cap
+                          # blend into torso/sleeve is longer, so
+                          # the shoulder slope reads round, not a
+                          # pointed pad (Arthur/boy/woman frames).
+SHOULDER_CAP_RISE_RATIO = 0.12  # cap centre above joint, x arm r
+                          # (was 0.30: centre path rose 16mm over
+                          # 38mm run = conical peak; 0.12 over the
+                          # 52mm overlap is a gentle dome slope)
+# Cap radius profile (frac cap-centre -> joint, radius x r_top,
+# floored at deltoid + ease in sleeve_stations): a smooth dome,
+# widest just before the joint, never a cone point. Adjacent
+# radius steps <= 0.015 so no ring reads as a pad edge.
+SHOULDER_CAP_PROFILE = (
+    (0.00, 0.985), (0.25, 1.000), (0.50, 1.010),
+    (0.75, 1.015), (0.90, 1.010),
+)
 ELBOW_SLEEVE_EASE = 0.0105  # extra clearance at the elbow bend
 DELTOID_RADIUS_RATIO = 1.22  # skin radius at shoulder / arm radius
 # Torso shoulder coverage (v9.2): skin torso half-widths are
@@ -199,13 +214,10 @@ def sleeve_stations(m: Measurements, kind: str, r_top: float,
     deltoid = m.upper_arm_radius * DELTOID_RADIUS_RATIO
     cap_weights = dict(UPPER_ARM_PROFILE[0][3])  # move with deltoid
     stations = [
-        {"segment": "cap", "frac": 0.0, "skin_radius": deltoid,
-         "radius": max(r_top * 0.94, deltoid + SLEEVE_EASE),
-         "weights": dict(cap_weights)},
-        {"segment": "cap", "frac": 0.40, "skin_radius": deltoid,
-         "radius": r_top * 1.02, "weights": dict(cap_weights)},
-        {"segment": "cap", "frac": 0.75, "skin_radius": deltoid,
-         "radius": r_top * 1.03, "weights": dict(cap_weights)},
+        {"segment": "cap", "frac": frac, "skin_radius": deltoid,
+         "radius": max(r_top * factor, deltoid + SLEEVE_EASE),
+         "weights": dict(cap_weights)}
+        for frac, factor in SHOULDER_CAP_PROFILE
     ]
     segments = ("upper",) if end_segment == "upper" \
         else ("upper", "fore")
@@ -256,6 +268,17 @@ def sleeve_stations(m: Measurements, kind: str, r_top: float,
                              "skin_radius": skin, "radius": radius,
                              "weights": dict(weights)})
     return tuple(stations)
+
+
+def shoulder_cap_slope(m: Measurements) -> float:
+    """Cap centre-path slope (rise/run) medial->joint.
+
+    Preview polish audit: pointed pads were slope ~0.43 (rise
+    0.30 x arm radius over 38mm overlap). Rounded cap must stay
+    <= 0.20 for every body size.
+    """
+    return (m.upper_arm_radius * SHOULDER_CAP_RISE_RATIO
+            / SHOULDER_CAP_OVERLAP)
 
 
 # ---------------------------------------------------------------------------
