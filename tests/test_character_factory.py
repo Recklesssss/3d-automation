@@ -226,7 +226,7 @@ class V2ProportionTests(unittest.TestCase):
         # v7: jacket sleeve elbow ease bounded (not a tube).
         w = wardrobe_for(measure({**ADULT, "top_style": "jacket_tee"}))
         self.assertLessEqual(
-            w.top.outer.sleeve_radius_elbow - self.m.elbow_radius, 0.010)
+            w.top.outer.sleeve_radius_elbow - self.m.elbow_radius, 0.013)  # elbow ease 10.5mm: no skin holes
 
     def test_hand_vs_head(self):  # G6
         ratio = self.m.hand_length / self.m.head_height
@@ -1211,8 +1211,8 @@ class V9PolishTests(unittest.TestCase):
         self.assertGreaterEqual(w.hair.width_ratio, 1.07)
         self.assertLessEqual(w.hair.width_ratio, 1.09)
         feats = detail_features(m)
-        self.assertGreaterEqual(feats["groove_radius"], 0.0022)
-        self.assertGreaterEqual(feats["groove_offset"], 0.0024)
+        self.assertLessEqual(feats["groove_radius"], 0.0016)  # subtler grooves
+        self.assertLessEqual(feats["groove_offset"], 0.0016)
 
     def test_face_board_read(self):  # angular eyes/thick brows/jaw
         m = measure(self.HERO)
