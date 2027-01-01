@@ -1173,3 +1173,45 @@ head close-up front AND side -- side profile must show brow
 shelf step, recessed eye, muzzle barrel, chin box, jaw angle
 back; front must read rectangular from the jaw angles/temples,
 not from a flat front wall.
+
+## v20 — More sides, corrected bone proportions (Bruk screenshots)
+
+Entry: Bruk board_man front/side -- too blocky, not enough
+sides, bone structure wrong: slab chin, wide flat mouth, block
+nose, diamond eyes, oversized brows, hair helmet, vertical jaw
+wall, flat front wall. YouTube shape-first method: front + side
+silhouettes merged, three-quarter cheekbone transition, loop
+cuts around eyes/mouth, jaw extruded down/in, cheek fullness on
+the oblique face, mirror symmetry, broad forms before detail.
+
+Exact modifications:
+- Density/shading: BOARD_DENSITY torso/garment/head/hair 18,
+  limbs 12, hair rings 7, tube 8, ellipsoid 14x8, face_detail
+  1, hair grooves 3. Board shading = smooth-by-angle 55deg
+  (small facets, soft value steps -- board reference), not
+  flat Lego (v18) and not 32-side smooth tubes (v17). Cloth
+  smoothing piece 2 / seam 3.
+- Head (head.py): 18 stations (adds front_inner, oblique_front
+  cheek fullness, back_oblique) x 15 rings (adds jaw_body on
+  the chin->angle diagonal, muzzle_low, cheek_hollow,
+  infraorbital). FRONT_SILHOUETTE + SIDE_PROFILE landmark
+  tables drive widths/depths (shape-first volume-second).
+  Jaw angle raised (square z 0.155, oval 0.210) so the jaw
+  line diagonals chin->angle->ear; chin box narrowed
+  (chin factor 0.80 board + 0.88 box); front stations step
+  back in stages (no flat front wall); lips forward of chin,
+  forehead slopes back from brow shelf.
+- Features (board-only factors in measurements, smooth legacy
+  untouched): mouth ~0.40 head width, nose ~0.20, brow width
+  x0.86 / thickness x0.72 + tapered tube radii, eyes wider
+  almond 9-point lid curve (not diamond), nose wedge sections
+  narrower, lips slimmer with muzzle-curved corners.
+- Hair: hairline raised/shaped (front 0.83, temple recess
+  0.76), swept width 1.05, volume 0.15 -- swept mass with a
+  hairline, not a helmet.
+
+Verification: test_head_bones v20 (15 rings/18 stations, chin
+narrow vs jaw, jaw diagonal, front step-back, mouth/nose/brow
+ratios, profile steps) + test_style_mode v20 density/shading
++ full suite. Visual gate: Bruk board_man front + side +
+three-quarter vs board close-up.
