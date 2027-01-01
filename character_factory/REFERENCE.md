@@ -763,3 +763,67 @@ and exposed forearm/shin length > 0 for every top x sleeve x
 bottom x skirt-length x body; step 12 gates on it. Child
 rolled-hoodie/shorts case: 90% of forearm exposed, whole shin
 exposed. 165 tests pass. Visual gate: Bruk rebuild full body.
+
+---
+
+# v11 — TRUE artist extraction (Bruk inspection)
+
+Bruk used `--inspect-garments`, looked at the shirt and pants
+beside the character, and said they were not made using the
+method Blender artists use to create clothes. He was right:
+v10 "shells" were calculated lofts whose rings mimicked the
+duplicate-faces numbers. Reference workflow (same as v10
+research): select the body faces a garment covers, duplicate
+them into a separate object, offset along normals by ease
+(Alt+S), Solidify 2-4mm, copy/transfer the body vertex
+weights, hide covered skin keeping one ring under edges,
+verify in stress poses. v11 does that literally to our own
+skin meshes; no foreign mesh, measurements still drive every
+region/ease.
+
+## Gap table G71-G76 (v10 shells vs artist method)
+
+| # | Gap | Root cause | v11 fix |
+|---|---|---|---|
+| G71 | Shirt body was a calculated ring loft | `_torso_rings` invented rings at landmarks + ease | `Tee` extracted: Torso skin faces hem->neckline duplicated, normal-offset TEE_EASE+2mm (overlap clearance vs bottom), weights copied from torso skin; neckline/hem openings are region boundaries, collar band detail over rim |
+| G72 | Outer panels were an angle-grid loft | Panel grid from OuterSpec rings/openings | `OuterPanel.L/R` extracted: this side's torso faces at jacket ease (17mm), front-opening wedge faces NOT selected = the V cut; lapel/front band remains detail strip |
+| G73 | Sleeves were station lofts | sleeve_stations radius = skin + ease, rebuilt geometry | `Sleeve.L/R` extracted: UpperArm (+Forearm) faces shoulder->cuff fraction incl. shoulder cap faces, normal-offset sleeve ease, arm weights copied |
+| G74 | Pelvis/shorts/jeans legs were shell lofts | bottom_shell_rings / shorts+pants leg stations | `Bottom` extracted torso faces crotch->waist (incl. bottom cap = crotch closure); `BottomLeg.L/R` extracted thigh (+shin) faces hip->hem, LEG_EASE with KNEE_LEG_EASE near knee per vertex, leg weights copied |
+| G75 | Weights "transferred" by formula | torso_skin_weights_at interpolation, station matching | `_skin_vertex_weights` reads actual skin vertex groups; `copy_vertex_weights` duplicates them verbatim per duplicated vertex (diff exactly 0) |
+| G76 | No proof extraction happened | Step 12 audited spec numbers only | `_extract_garment` records duplicated face/vert counts per piece, fails loudly on empty selection (no loft fallback); step 12 reports garment_extraction + extracted_garments and gates on it; inspect-garments copies are the extracted pieces |
+
+## v11 verification — what is left
+
+175 tests pass (5 new GarmentExtractionTests: plan pieces/
+sources/ease for every top x bottom x 5 bodies; region
+selection cuts neckline/hem/jacket-V/cuff/pants-hem;
+synthetic skin-face selection non-empty for every outfit and
+panel < tee; normal offset + weight-copy identity + knee
+ease profile; builder source audit for polygon duplication,
+normal offset, weight copy, step-12 gate, inspect tracking).
+py_compile clean. Blind build: no Blender here, so Bruk's
+`--inspect-garments` rebuild screenshot is the visual proof —
+shirt/pants beside the character should now show skin-face
+topology (same rings/sides as the body) pushed out by ease.
+Simulation of torso face selection (synthetic rings): e.g.
+child hoodie/shorts Tee 576 faces, OuterPanel 389/side,
+Bottom 448; adult jacket/jeans Tee 576, panel 371/side.
+
+Honest loft leftovers (detail/style pieces with no skin
+surface under them, modelled separately by artists too):
+collar band, shoulder-yoke bridge (trapezius/deltoid
+junction; torso skin has no armhole topology, so armhole =
+torso/sleeve overlap bridged by the yoke), lapel/front band,
+waistband/belt/buckle, pockets/fly, stitch strips,
+hood/drawstrings, skirt flare, shoes. Still skipped by
+design: cloth drape/wrinkle sculpting, corrective shape
+keys, Marvelous pattern sim.
+
+## v11 purpose comparison
+
+| Purpose | v10 | v11 |
+|---|---|---|
+| Artist method | Mimicked numbers with lofts | Duplicate actual skin faces, normal offset, Solidify, copy weights, mask |
+| Own measurements | Garment dims = body + ease | Regions/ease still measured; geometry is our own skin, auto-fits every body |
+| Wardrobe auto-built | Shell lofts per garment | Extraction plan per outfit; detail layer unchanged on top |
+| Deterministic | 13 steps, spec audits | Same; step 12 also gates duplicated-face counts |
