@@ -73,6 +73,9 @@ _HEAD_UNITS_STYLIZED = (
     (12.0, 6.25), (14.0, 6.55), (18.0, 6.8),
 )
 OUTER_SLEEVE_STYLES = ("full", "rolled")  # board jacket: rolled 3/4
+# Mobility module slot (Bruk lineup: wheelchair man, cane woman).
+# Pose + prop only (mobility.py); gait/hand geometry locked.
+MOBILITY_STYLES = ("none", "wheelchair", "cane")
 
 # Typical standing height (m) by age, female and male columns.
 # Rough population medians; only used when height_m is not supplied.
@@ -328,6 +331,21 @@ OVERRIDE_BOUNDS = (0.70, 1.40)
 KNOWN_OVERRIDES = ("head_scale", "shoulder_scale", "hip_scale",
                    "arm_length_scale", "leg_length_scale")
 
+# Head-shape module params (modular presets, presets.py): bounded
+# scale factors on the measured face dims, set via spec["head"].
+# 1.0 = measurement-model default face. This is how a preset
+# names a face — head/square is jaw/chin/brow up, head/round is
+# jaw/chin down + cheek up — without copied builder code. The
+# builder already consumes jaw/chin/cheek/brow measurements, so
+# scaling them here is the whole wiring; caps in measure() keep
+# extreme combos inside the head silhouette.
+HEAD_SHAPE_BOUNDS = {
+    "jaw": (0.65, 1.25),    # jaw_half_width scale
+    "chin": (0.60, 1.40),   # chin_half_width + projection scale
+    "cheek": (0.80, 1.20),  # cheek_half_width scale
+    "brow": (0.50, 1.60),   # brow thickness + width scale
+}
+
 Vec3 = tuple[float, float, float]
 
 
@@ -417,6 +435,10 @@ class Measurements:
     chin_half_width: float      # v5: chin breadth (stronger chin)
     chin_projection: float      # v5: chin forward of jaw plane
     ear_z: float
+    head_jaw_scale: float       # spec["head"] params echoed
+    head_chin_scale: float
+    head_cheek_scale: float
+    head_brow_scale: float
     ear_height: float
     ear_width: float            # front-to-back
     hair_volume_height: float   # hair mass above crown (style-driven)
@@ -433,6 +455,7 @@ class Measurements:
     detail_level: str           # v8: low/medium/high density+detail
     proportion_style: str       # v9: realistic 7.5 / stylized 6.8 heads
     outer_sleeve: str           # v9: full / rolled (board jacket)
+    mobility: str               # none / wheelchair / cane (module)
     brow_angle_deg: float
     brow_height_offset: float   # fraction of head height
     eyelid_openness: float
@@ -533,6 +556,27 @@ def measure(spec: dict) -> Measurements:
             raise ValueError(f"override {name} must be between {lo} and {hi}, "
                              f"got {value!r}")
 
+    # --- Head-shape module params: bounded, loud on typos. -------
+    head_params = dict(spec.get("head") or {})
+    if not isinstance(head_params, dict):
+        raise ValueError(f"head must be an object, got {head_params!r}")
+    for name, value in head_params.items():
+        if name not in HEAD_SHAPE_BOUNDS:
+            raise ValueError(
+                f"unknown head param {name!r}; known: "
+                f"{', '.join(HEAD_SHAPE_BOUNDS)}")
+        lo, hi = HEAD_SHAPE_BOUNDS[name]
+        if isinstance(value, bool) \
+                or not isinstance(value, (int, float)) \
+                or not (lo <= value <= hi):
+            raise ValueError(
+                f"head.{name} must be between {lo} and {hi}, "
+                f"got {value!r}")
+    jaw_scale = float(head_params.get("jaw", 1.0))
+    chin_scale = float(head_params.get("chin", 1.0))
+    cheek_scale = float(head_params.get("cheek", 1.0))
+    brow_scale = float(head_params.get("brow", 1.0))
+
     # --- Style selections (v4): validated enums, loud on typos. -----
     def _choice(name, default, known):
         value = spec.get(name, default)
@@ -552,6 +596,7 @@ def measure(spec: dict) -> Measurements:
     proportion_style = _choice("proportion_style", "realistic",
                                PROPORTION_STYLES)
     outer_sleeve = _choice("outer_sleeve", "full", OUTER_SLEEVE_STYLES)
+    mobility = _choice("mobility", "none", MOBILITY_STYLES)
     tucked_top = spec.get("tucked", False)
     if not isinstance(tucked_top, bool):
         raise ValueError(f"tucked must be true/false, got {tucked_top!r}")
@@ -645,9 +690,13 @@ def measure(spec: dict) -> Measurements:
     eye_width = head_width * EYE_WIDTH_RATIO * _lerp(1.18, 1.0, adult)
     eye_height = head_height * EYE_HEIGHT_RATIO * _lerp(1.25, 1.0, adult)
     jaw_half = head_width / 2 * _lerp(0.66, 0.88, adult) \
-        * _lerp(0.95, 1.03, gender)  # v9: strong board jaw
+        * _lerp(0.95, 1.03, gender) * jaw_scale  # v9 board jaw
+    # Cap inside the head silhouette: a square jaw may approach
+    # cheek width, never exceed the cranium by more than 2%.
+    jaw_half = min(jaw_half, head_width * 0.52)
     cheek_half = head_width / 2 * _lerp(0.99, 0.97, adult) \
-        * (1.0 + 0.10 * w_adj)
+        * (1.0 + 0.10 * w_adj) * cheek_scale
+    cheek_half = min(cheek_half, head_width * 0.54)
     face = dict(
         eye_center_x=head_width * EYE_CENTER_X_RATIO,
         eye_z=z_chin + head_height * FACE_EYE_Z,
@@ -656,8 +705,10 @@ def measure(spec: dict) -> Measurements:
         eye_inset_depth=head_depth * EYE_INSET_RATIO,
         eye_protrusion=EYE_PROTRUSION,
         brow_z=z_chin + head_height * (FACE_BROW_Z - 0.02 * elder),
-        brow_width=head_width * BROW_WIDTH_RATIO,
-        brow_thickness=head_height * _lerp(0.046, 0.066, gender),  # v9 thick
+        brow_width=min(head_width * BROW_WIDTH_RATIO * brow_scale,
+                       head_width * 0.38),
+        brow_thickness=head_height * _lerp(0.046, 0.066, gender)
+        * brow_scale,  # v9 thick
         iris_width=eye_width * IRIS_WIDTH_RATIO,
         iris_height=eye_height * 0.84,
         brow_base_angle_deg=_lerp(5.0, 9.0, gender) * adult,
@@ -674,10 +725,14 @@ def measure(spec: dict) -> Measurements:
         cheek_half_width=cheek_half,
         jaw_z=z_chin + head_height * FACE_JAW_Z,
         jaw_half_width=jaw_half,
-        chin_half_width=jaw_half * _lerp(0.48, 0.60, adult),
+        chin_half_width=min(
+            jaw_half * _lerp(0.48, 0.60, adult) * chin_scale,
+            jaw_half * 0.85),
         chin_projection=head_depth * _lerp(0.05, 0.09, adult)
-        * _lerp(0.9, 1.1, gender),
+        * _lerp(0.9, 1.1, gender) * chin_scale,
         ear_z=z_chin + head_height * FACE_EAR_Z,
+        head_jaw_scale=jaw_scale, head_chin_scale=chin_scale,
+        head_cheek_scale=cheek_scale, head_brow_scale=brow_scale,
         ear_height=head_height * EAR_HEIGHT_RATIO * (1.0 + 0.12 * elder),
         ear_width=head_depth * 0.16,  # v5 G33: tucked ears
         hair_volume_height=head_height * HAIR_VOLUME_RATIOS[hair_style],
@@ -686,7 +741,7 @@ def measure(spec: dict) -> Measurements:
         top_style=top_style, bottom_style=bottom_style,
         tucked_top=tucked_top, skirt_length=skirt_length,
         detail_level=detail_level, proportion_style=proportion_style,
-        outer_sleeve=outer_sleeve,
+        outer_sleeve=outer_sleeve, mobility=mobility,
         brow_angle_deg=expr["brow_angle_deg"],
         brow_height_offset=expr["brow_height"],
         eyelid_openness=expr["eyelid_openness"],
