@@ -369,8 +369,9 @@ public capability; tests + determinism gate pass.
 
 - Every new dimension is a named measurement with a formula. No
   magic numbers without a named constant and a reason.
-- Wardrobe is always calculated from measurements, never copied
-  from body faces.
+- Wardrobe is calculated from measurements; garment shells are
+  offset copies of OUR OWN skin stations (v10 pro workflow),
+  never a foreign body mesh.
 - The plan in `plan.py` is updated *before* the builder changes;
   build logs must always match the plan.
 - Pure-Python logic gets pure-Python tests; Blender steps get a
@@ -426,3 +427,23 @@ check. 3. Fix latent LIMB_SIDES NameError. 4. Blender 5.x API
 hardening (materials by node type, input-name fallbacks,
 shade_smooth_by_angle getattr). 5. V91 tests + docs.
 **Exit:** 92 tests pass; Bruk rebuild shows BUILD OK.
+
+## v10 — garment shells (pro workflow, procedural)
+
+Entry: Bruk asked how Blender artists make clothes normally
+(duplicate covered body faces, normal-offset ease 5-10mm fitted /
+10-20mm jacket, Solidify 2-4mm, transfer body weights, hide
+covered skin keeping one ring under edges, verify stress poses),
+then to recreate it in our style. Gaps G65-G70 in REFERENCE.md.
+Gait/hands/timing locked; evolution, not rewrite.
+
+Ordered build: 1. GARMENT_EASE table + MASK_KEEP_RING +
+SKIN_TORSO_WEIGHTS/skin_torso_stations/torso_skin_weights_at
+(one weight source). 2. bottom_shell_rings + shorts_leg_stations
+from skin stations (sleeve/pants already shared). 3. Builder:
+torso/garment weights transferred, pelvis/shorts from shells,
+_solidify() one thickness, covered-skin Mask modifiers.
+4. garment_shell_audit + pose_stress_audit; step 12 fails on
+clearance/weight/mask violations. 5. GarmentShellTests + docs.
+Exit: 164 tests pass; Bruk rebuilds and screenshots arms-down
+close-up + full body (mask/shell visual gate).
