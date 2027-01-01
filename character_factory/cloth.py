@@ -25,6 +25,7 @@ import math
 from statistics import median
 
 from character_factory import wardrobe as wd
+from character_factory.measurements import cloth_smooth_iterations
 
 # Artist finishing constants (named, reviewable).
 SMOOTH_ITERATIONS = 3
@@ -976,7 +977,8 @@ def _pick_seam_loop(loops, vertices, records, piece, target,
     return best
 
 
-def _smooth_seam(vertices, faces, bridge_verts):
+def _smooth_seam(vertices, faces, bridge_verts,
+                 iterations=SEAM_SMOOTH_ITERATIONS):
     """Laplacian-smooth across the seam, pinned by distance.
 
     Bridge verts relax most, seam loops less, cloth two rings
@@ -1012,7 +1014,7 @@ def _smooth_seam(vertices, faces, bridge_verts):
 
     before = band_curvature(vertices)
     verts = [tuple(v) for v in vertices]
-    for _ in range(SEAM_SMOOTH_ITERATIONS):
+    for _ in range(max(0, iterations)):  # v18 board: fewer
         relaxed = list(verts)
         for i, d in dist.items():
             if not neighbours[i]:
@@ -1028,7 +1030,8 @@ def _smooth_seam(vertices, faces, bridge_verts):
 
 
 def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
-                          smooth_iterations=SMOOTH_ITERATIONS):
+                          smooth_iterations=None,
+                          seam_smooth_iterations=None):
     """Sew one layer's extracted pieces into ONE cloth mesh.
 
     Merge raw pieces (welding shared skin verts -- outer
@@ -1038,6 +1041,13 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
     extrude the remaining rims (neck/hem/cuff/front opening).
     Raises if a seam loop is missing: no silent separate tubes.
     """
+    # v18 S4: smoothing counts follow style_mode unless the
+    # caller overrides (board piece 1/seam 2, smooth 3/6).
+    _counts = cloth_smooth_iterations(m)
+    if smooth_iterations is None:
+        smooth_iterations = _counts["piece"]
+    if seam_smooth_iterations is None:
+        seam_smooth_iterations = _counts["seam"]
     raw = {}
     for name in layer["pieces"]:
         raw[name] = _build_cloth_piece_raw(
@@ -1264,7 +1274,8 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
 
         bridge_verts = [i for ring in rings for i in ring]
         vertices, curv_before, curv_after = _smooth_seam(
-            vertices, faces, bridge_verts)
+            vertices, faces, bridge_verts,
+            iterations=seam_smooth_iterations)
         # Smoothing must not pinch the bridge inside the
         # target surface (that dip was the visible notch):
         # project any bridge vert that fell below its target
@@ -1401,7 +1412,14 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
         near_joint = any(
             _length(_sub(centre, joint)) < 0.09
             for joint in joints)
-        kind = "seam_opening" if near_joint else "rim"
+        # v18 board density: neckline/front rim fragments (3-5
+        # verts) can sit within 0.09m of a child shoulder joint
+        # without being an unsewn armhole -- both armholes
+        # bridged, component count 1. A real unsewn armhole/
+        # leghole loop is a full cut loop (>=8 verts at board
+        # density, 10+ limb sides), so size gates the verdict.
+        kind = ("seam_opening"
+                if near_joint and len(loop) >= 8 else "rim")
         armhole_loops += kind == "seam_opening"
         loop_kinds.append({
             "kind": kind, "verts": len(loop),
@@ -1450,7 +1468,8 @@ def cloth_audit(m) -> dict:
         "method": " -> ".join(ARTIST_CLOTH_STEPS),
         "steps": ARTIST_CLOTH_STEPS,
         "piece_names": tuple(p["name"] for p in plan),
-        "smooth_iterations": SMOOTH_ITERATIONS,
+        "smooth_iterations": cloth_smooth_iterations(m)["piece"],
+        "seam_smooth_iterations": cloth_smooth_iterations(m)["seam"],
         "smooth_factor": SMOOTH_FACTOR,
         "rim_bridge_ease_m": RIM_BRIDGE_EASE,
         "covered_shrink_m": COVERED_SHRINK,
