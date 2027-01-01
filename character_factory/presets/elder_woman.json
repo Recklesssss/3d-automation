@@ -7,7 +7,8 @@
     "accessory": "accessory/glasses",
     "top": "top/cardigan",
     "bottom": "bottom/skirt",
-    "mobility": "mobility/none"
+    "mobility": "mobility/none",
+    "style": "style/board"
   },
   "spec": {
     "name": "elder_woman",
@@ -35,6 +36,12 @@
     },
     "detail_level": "high",
     "proportion_style": "stylized",
-    "head": {"jaw": 0.88, "chin": 0.85, "cheek": 0.95, "brow": 0.95}
+    "head": {
+      "jaw": 0.88,
+      "chin": 0.85,
+      "cheek": 0.95,
+      "brow": 0.95
+    },
+    "style_mode": "board"
   }
 }
