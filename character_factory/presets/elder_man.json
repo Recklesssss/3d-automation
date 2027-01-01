@@ -1,0 +1,43 @@
+{
+  "name": "elder_man",
+  "description": "Elder man: grey beard, glasses, brown jacket (board elder).",
+  "modules": {
+    "head": "head/elder",
+    "hair": "hair/short",
+    "facial_hair": "facial_hair/beard",
+    "accessory": "accessory/glasses",
+    "top": "top/jacket_tee",
+    "bottom": "bottom/jeans"
+  },
+  "spec": {
+    "name": "elder_man",
+    "gender": 1.0,
+    "age_years": 72,
+    "muscle": 0.35,
+    "weight": 0.5,
+    "hair_style": "short",
+    "facial_hair": "beard",
+    "accessory": "glasses",
+    "expression": "neutral",
+    "top_style": "jacket_tee",
+    "bottom_style": "jeans",
+    "colors": {
+      "skin": "#d9a37e",
+      "top": "#6e5136",
+      "inner_top": "#2e2a26",
+      "bottom": "#4a3a2c",
+      "belt": "#2a2019",
+      "shoes": "#2a2019",
+      "sole": "#171310",
+      "hair": "#b8b4ac"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "head": {
+      "jaw": 0.95,
+      "chin": 0.95,
+      "cheek": 0.92,
+      "brow": 1.1
+    }
+  }
+}
