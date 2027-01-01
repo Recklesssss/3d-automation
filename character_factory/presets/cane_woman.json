@@ -1,0 +1,40 @@
+{
+  "name": "cane_woman",
+  "description": "Elder woman with a cane: grey bun, glasses, cardigan, slight forward lean, cane in right hand.",
+  "modules": {
+    "head": "head/elder",
+    "hair": "hair/bun",
+    "accessory": "accessory/glasses",
+    "top": "top/cardigan",
+    "bottom": "bottom/jeans",
+    "mobility": "mobility/cane"
+  },
+  "spec": {
+    "name": "cane_woman",
+    "gender": 0.0,
+    "age_years": 78,
+    "muscle": 0.28,
+    "weight": 0.48,
+    "hair_style": "bun",
+    "facial_hair": "none",
+    "accessory": "glasses",
+    "expression": "neutral",
+    "top_style": "cardigan",
+    "bottom_style": "jeans",
+    "mobility": "cane",
+    "colors": {
+      "skin": "#c98e6a",
+      "top": "#5e6e4a",
+      "inner_top": "#e8e6e0",
+      "bottom": "#4a3a2c",
+      "belt": "#2a2019",
+      "shoes": "#2a2019",
+      "sole": "#171310",
+      "hair": "#c9c5bd",
+      "cane_wood": "#6e4a2a"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "head": {"jaw": 0.86, "chin": 0.82, "cheek": 0.94, "brow": 0.92}
+  }
+}
