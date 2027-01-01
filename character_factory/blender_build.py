@@ -163,7 +163,8 @@ from character_factory.wardrobe import (  # noqa: E402
     covered_skin_mask,
     garment_extraction_audit, garment_extraction_plan,
     garment_layer_plan,
-    garment_shell_audit, pose_stress_audit,
+    garment_shell_audit, layer_clearance_audit,
+    pose_stress_audit,
     skin_torso_rings, skin_torso_stations,  # noqa: F401
     torso_skin_weights_at, wardrobe_for)  # noqa: F401
 
@@ -1368,11 +1369,16 @@ def step_11_materials(ctx):
                 pass
         is_box = obj.name.startswith(
             ("ZipperTooth", "BeltBuckle", "BeltLoop"))
+        # v22: board head/hair flat-shaded only; cloth/body
+        # keep smooth-by-angle. Prefix match covers Hair*
+        # extras/grooves.
+        is_flat_obj = obj.name.startswith(
+            tuple(policy.get("flat_objects", ()))) \
+            if policy.get("flat_objects") else False
         for poly in obj.data.polygons:
-            # v20 board: smooth + wide angle threshold (soft steps).
             poly.use_smooth = policy["use_smooth"] and not (
-                is_box and policy["box_flat"])
-        if policy["flat"]:
+                is_box and policy["box_flat"]) and not is_flat_obj
+        if policy["flat"] or is_flat_obj:
             continue  # smooth-by-angle would re-smooth facets
         op = getattr(bpy.ops.object, "shade_smooth_by_angle", None)
         if op is None:
@@ -1391,7 +1397,7 @@ def step_11_materials(ctx):
               f"{len(ctx['material_of'])} objects; "
               f"board smooth-by-angle "
               f"{policy['smooth_by_angle_deg']}deg "
-              f"on {smoothed} meshes (small facets, soft steps)")
+              f"on {smoothed} meshes; head/hair FLAT facets")
     else:
         print(f"    materials applied to "
               f"{len(ctx['material_of'])} objects; "
@@ -1500,6 +1506,7 @@ def step_12_validate(ctx):
         # v10 garment shells: ease/clearance/weight identity,
         # covered-skin mask, pose stress clearances.
         "garment_shell": garment_shell_audit(m),
+        "layer_clearance": layer_clearance_audit(m),
         # v11 true extraction: plan audit + actual duplicated
         # skin-face counts recorded by _extract_connected_garment.
         "garment_extraction": garment_extraction_audit(m),
@@ -1611,6 +1618,7 @@ def step_12_validate(ctx):
             or not report["garment_shell_ok"]
             or not report["garment_extraction_ok"]
             or not report["cloth_ok"]
+            or not report["layer_clearance"]["ok"]
             or not report["mobility"]["ok"]):
         raise RuntimeError(f"validation failed: {report}")
 
