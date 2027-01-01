@@ -44,15 +44,18 @@ SLEEVE_EASE = 0.0085      # sleeve radius over SKIN PROFILE radius
 CLOTH_THICKNESS = 0.003   # Solidify shell thickness (inward);
                           # every ease must exceed this + polygon
                           # sag, or skin pokes through the shell
-SHOULDER_CAP_EASE = 0.016  # cap radius over deltoid skin (1.22x);
-                          # frame_0001: 12mm minus Solidify/polygon
-                          # sag left the cap edge cutting skin
+SHOULDER_CAP_EASE = 0.011  # cap radius over deltoid skin (1.22x);
+                          # slimmed from 16mm (pad look): still
+                          # > SLEEVE_EASE + Solidify/sag, and the
+                          # yoke + chest-anchored weights now stop
+                          # the relaxed-pose lift that made 12mm
+                          # cut skin at frame_0001
 SHOULDER_CAP_OVERLAP = 0.060  # MINIMUM cap-centre medial overlap;
                           # shoulder_cap_overlap() scales it with
                           # arm radius (1.55x, capped 78mm) so the
                           # cap tube always crosses the torso
                           # shoulder ring + yoke (below).
-SHOULDER_CAP_RISE_RATIO = 0.08  # cap centre above joint, x arm r:
+SHOULDER_CAP_RISE_RATIO = 0.04  # cap centre above joint, x arm r:
                           # near-level centre path, no conical peak
 # Cap radius profile (frac cap-centre -> joint, radius x r_top,
 # floored at deltoid + SHOULDER_CAP_EASE in sleeve_stations):
@@ -60,8 +63,8 @@ SHOULDER_CAP_RISE_RATIO = 0.08  # cap centre above joint, x arm r:
 # <= 0.015 so no ring reads as a pad edge (frame_0001 red circles:
 # five stations + open medial rim read as a peaked cut edge).
 SHOULDER_CAP_PROFILE = (
-    (0.00, 0.990), (0.18, 1.005), (0.36, 1.015),
-    (0.54, 1.020), (0.72, 1.018), (0.88, 1.010),
+    (0.00, 0.995), (0.18, 1.002), (0.36, 1.006),
+    (0.54, 1.008), (0.72, 1.006), (0.88, 1.002),
     (0.97, 1.000),
 )
 # Cap weights graduate chest -> arm along the cap. frame_0001 root
@@ -85,7 +88,12 @@ SHOULDER_CAP_WEIGHTS = (
 # sleeve cap rotates away from in relaxed pose, overlaps the
 # torso slope ring medially and the sleeve cap laterally, and
 # its top sits YOKE_EASE over the skin shoulder line.
-SHOULDER_YOKE_EASE = 0.010
+SHOULDER_YOKE_EASE = 0.005  # top over skin shoulder line: cloth
+                          # thickness 3mm + polygon sag ~1mm +
+                          # pose margin; was 10mm (pad look)
+SHOULDER_YOKE_LAYER_OFFSET = 0.005  # outer yoke over inner yoke
+                          # (not full LAYER_OFFSET: outer top is
+                          # skin+10mm, was skin+21mm = shoulder pad)
 SHOULDER_YOKE_OVERLAP = 0.62  # lateral end past joint, x deltoid r
 ELBOW_SLEEVE_EASE = 0.0105  # extra clearance at the elbow bend
 DELTOID_RADIUS_RATIO = 1.22  # skin radius at shoulder / arm radius
@@ -354,25 +362,34 @@ def shoulder_yoke_stations(m: Measurements,
     deltoid = m.upper_arm_radius * DELTOID_RADIUS_RATIO
     medial_x = m.neck_radius * 0.85
     lateral_x = joint_x + deltoid * SHOULDER_YOKE_OVERLAP
-    fracs = (0.0, 0.22, 0.45, 0.68, 0.86, 1.0)
+    # Eight stations, smooth taper: section feathers into the
+    # torso slope medially and the sleeve cap laterally (no
+    # shelf/step, no capped-ellipsoid pad edge).
+    fracs = (0.0, 0.15, 0.32, 0.50, 0.68, 0.82, 0.92, 1.0)
     weights = (
         {"chest": 0.75, "neck": 0.25},
         {"chest": 0.80, "clav": 0.20},
-        {"chest": 0.65, "clav": 0.25, "upper": 0.10},
-        {"chest": 0.45, "clav": 0.30, "upper": 0.25},
+        {"chest": 0.70, "clav": 0.22, "upper": 0.08},
+        {"chest": 0.55, "clav": 0.27, "upper": 0.18},
+        {"chest": 0.40, "clav": 0.28, "upper": 0.32},
         {"chest": 0.30, "clav": 0.25, "upper": 0.45},
+        {"chest": 0.24, "clav": 0.22, "upper": 0.54},
         {"chest": 0.20, "clav": 0.20, "upper": 0.60},
     )
     stations = []
     for frac, station_weights in zip(fracs, weights):
         x = medial_x + (lateral_x - medial_x) * frac
         skin_top = _shoulder_skin_top_z(m, x)
-        dome = math.sin(math.pi * min(1.0, frac * 1.12))
-        half_height = (deltoid * (0.52 + 0.26 * dome)
-                       + layer_offset)
-        half_depth = (max(m.chest_depth * 0.46, deltoid * 1.08)
-                      + SHOULDER_YOKE_EASE + layer_offset)
-        half_depth *= 0.86 + 0.14 * dome  # taper into collar/cap
+        dome = math.sin(math.pi * frac) ** 0.8
+        # Slim natural section (was half-height 0.78x deltoid,
+        # half-depth up to 2.0x deltoid -- a pad): top still
+        # clears skin by ease+layer at every station, but the
+        # ellipse now hugs the shoulder line and tapers at
+        # both ends into torso/sleeve.
+        taper = 0.62 + 0.38 * dome
+        half_height = deltoid * 0.48 * taper + layer_offset
+        half_depth = ((deltoid * 0.95 + SHOULDER_YOKE_EASE)
+                      * (0.76 + 0.24 * dome) + layer_offset)
         top_z = skin_top + SHOULDER_YOKE_EASE + layer_offset
         stations.append({
             "frac": frac, "x": x, "z": top_z - half_height,
@@ -419,6 +436,18 @@ def shoulder_coverage_audit(m: Measurements) -> dict:
             s["weights"].get("upper", 0.0) for s in yoke),
         "yoke_top_slope_max": max(
             abs(b["top_z"] - a["top_z"]) / (b["x"] - a["x"])
+            for a, b in zip(yoke, yoke[1:])),
+        "yoke_max_half_height_ratio": max(
+            s["half_height"] for s in yoke) / deltoid,
+        "yoke_max_half_depth_ratio": max(
+            s["half_depth"] for s in yoke) / deltoid,
+        "yoke_end_taper_ratio": max(
+            yoke[0]["half_height"], yoke[-1]["half_height"]
+        ) / max(s["half_height"] for s in yoke),
+        "yoke_section_step_max": max(
+            max(abs(b["half_height"] - a["half_height"]),
+                abs(b["half_depth"] - a["half_depth"]))
+            / deltoid
             for a, b in zip(yoke, yoke[1:])),
         "deltoid_radius_m": deltoid,
     }
