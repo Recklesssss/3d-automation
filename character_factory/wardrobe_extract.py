@@ -741,6 +741,12 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
         for i in range(sides):
             theta = 2.0 * math.pi * i / sides  # 0 front, +90deg +X
             edge_z, edge_r = hair_edge_profile(hair.style, theta)
+            if m.style_mode == "board":
+                # v20 shaped hairline: raise front/temple edge
+                # (helmet fringe sat low/straight in screenshot),
+                # keep sideburn/nape. Frontness-weighted lift.
+                edge_z += 0.035 * max(0.0, math.cos(theta)) ** 1.5
+                edge_r *= 0.985
             # Crown height: full volume at front, flattening back.
             top_z = 1.0 + volume * (0.72 + 0.28 * math.cos(theta))
             z_frac = edge_z + (top_z - edge_z) * _smoothstep(t)
@@ -772,6 +778,9 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
     for i in range(sides):
         theta = 2.0 * math.pi * i / sides
         edge_z, edge_r = hair_edge_profile(hair.style, theta)
+        if m.style_mode == "board":
+            edge_z += 0.035 * max(0.0, math.cos(theta)) ** 1.5
+            edge_r *= 0.985
         tuck.append((math.sin(theta) * hw * edge_r * 0.80,
                      -math.cos(theta) * hd * edge_r * 0.80,
                      m.z_chin + hh * (edge_z - 0.07)))
