@@ -47,11 +47,19 @@ from character_factory import blender_build as cf  # noqa: E402
 POSE_ELBOW_BEND_DEG = 12.0
 POSE_HAND_RELAX_DEG = 8.0
 POSE_ARM_DOWN_DEG = 44.0
+# Relaxed finger curl (frame_0597: boy's fingers splayed stiff-
+# straight in the walk). Pose-bone rotation ONLY -- hand/finger
+# SHAPE stays locked. Curl about armature Y (tips toward the
+# thigh/palm side: +Y for L, -Y for R) increasing index->pinky,
+# plus a small adduction about X closing the splay gaps.
+POSE_FINGER_CURL_DEG = (10.0, 14.0, 16.0, 20.0)  # index..pinky
+POSE_THUMB_CURL_DEG = 8.0
+POSE_FINGER_ADDUCT_DEG = 3.0  # per step from the middle finger
 
 # Walk cycle (Bruk 2027-01-01: characters float/glide, no walking
-# animation). Bones the gait drives, parents first. Hands/fingers
-# are LOCKED and never keyed by the gait (wrist only via the
-# play->stand arm blend, same as pose()).
+# animation). Bones the gait drives, parents first. Hand/finger
+# SHAPE is LOCKED and fingers are never keyed by the gait; the
+# static relaxed curl from pose() persists through the walk.
 GAIT_BONES = ("hips", "chest", "thigh.L", "thigh.R", "shin.L", "shin.R",
               "foot.L", "foot.R", "upper_arm.L", "upper_arm.R",
               "forearm.L", "forearm.R")
@@ -581,10 +589,25 @@ def pose(char, kind, seat_h=0.45):
     rotations only — geometry (incl. locked hands) untouched."""
     # Arms down from A-pose (board characters stand naturally),
     # with a slight elbow bend + relaxed wrists so the stand pose
-    # does not read stiff (screenshot polish). Hand shape locked:
-    # wrist rotation only, fingers untouched.
+    # does not read stiff (screenshot polish). Hand SHAPE locked:
+    # wrist/finger pose-bone rotation only, geometry untouched.
     rotate_pose_bone(char, "upper_arm.L", "Y", POSE_ARM_DOWN_DEG)
     rotate_pose_bone(char, "upper_arm.R", "Y", -POSE_ARM_DOWN_DEG)
+    # Relaxed finger curl + adduction (frame_0597 splayed stiff
+    # fingers in the walk). Static pose: fingers are not in
+    # GAIT_BONES, so the curl persists through walk/stand keys
+    # without being keyed. Gesture hand curls less (open hand).
+    curl_scale = 0.5 if kind == "gesture" else 1.0
+    for side, sign in (("L", 1.0), ("R", -1.0)):
+        for i, curl in enumerate(POSE_FINGER_CURL_DEG):
+            bone = f"finger{i + 1}.{side}"
+            rotate_pose_bone(char, bone, "Y",
+                             sign * curl * curl_scale)
+            rotate_pose_bone(char, bone, "X",
+                             (1.5 - i) * POSE_FINGER_ADDUCT_DEG
+                             * curl_scale)
+        rotate_pose_bone(char, f"thumb.{side}", "Y",
+                         sign * POSE_THUMB_CURL_DEG * curl_scale)
     if kind == "stand":
         rotate_pose_bone(char, "forearm.L", "X", -POSE_ELBOW_BEND_DEG)
         rotate_pose_bone(char, "forearm.R", "X", -POSE_ELBOW_BEND_DEG)
@@ -1239,13 +1262,37 @@ def build_arcade(coll, ox, cold=False):
             coll, f"CabinetSide{i}", (ox - 5.6, y, 0),
             math.radians(90), palette[(i + 2) % len(palette)],
             variant=i + 3))
-    # Exit door on the right wall + sign.
-    door_mat = mat("exit_door", "#2e3138", 0.8)
+    # Exit door on the right wall + sign. Frame_0632: the exit
+    # end of the arcade was a black void -- door/sign barely
+    # read, no light on the walk path (all practicals sit at the
+    # cabinet row, y=2.6). Dress the exit: lighter door with
+    # frame trim + push bar + porthole glow, brighter sign with
+    # dark letter bars, and dedicated exit practicals below.
+    door_mat = mat("exit_door", "#454b57", 0.65)
     door = box(coll, "ExitDoor", (ox + 6.35, -0.6, 1.05),
                (0.1, 1.05, 2.1), door_mat)
-    sign = mat("exit_sign", "#101014", 0.4, emission="#34d399",
-               emission_strength=1.3)
+    trim_m = mat("exit_trim", "#6b7280", 0.5, emission="#34d399",
+                 emission_strength=0.35)
+    for name, loc, size in (
+            ("ExitFrameTop", (ox + 6.28, -0.6, 2.14), (0.08, 1.21, 0.09)),
+            ("ExitFrameL", (ox + 6.28, -1.16, 1.05), (0.08, 0.09, 2.18)),
+            ("ExitFrameR", (ox + 6.28, -0.04, 1.05), (0.08, 0.09, 2.18))):
+        box(coll, name, loc, size, trim_m)
+    box(coll, "ExitPushBar", (ox + 6.26, -0.6, 1.02),
+        (0.06, 0.82, 0.07), mat("exit_bar", "#9aa1ad", 0.35))
+    porthole = mat("exit_porthole", "#1a1408", 0.4,
+                   emission="#ffd9a0", emission_strength=1.6)
+    box(coll, "ExitPorthole", (ox + 6.29, -0.6, 1.62),
+        (0.05, 0.30, 0.42), porthole)
+    sign = mat("exit_sign", "#0b2e22", 0.4, emission="#34d399",
+               emission_strength=3.0)
     box(coll, "ExitSign", (ox + 6.3, -0.6, 2.32), (0.08, 0.7, 0.22), sign)
+    # Dark letter bars on the sign face so it reads EXIT, not a
+    # blank green slab (frame_0632 top-right).
+    letter_m = mat("exit_letters", "#06110c", 0.6)
+    for i, dy in enumerate((-0.24, -0.08, 0.08, 0.24)):
+        box(coll, f"ExitLetter{i}", (ox + 6.25, -0.6 + dy, 2.32),
+            (0.03, 0.09, 0.14), letter_m)
     # Neon wall strips + floor guide strips: colour depth so the
     # wide shot is not a dark band between empty floor/ceiling.
     neon_m = mat("neon_magenta", "#140812", 0.4, emission="#e879f9",
@@ -1254,8 +1301,17 @@ def build_arcade(coll, ox, cold=False):
                  emission_strength=1.7)
     box(coll, "NeonBackTop", (ox, 4.4, 2.85), (8.4, 0.06, 0.16), neon_m)
     box(coll, "NeonBackLow", (ox, 4.4, 2.55), (8.4, 0.06, 0.08), neon_c)
-    box(coll, "FloorStripA", (ox, 1.85, 0.015), (9.5, 0.07, 0.03), neon_c)
-    box(coll, "FloorStripB", (ox, -0.7, 0.015), (9.5, 0.07, 0.03), neon_m)
+    # Floor strips dimmer + thinner than wall neon: at full
+    # strength the magenta strip dominated frame_0632's exit
+    # shot as a glowing diagonal across a black floor.
+    floor_m = mat("floor_strip_magenta", "#140812", 0.5,
+                  emission="#e879f9", emission_strength=0.55)
+    floor_c = mat("floor_strip_cyan", "#081214", 0.5,
+                  emission="#22d3ee", emission_strength=0.55)
+    box(coll, "FloorStripA", (ox, 1.85, 0.012), (9.5, 0.045, 0.024),
+        floor_c)
+    box(coll, "FloorStripB", (ox, -0.7, 0.012), (9.5, 0.045, 0.024),
+        floor_m)
     # Foreground change machine: depth edge for the wide/track
     # shots (global rule: foreground depth, never flat backs).
     box(coll, "ChangeMachine", (ox - 2.3, 1.05, 0.58), (0.55, 0.45, 1.16),
@@ -1274,6 +1330,21 @@ def build_arcade(coll, ox, cold=False):
           target=(ox, -1, 0), size=5)
     light(coll, "ArcadeRim", "SPOT", (ox + 4.5, 4.0, 2.8), 380,
           (0.6, 0.75, 1.0), target=(ox, 0, 1.2), spot_deg=50)
+    # Exit practicals (frame_0632 black void): a cold spot over
+    # the exit walk path, a green sign-glow point at the door,
+    # and a rim from the door so Arthur/boy silhouettes read
+    # against the dark as they cross to it. Colder than the
+    # cabinet row, per script (light cools toward exit).
+    light(coll, "ExitPathSpot", "SPOT", (ox + 4.2, -1.9, 3.1), 520,
+          (0.72, 0.84, 1.0), target=(ox + 4.0, -0.5, 0.9),
+          spot_deg=55)
+    light(coll, "ExitSignGlow", "POINT", (ox + 5.85, -0.6, 2.3), 26,
+          (0.25, 0.95, 0.62))
+    light(coll, "ExitRim", "SPOT", (ox + 6.1, -0.6, 2.55), 420,
+          (0.65, 0.9, 0.85), target=(ox + 3.4, -0.45, 1.1),
+          spot_deg=48)
+    light(coll, "ExitFill", "POINT", (ox + 2.6, -2.6, 1.7), 30,
+          (0.7, 0.8, 1.0))
     return screens, door
 
 
@@ -1665,8 +1736,14 @@ CAMERAS = {
             (0.15, 0.85, 1.56), (-0.35, 0.89, 0.13), 4.5, 0.94),
     8: _cam(3, (-0.45, 1.35, 1.12), (-0.58, -0.78, -0.14),
             (0.5, 0.5, 1.15), (-0.70, -0.70, -0.10), 4.0, 1.0),
-    9: _cam(3, (3.8, -0.55, 1.05), (-0.82, -0.52, 0.30),
-            (3.8, -0.55, 1.05), (-0.82, -0.52, 0.30), 5.6, 1.0),
+    # Shot 9 exit walk: TRACKING target (frame_0632 was a static
+    # wide -- walk spans x 0.8..5.9 but vertical frame width at
+    # the derived distance is only ~1.9 m, so Arthur sat at the
+    # left edge in a black void). Target tracks the pair's
+    # midpoint with a lead toward the door: Arthur right-third,
+    # boy enters left, exit door/sign enter frame at the end.
+    9: _cam(3, (1.90, -0.40, 1.02), (-0.52, -1, 0.20),
+            (5.85, -0.58, 1.02), (-0.52, -1, 0.20), 5.6, 1.0),
     # S4 LOCKED ROOM: boy sitting (-1.6,1.55), eyes z~1.19.
     10: _cam(4, (-1.6, 1.50, 1.19), (0.30, -1, 0.14),
              (-1.6, 1.50, 1.19), (0.26, -1, 0.12), 5.6, 0.94),
