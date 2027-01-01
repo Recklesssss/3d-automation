@@ -1,0 +1,40 @@
+{
+  "name": "wheelchair_man",
+  "description": "Man in a wheelchair: seated pose, hands on push rims, jacket + jeans.",
+  "modules": {
+    "head": "head/standard",
+    "hair": "hair/short",
+    "top": "top/jacket_tee",
+    "bottom": "bottom/jeans",
+    "mobility": "mobility/wheelchair"
+  },
+  "spec": {
+    "name": "wheelchair_man",
+    "gender": 1.0,
+    "age_years": 38,
+    "muscle": 0.55,
+    "weight": 0.5,
+    "hair_style": "short",
+    "facial_hair": "none",
+    "accessory": "none",
+    "expression": "neutral",
+    "top_style": "jacket_tee",
+    "bottom_style": "jeans",
+    "mobility": "wheelchair",
+    "colors": {
+      "skin": "#8a5a3b",
+      "top": "#2e4a5e",
+      "inner_top": "#e8e6e0",
+      "bottom": "#33527e",
+      "belt": "#4a3421",
+      "shoes": "#f0ede6",
+      "sole": "#c9c4ba",
+      "hair": "#120d0a",
+      "mobility_frame": "#3a3f46",
+      "mobility_seat": "#1e2126"
+    },
+    "detail_level": "high",
+    "proportion_style": "stylized",
+    "head": {"jaw": 1.05, "chin": 1.0, "cheek": 1.0, "brow": 1.05}
+  }
+}
