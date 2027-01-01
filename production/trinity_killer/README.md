@@ -87,20 +87,94 @@ rebuilding is minutes; re-rendering 2156 frames is not.
   Transparent (Film) **off**. If yours says Video/BW, you opened
   an old build — rebuild (Step 1), don't patch by hand.
 
-## Step 4 — Render the full animation (PNG sequence)
+## Step 4 — Render: PREVIEW first, then FINAL (speed presets)
 
-Preferred, command line (no GUI, can't misclick):
+Do NOT go straight to the full-quality render. Two presets are
+baked into the .blend at build time:
+
+| | `--preview` | `--final` (default) |
+|---|---|---|
+| Resolution | 50% = 540×960 | 100% = 1080×1920 |
+| Eevee samples | 16 | 64 |
+| Raytracing / fast GI | off | on |
+| Shadow maps | 512 | 1024 |
+| Compositor glare (bloom) | off | on |
+| DOF | kept, stopped to f/8 | as shot (f/4+) |
+| Output folder | `frames_preview\` | `frames\` |
+
+Preview is roughly **4–10× faster** (1/4 the pixels, 1/4 the
+samples, no raytracing/glare). Use it to check motion, cuts and
+timing end to end; only the final pass needs to look perfect.
+Preview frames go to a **separate folder** — they never
+overwrite or mix into final frames.
+
+### 4a. Build + render the preview
 
 ```powershell
+& $blender --background --factory-startup --python production/trinity_killer/build_scenes.py -- --out build_output/trinity_killer_preview --preview
+& $blender --background build_output/trinity_killer_preview/trinity_killer.blend --render-anim
+```
+
+Build output must show `RENDER PRESET preview resolution=540x960
+(50%) samples=16 raytracing=False glare=False ...`. Preview PNGs
+land in `build_output\trinity_killer_preview\frames_preview\`.
+Assemble a preview mp4 exactly like Step 6, pointing ffmpeg at
+`frames_preview\frame_%04d.png`.
+
+Estimate before committing: time the first ~30 frames, then
+`total ≈ seconds-per-frame × 2156`. If preview is still slow,
+see "Speed checklist" below before blaming the scene.
+
+### 4b. Build + render the final
+
+```powershell
+& $blender --background --factory-startup --python production/trinity_killer/build_scenes.py -- --out build_output/trinity_killer --final --stills
 & $blender --background build_output/trinity_killer/trinity_killer.blend --render-anim
 ```
 
-Or in the GUI: **Render → Render Animation**, shortcut
-`Ctrl+F12`. (`F12` alone renders one frame.)
+(`--final` is the default; it is written out so the intent is
+clear. Or in the GUI: **Render → Render Animation**, `Ctrl+F12`;
+`F12` alone renders one frame.) 2156 PNGs land in
+`build_output\trinity_killer\frames\` as `frame_0001.png` …
+`frame_2156.png`.
 
-2156 PNGs land in `build_output\trinity_killer\frames\` as
-`frame_0001.png` … `frame_2156.png`. Let it finish; check the
-last frame exists before Step 6.
+### 4c. Resume an interrupted render (do not re-render done frames)
+
+Frames already on disk are finished work — never throw them
+away. If the render stopped around frame 150:
+
+1. Check the last complete file in `frames\` (e.g.
+   `frame_0150.png`). Delete it only if it is corrupt/partial
+   (0 KB or won't open) and resume from that number instead.
+2. Resume from the next frame with `-s` (start) and `-e` (end),
+   **before** `--render-anim`:
+
+```powershell
+& $blender --background build_output/trinity_killer/trinity_killer.blend -s 151 -e 2156 --render-anim
+```
+
+Replace `151` with your last-complete-frame + 1. Same trick for
+a single test frame: `-f 476` renders only frame 476; a range
+check is `-s 460 -e 490 --render-anim`. Note: do not mix
+preview (540×960) and final (1080×1920) frames in one ffmpeg
+assembly — resume the final sequence with the final .blend.
+
+### Speed checklist
+
+- **GPU:** Eevee renders on the GPU automatically — there is no
+  Cycles-style device toggle to set for Eevee. Still check
+  Blender **Edit → Preferences → System** and make sure your
+  real GPU (not a software/basic display adapter) is listed;
+  update its driver if Blender only sees a generic device.
+- Close other heavy apps (browser with many tabs, games,
+  editors) — they compete for GPU/VRAM.
+- Render to an **internal SSD**, not a USB stick/slow HDD;
+  2156 PNGs is a lot of small writes.
+- Laptop: plug in, set Windows power mode to Best performance,
+  and disable sleep for the render duration.
+- Persistent Data is already on in both presets (geometry is
+  kept between frames); motion blur is off (never part of the
+  look).
 
 ## Step 5 — Voice-over
 
@@ -175,5 +249,6 @@ Work top to bottom; the first mismatch is the bug.
   Pure Python: `python production/trinity_killer/shot_plan.py`
   prints the timeline.
 - `build_scenes.py` — Blender builder (5.1, defensive API,
-  `--stills` proof renders, `RENDER CHECK` asserts).
+  `--stills` proof renders, `--preview`/`--final` speed
+  presets, `RENDER CHECK` asserts).
 - `tests/test_trinity_killer.py` — plan/builder validation.
