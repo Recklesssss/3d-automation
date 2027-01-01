@@ -261,3 +261,13 @@ dramatic/golden. Build the board hero:
 trousers, belt, white sneakers, studio key/fill/rim +
 camera in the .blend. See MODULES.md / REFERENCE.md v17
 for the panel map and honest approximations.
+
+## Board style mode (v18)
+
+`style_mode: "board"` (all character presets) builds the board
+look itself, not just its panels: 14-side torso/garment, 12-side
+head/hair, 10-side limbs, flat shading, planar head, head 1/7
+of height, matte flat colour. `style_mode: "smooth"` (default
+for raw specs) keeps the legacy dense smooth-shaded build.
+Rebuild `board_man` and compare front/side/back + head close-up
+against the board: facets should read as flat planes.
