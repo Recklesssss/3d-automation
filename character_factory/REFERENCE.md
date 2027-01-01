@@ -157,7 +157,6 @@ the remaining distance is face identity, garment pattern detail,
 hairstyles, and animation (Phases 2–4), plus Bruk's visual approval
 of this silhouette — which is the Phase 1 exit gate.
 
-
 ---
 
 # v3 — reference check against Bruk's v2 screenshot
@@ -1215,3 +1214,16 @@ narrow vs jaw, jaw diagonal, front step-back, mouth/nose/brow
 ratios, profile steps) + test_style_mode v20 density/shading
 + full suite. Visual gate: Bruk board_man front + side +
 three-quarter vs board close-up.
+
+## v21 — Subdivided-cube head (Lague)
+
+Bruk v20 "worse, watch youtube". Lague: cube, subdiv applied,
+subdiv, proportional drags, mirror. Rings abandoned.
+- head.py: Catmull-Clark (8/6 -> 26/24 -> 98/96 cage),
+  front/side planes flattened, 15 mirrored proportional pulls
+  (chin, jaw, masseter, cheekbone, temple, cranium, brow,
+  socket, forehead, philtrum, muzzle, occiput, underside,
+  crown), final subdiv 386v/384f, exact symmetry.
+- Features sample deformed mesh (surface_y_at). Smooth-by-
+  angle 55deg. Legacy/Trinity/gait/hands untouched. Audit
+  board_man: symmetry 0, cheek 0.104, jaw 0.093, chin 0.027.
