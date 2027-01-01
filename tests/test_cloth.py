@@ -406,8 +406,12 @@ class GarmentExtractionTests(unittest.TestCase):
                         self.assertGreater(
                             piece["ease"], wd.CLOTH_THICKNESS,
                             (label, piece["name"]))
+                        # Pro fitted/jacket range; puffer loft
+                        # ease is deliberately larger (v17).
                         self.assertLessEqual(
-                            piece["ease"], 0.020,
+                            piece["ease"],
+                            0.040 if top_style == "puffer"
+                            else 0.020,
                             (label, piece["name"]))
                         for source in piece["sources"]:
                             # Sources are skin objects only.
