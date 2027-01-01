@@ -1522,3 +1522,133 @@ class ChestCoverageTests(unittest.TestCase):
                     audit["max_upper_depth_slope"], 2.55, label)
                 self.assertLessEqual(
                     audit["max_upper_width_slope"], 2.75, label)
+
+
+class GarmentShellTests(unittest.TestCase):
+    """v10: pro clothing workflow recreated procedurally.
+
+    Duplicate covered skin stations -> offset by ease -> Solidify
+    -> transfer identical weights -> mask covered skin -> verify
+    in stress poses. Every top x bottom x body must pass.
+    """
+
+    def test_ease_table_in_pro_ranges(self):
+        from character_factory import wardrobe as wd
+        # Fitted 5-10mm, jacket 10-20mm, thickness 2-4mm.
+        for key in ("tee", "sleeve", "bottom", "leg"):
+            self.assertGreaterEqual(wd.GARMENT_EASE[key], 0.005, key)
+            self.assertLessEqual(wd.GARMENT_EASE[key], 0.010, key)
+        self.assertGreaterEqual(wd.GARMENT_EASE["jacket"], 0.010)
+        self.assertLessEqual(wd.GARMENT_EASE["jacket"], 0.020)
+        self.assertGreaterEqual(wd.CLOTH_THICKNESS, 0.002)
+        self.assertLessEqual(wd.CLOTH_THICKNESS, 0.004)
+        # Table is the constants the shells actually use.
+        self.assertEqual(wd.GARMENT_EASE["tee"], wd.TEE_EASE)
+        self.assertEqual(wd.GARMENT_EASE["sleeve"], wd.SLEEVE_EASE)
+        self.assertEqual(wd.GARMENT_EASE["jacket"],
+                         wd.TEE_EASE + wd.LAYER_OFFSET)
+        self.assertEqual(wd.GARMENT_EASE["bottom"], wd.BOTTOM_EASE)
+        self.assertEqual(wd.GARMENT_EASE["leg"], wd.LEG_EASE)
+
+    def test_shells_all_styles_all_bodies(self):
+        from character_factory import wardrobe as wd
+        for body in ShoulderCoverageTests.BODIES:
+            for top_style in TOP_STYLES:
+                for bottom_style in BOTTOM_STYLES:
+                    m = measure({**body, "top_style": top_style,
+                                 "bottom_style": bottom_style})
+                    audit = wd.garment_shell_audit(m)
+                    label = (body, top_style, bottom_style)
+                    # Shell clearance beats Solidify thickness.
+                    for key in ("tee_shell_clearance_m",
+                                "bottom_shell_clearance_m",
+                                "sleeve_min_clearance_m",
+                                "pants_min_clearance_m",
+                                "shorts_min_clearance_m"):
+                        self.assertGreater(
+                            audit[key], wd.CLOTH_THICKNESS,
+                            (label, key))
+                    # Identical stations -> identical weights.
+                    for key in ("sleeve_weight_diff",
+                                "pants_weight_diff",
+                                "shorts_weight_diff",
+                                "torso_weight_diff"):
+                        self.assertEqual(audit[key], 0.0,
+                                         (label, key))
+                    # Pelvis shell rings ARE skin station heights
+                    # (plus crotch/waistband boundary rings).
+                    shell_zs = audit["bottom_shell_station_zs"]
+                    for z in audit["skin_station_zs"]:
+                        if m.pelvis_bottom_z <= z <= m.z_waist:
+                            self.assertIn(z, shell_zs, label)
+                    # Stress poses: no poke-through anywhere.
+                    for pose, clearance in \
+                            wd.pose_stress_audit(m).items():
+                        self.assertGreater(clearance, 0.0,
+                                           (label, pose))
+
+    def test_covered_skin_mask_keeps_edge_ring(self):
+        from character_factory import wardrobe as wd
+        for body in ShoulderCoverageTests.BODIES:
+            for top_style in TOP_STYLES:
+                for bottom_style in BOTTOM_STYLES:
+                    m = measure({**body, "top_style": top_style,
+                                 "bottom_style": bottom_style})
+                    mask = wd.covered_skin_mask(m)
+                    top, bottom = wd.top_spec(m), wd.bottom_spec(m)
+                    # Torso mask stops inside collar + crotch.
+                    self.assertAlmostEqual(
+                        mask["torso_z"][1],
+                        top.inner.neckline_z - wd.MASK_KEEP_RING)
+                    self.assertAlmostEqual(
+                        mask["torso_z"][0],
+                        bottom.crotch_z + wd.MASK_KEEP_RING)
+                    # Arm mask never reaches past the sleeve end.
+                    kind = mask["sleeve_kind"]
+                    end_segment, end_frac = wd.SLEEVE_ENDS[kind]
+                    if end_segment == "upper":
+                        self.assertLess(
+                            mask["arm"]["upper_max_frac"], end_frac)
+                        self.assertEqual(
+                            mask["arm"]["fore_max_frac"], 0.0)
+                    else:
+                        self.assertLess(
+                            mask["arm"]["fore_max_frac"], end_frac)
+                    # Leg mask matches the bottom style.
+                    if bottom_style == "skirt":
+                        self.assertAlmostEqual(
+                            mask["leg"]["skirt_hem_z"],
+                            bottom.hem_z + wd.MASK_KEEP_RING)
+                    elif bottom_style == "shorts":
+                        self.assertEqual(
+                            mask["leg"]["shin_max_frac"], 0.0)
+                        self.assertGreater(
+                            mask["leg"]["thigh_max_frac"], 0.0)
+                    else:
+                        self.assertEqual(
+                            mask["leg"]["thigh_max_frac"], 1.0)
+                        self.assertLess(
+                            mask["leg"]["shin_max_frac"], 1.0)
+
+    def test_builder_uses_shells_mask_and_solidify(self):
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(os.path.join(
+                root, "character_factory",
+                "blender_build.py")) as f:
+            src = f.read()
+        # Pelvis + shorts built from skin-station shells.
+        self.assertIn("bottom_shell_rings(m, bottom)", src)
+        self.assertIn("shorts_leg_stations(m, bottom)", src)
+        # Garment weights transferred from skin, not z-bands.
+        self.assertIn("torso_skin_weights_at(m, z)", src)
+        self.assertIn("skin_torso_stations(m)", src)
+        # Covered skin masked; one Solidify thickness constant.
+        self.assertIn("covered_by_garment", src)
+        self.assertIn('type="MASK"', src)
+        self.assertIn("_apply_covered_skin_mask(ctx)", src)
+        self.assertNotIn("thickness = 0.003", src)
+        self.assertIn("mod.thickness = CLOTH_THICKNESS", src)
+        # Step 12 proves shells + stress poses before saving.
+        self.assertIn("garment_shell_audit(m)", src)
+        self.assertIn("pose_stress_audit(m)", src)
