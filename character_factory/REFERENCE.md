@@ -747,3 +747,19 @@ poke-through class those tools also fight.
 | Wardrobe auto-built | Lofts per garment | Offset-shell system: duplicate stations, ease table, thickness, weight transfer, mask, stress audit |
 | Stylized realism | Detail layer on lofts | Detail layer unchanged on shells; covered skin hidden like pro builds |
 | Deterministic | 13 steps | Same; step 12 reports garment_shell + pose_stress + masked verts and fails if any clearance <= 0 |
+
+## v10.1 — mask inversion (Bruk screenshot)
+
+Chest/shoulders good, but forearms were grey cones to tiny
+hands and shins/ankles missing. Root cause was NOT the mask
+bounds: Blender's Mask modifier SHOWS its vertex group by
+default and hides everything else. Our group is the covered
+skin, and `invert_vertex_group` was never set — so covered
+skin stayed and exposed forearm/shin skin was hidden, exactly
+backwards. Fix: `mod.invert_vertex_group = True`, plus
+`covered_skin_mask_audit` proving every mask boundary stops
+exactly MASK_KEEP_RING (15mm) inside cuff/hem/collar/crotch
+and exposed forearm/shin length > 0 for every top x sleeve x
+bottom x skirt-length x body; step 12 gates on it. Child
+rolled-hoodie/shorts case: 90% of forearm exposed, whole shin
+exposed. 165 tests pass. Visual gate: Bruk rebuild full body.
