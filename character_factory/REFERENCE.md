@@ -987,3 +987,52 @@ and hand geometry locked. Verified pure: segment lengths
 preserved by IK targets, wheels/casters/cane tip on ground,
 seat below hip, hand exactly on cane handle (mobility_audit,
 step-12 gate). Visual gate: Bruk builds the three presets.
+
+## v17 — Low-Poly Character Customization Board (Bruk, 2027-01-01)
+
+Reference studied panel by panel
+(`Low-Poly_Character_Customization_Board.png`): 180cm standard
+man, front/side/back + head close-up. Silhouette: ~7-head
+stylized realism, faceted planes with smooth shading, blue open
+shirt (collar, chest pocket, sleeves rolled below elbow) over
+white tee, black belted trousers, white sneakers. Head: dark
+swept hair with faceted volume/fringe, very thick straight
+brows close to angular eyes, straight nose, strong square jaw,
+small straight mouth, ears tucked. Panels: Face Types x4,
+Nose Types x6, Eyebrow Types x4, Eye Types x6, Hair Types x7
+(swept/quiff/curly/wavy/side-part/slick/long-ponytail),
+Facial Hair x8, Accessories x5 (glasses/cap/sunglasses/
+headphones/beanie), Expressions x8, Body Types x4
+(slim/average/athletic/heavy), Clothing x6 (open shirt/
+hoodie jacket/flannel/suit/puffer/tee), skin+clothing colour
+palette swatches, material spheres (matte skin, fabric, grey
+metal-ish), studio lighting x4 (warm key, blue rim, dramatic,
+golden).
+
+### Gap table G91-G102 (board vs factory before v17)
+
+| # | Gap | Root cause | v17 fix |
+|---|---|---|---|
+| G91 | Only square/round/elder/child/standard head params; no named face types | Face identity was raw head numbers | `face_type` square/oval/round/long (+standard legacy) mapping to bounded jaw/chin/cheek/brow params, explicit `head` overrides win |
+| G92 | One nose, one brow, one eye shape | Face features formula-only | `nose_type` x6, `brow_type` x4, `eye_type` x6: bounded param tables in measurements (width/projection/tip, thickness/arch/angle, size/iris/inset/lid), builder consumes measured dims |
+| G93 | Hair swept/short/ponytail/bun/bald only | Board hair panel not adopted | + quiff/curly/wavy/side_part/slick/long: continuous-loft profiles + procedural extras (curl bumps, quiff mass, part groove, long back/side panels) |
+| G94 | Facial hair none/moustache/beard/goatee only | Board panel x8 not adopted | + stubble/short_beard/full_beard/boxed_beard/chinstrap (legacy beard kept): jaw-shell wrap/length/thickness variants |
+| G95 | Accessories glasses/cap only | Board panel x5 | + sunglasses (dark lenses), headphones (band+cups), beanie (banded crown, no brim) |
+| G96 | Expressions x5 | Board panel x8 | + fear/disgust/determined; teeth strip on grin, nose-wrinkle strips on disgust |
+| G97 | Body build only muscle/weight sliders | Board body panel x4 | `body_type` slim/average/athletic/heavy (+custom legacy) deriving muscle/weight when not explicit |
+| G98 | Tops tee/jacket/hoodie/cardigan; bottoms jeans/shorts/skirt | Board clothing x6 + black trousers | + open_shirt/flannel/suit/puffer outer layers (connected cloth, style detail: shirt collar/buttons/pocket, plaid strips, tie+lapels, quilt bands+bigger ease) and `trousers` bottom (belted, no jeans cuff/stitch) |
+| G99 | Colours ad-hoc per spec | Board palette swatches | `library.py` PALETTES (skin tones + clothing sets) + spec `palette`, builder applies under explicit colors |
+| G100 | Materials fixed roughness table | Board material spheres | `material_preset` board_matte/soft_fabric/glossy/metallic adjusting roughness/metallic/sheen in step 11 |
+| G101 | No studio lighting in character build | Board lighting x4 | `lighting_preset` warm_key/blue_rim/dramatic/golden (+none default): pure `lighting_plan` + builder lights/camera, report-gated |
+| G102 | wardrobe.py 107KB, unpushable | Growth | Split into wardrobe_core/garments/extract + facade re-export, each <90KB, behaviour identical |
+
+Honest approximation (procedural, no sculpt): board facets are
+hand-placed planes; ours are measured superellipse sections +
+smooth-by-angle, so plane breaks land close, not identical.
+Curly hair = bump clusters on the continuous loft, not strand
+sculpt; plaid = raised strips, not woven texture; stubble =
+thin shell, not alpha texture; expressions construction-time,
+not shape keys; lighting energies are studio starting points.
+Visual gate: Bruk builds `--preset board_man` (180cm, blue
+open shirt rolled, white tee, black trousers, belt, white
+sneakers) front/side/back + head close-up vs board.
