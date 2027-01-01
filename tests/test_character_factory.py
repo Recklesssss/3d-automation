@@ -1357,10 +1357,10 @@ class ShoulderCoverageTests(unittest.TestCase):
                     m.shoulder_width * wd.SHOULDER_LINE_RATIO,
                     label)
                 # Slope/height: gentle dome, never a peak.
-                self.assertLessEqual(audit["cap_slope"], 0.10,
+                self.assertLessEqual(audit["cap_slope"], 0.06,
                                      label)
                 self.assertLessEqual(
-                    audit["cap_max_radius_step"], 0.015, label)
+                    audit["cap_max_radius_step"], 0.010, label)
                 # Medial cap anchored to chest, not the arm.
                 self.assertGreaterEqual(
                     audit["cap_medial_chest_weight"], 0.65, label)
@@ -1372,14 +1372,37 @@ class ShoulderCoverageTests(unittest.TestCase):
                                      m.neck_radius, label)
                 self.assertGreaterEqual(
                     audit["yoke_lateral_past_joint_m"],
-                    audit["deltoid_radius_m"] * 0.55, label)
+                    audit["deltoid_radius_m"] * 0.60, label)
                 self.assertGreaterEqual(
                     audit["yoke_min_top_clearance_m"],
                     wd.SHOULDER_YOKE_EASE - 1e-9, label)
                 self.assertLessEqual(
                     audit["yoke_max_upper_weight"], 0.60, label)
                 self.assertLessEqual(audit["yoke_top_slope_max"],
-                                     0.55, label)
+                                     0.60, label)
+                # Slim/natural, not a shoulder pad: top ease
+                # small but > cloth+sag, section hugs deltoid,
+                # ends taper, no shelf step between stations.
+                self.assertLessEqual(wd.SHOULDER_YOKE_EASE,
+                                     0.006, label)
+                self.assertGreaterEqual(
+                    audit["yoke_min_top_clearance_m"], 0.0045,
+                    label)
+                self.assertLessEqual(
+                    wd.SHOULDER_YOKE_EASE
+                    + wd.SHOULDER_YOKE_LAYER_OFFSET, 0.011, label)
+                self.assertLessEqual(
+                    audit["yoke_max_half_height_ratio"], 0.52,
+                    label)
+                self.assertLessEqual(
+                    audit["yoke_max_half_depth_ratio"], 1.15,
+                    label)
+                self.assertLessEqual(
+                    audit["yoke_end_taper_ratio"], 0.70, label)
+                self.assertLessEqual(
+                    audit["yoke_section_step_max"], 0.16, label)
+                self.assertLessEqual(wd.SHOULDER_CAP_EASE,
+                                     0.012, label)
                 # Actual sleeve radii for THIS style clear the
                 # deltoid by cap ease at every cap station.
                 if w.top.outer is not None:
@@ -1402,7 +1425,7 @@ class ShoulderCoverageTests(unittest.TestCase):
                         places=6, msg=str(label))
                 # Yoke stations: weights sum, top over skin,
                 # outer layer strictly outside inner layer.
-                for layer in (0.0, wd.LAYER_OFFSET):
+                for layer in (0.0, wd.SHOULDER_YOKE_LAYER_OFFSET):
                     yoke = wd.shoulder_yoke_stations(m, layer)
                     for st in yoke:
                         self.assertAlmostEqual(
@@ -1430,6 +1453,7 @@ class ShoulderCoverageTests(unittest.TestCase):
         self.assertIn("InnerShoulderYoke", src)
         self.assertIn("ShoulderYoke.", src)
         self.assertIn("shoulder_cap_overlap(m)", src)
+        self.assertIn("SHOULDER_YOKE_LAYER_OFFSET", src)
         # Sleeve medial rim closed (no open cut edge).
         sleeve = src[src.index("def _sleeve"):]
         sleeve = sleeve[:sleeve.index("def _shoulder_yoke")]
