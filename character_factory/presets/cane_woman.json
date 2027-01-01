@@ -7,7 +7,8 @@
     "accessory": "accessory/glasses",
     "top": "top/cardigan",
     "bottom": "bottom/jeans",
-    "mobility": "mobility/cane"
+    "mobility": "mobility/cane",
+    "style": "style/board"
   },
   "spec": {
     "name": "cane_woman",
@@ -35,6 +36,12 @@
     },
     "detail_level": "high",
     "proportion_style": "stylized",
-    "head": {"jaw": 0.86, "chin": 0.82, "cheek": 0.94, "brow": 0.92}
+    "head": {
+      "jaw": 0.86,
+      "chin": 0.82,
+      "cheek": 0.94,
+      "brow": 0.92
+    },
+    "style_mode": "board"
   }
 }
