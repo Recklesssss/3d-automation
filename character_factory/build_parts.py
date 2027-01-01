@@ -40,7 +40,8 @@ from character_factory.wardrobe import (  # noqa: E402
     NOSTRIL_PROJECTION_RATIO, NOSTRIL_WIDTH_RATIO,
     NOSTRIL_X_RATIO, UPPER_ARM_PROFILE, detail_features,
     glasses_layout, hair_surface_points, leg_stations,
-    skin_torso_rings, skin_torso_stations, wardrobe_for)
+    skin_torso_rings, skin_torso_stations,
+    torso_skin_weights_at, wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
 # v9 G57: a stray module-level _density(ctx) assignment here
