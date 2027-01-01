@@ -1498,7 +1498,7 @@ def step_07_top(ctx):
                     (sign * 0.034, -(m.chest_depth / 2 + 0.024),
                      m.z_chest + 0.01),
                     (sign * 0.038, -(m.chest_depth / 2 + 0.028),
-                     m.z_chest - 0.075)], 0.0028, "stitch_light",
+                     m.z_chest - 0.085)], 0.0028, "stitch_light",
                     "chest")
                 aglet = make_ellipsoid(
                     ctx, f"DrawstringAglet.{side}",
@@ -2527,6 +2527,9 @@ def step_12_validate(ctx):
                 and info.get("curvature_after", 1e9)
                 <= info.get("curvature_before", 0.0) * 1.01
                 and info.get("weight_step_max", 1e9) <= 0.30
+                and info.get("surface_deviation_m", 1e9) <= 0.0015
+                and info.get("armhole_boundary_loops", 1) == 0
+                and info.get("max_bridge_edge_m", 1e9) <= 0.085
                 and all(seam["bridge_faces"] > 0
                         and seam["seam_curvature_after"]
                         < seam["seam_curvature_before"]
