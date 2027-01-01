@@ -1720,3 +1720,101 @@ class GarmentShellTests(unittest.TestCase):
         # Step 12 proves shells + stress poses before saving.
         self.assertIn("garment_shell_audit(m)", src)
         self.assertIn("pose_stress_audit(m)", src)
+
+
+class InspectGarmentsTests(unittest.TestCase):
+    """--inspect-garments: shirt right, pants left, unrigged.
+
+    Bruk inspects the garments alone next to the character and
+    reports improvements; default build must stay unchanged.
+    """
+
+    def test_flag_parsing_default_off(self):
+        from character_factory.inspect_garments import (
+            parse_build_args)
+        args = parse_build_args(
+            ["--spec", "s.json", "--out", "build_output/x"])
+        self.assertFalse(args.inspect_garments)
+        args = parse_build_args(
+            ["--spec", "s.json", "--out", "build_output/x",
+             "--inspect-garments"])
+        self.assertTrue(args.inspect_garments)
+        self.assertEqual(args.spec, "s.json")
+        self.assertEqual(args.out, "build_output/x")
+
+    def test_plan_naming_offsets_grouping(self):
+        from character_factory import inspect_garments as ig
+        plan = ig.inspect_garment_plan(
+            ["Tee", "OuterPanel.L", "Sleeve.L", "ShoulderYoke.L",
+             "OuterCollar", "Hood"],
+            ["Bottom", "Waistband", "BottomLeg.L", "BottomLeg.R"])
+        top = [e for e in plan if e["group"] == "top"]
+        bottom = [e for e in plan if e["group"] == "bottom"]
+        # Top right (+1.2m), bottom left (-1.2m), same height.
+        for e in top:
+            self.assertEqual(e["offset"], (1.2, 0.0, 0.0))
+            self.assertTrue(e["name"].startswith("INSPECT_Top_"))
+            self.assertEqual(e["collection"],
+                             "INSPECT_Top_Garments")
+        for e in bottom:
+            self.assertEqual(e["offset"], (-1.2, 0.0, 0.0))
+            self.assertTrue(
+                e["name"].startswith("INSPECT_Bottom_"))
+            self.assertEqual(e["collection"],
+                             "INSPECT_Bottom_Garments")
+        # Build order + source identity preserved.
+        self.assertEqual([e["source"] for e in top],
+                         ["Tee", "OuterPanel.L", "Sleeve.L",
+                          "ShoulderYoke.L", "OuterCollar", "Hood"])
+        self.assertEqual(top[0]["name"], "INSPECT_Top_Tee")
+        self.assertEqual(bottom[0]["name"],
+                         "INSPECT_Bottom_Bottom")
+        # Clear of the character on both sides.
+        self.assertGreater(ig.INSPECT_TOP_OFFSET_X, 0.8)
+        self.assertLess(ig.INSPECT_BOTTOM_OFFSET_X, -0.8)
+
+    def test_plan_dedupes_skips_copies_rejects_overlap(self):
+        from character_factory.inspect_garments import (
+            inspect_garment_plan)
+        plan = inspect_garment_plan(
+            ["Tee", "Tee", "INSPECT_Top_Tee"], ["Skirt"])
+        self.assertEqual([e["source"] for e in plan],
+                         ["Tee", "Skirt"])
+        with self.assertRaises(ValueError):
+            inspect_garment_plan(["Tee"], ["Tee"])
+
+    def test_modifier_policy_keeps_solidify(self):
+        from character_factory.inspect_garments import (
+            inspect_modifier_kept)
+        # Rig/mask would distort or hide the copy: removed.
+        self.assertFalse(inspect_modifier_kept("ARMATURE"))
+        self.assertFalse(inspect_modifier_kept("MASK"))
+        # Cloth thickness is what Bruk inspects: kept.
+        self.assertTrue(inspect_modifier_kept("SOLIDIFY"))
+
+    def test_builder_tracks_steps_and_copies_unrigged(self):
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(os.path.join(
+                root, "character_factory",
+                "blender_build.py")) as f:
+            src = f.read()
+        # Flag parsed by the pure module; default off.
+        self.assertIn("parse_build_args(argv)", src)
+        self.assertIn("args.inspect_garments", src)
+        # Sources = exactly what steps 07/08 built.
+        self.assertIn('"07_top": "top"', src)
+        self.assertIn('"08_bottom": "bottom"', src)
+        self.assertIn('ctx["inspect_sources"]', src)
+        # Copies added after validation, before save (step 13
+        # follows in the plan loop), so rig gates never see them.
+        self.assertIn('step.id == "12_validate"', src)
+        self.assertIn("_add_inspect_garments(ctx)", src)
+        # Unrigged copy: own mesh (materials ride along), no
+        # parent/groups/animation, modifier policy applied.
+        self.assertIn("copy.data = src.data.copy()", src)
+        self.assertIn("copy.parent = None", src)
+        self.assertIn("copy.vertex_groups.clear()", src)
+        self.assertIn("copy.animation_data_clear()", src)
+        self.assertIn("inspect_modifier_kept(mod.type)", src)
+        self.assertIn("Matrix.Translation", src)
