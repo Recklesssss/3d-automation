@@ -135,7 +135,8 @@ from mathutils import Matrix, Vector  # noqa: E402
 from character_factory.measurements import (detail_density,  # noqa: E402,F401
                                             measure,  # noqa: F401
                                             rig_queue_action,  # noqa: F401
-                                            shading_policy)
+                                            shading_policy,  # noqa: F401
+                                            style_shading_policy)
 from character_factory.inspect_garments import (  # noqa: E402
     inspect_garment_plan, inspect_modifier_kept, parse_build_args)
 from character_factory.presets import compose_spec  # noqa: E402
@@ -915,6 +916,27 @@ def step_08_bottom(ctx):
                     _detail(ctx, rivet.name, rivet, "metal", "hips")
 
     for side, sign in (("L", 1), ("R", -1)):
+        # v18 S8 board trouser/jeans front crease plane: a raised
+        # strip down the leg front so flat shading splits the leg
+        # into front/side planes like the board trousers.
+        if m.style_mode == "board" and bottom.style in (
+                "trousers", "jeans"):
+            bone_of = {"thigh": f"thigh.{side}",
+                       "shin": f"shin.{side}", "hips": "hips"}
+            crease_pts, crease_weights = [], []
+            for st in leg_stations(m):
+                pt = st["point"]
+                if pt[2] < bottom.hem_z + 0.01:
+                    continue
+                crease_pts.append((
+                    sign * pt[0],
+                    pt[1] - st["skin_radius"] - 0.010, pt[2]))
+                crease_weights.append(
+                    {bone_of[k]: w
+                     for k, w in st["weights"].items()})
+            if len(crease_pts) >= 2:
+                _strip(ctx, f"TrouserCrease.{side}", crease_pts,
+                       0.0022, "bottom", crease_weights)
         # Leg stitch detail on the one-piece pants (v13); leg
         # cloth itself is sewn into the Bottom mesh above, with
         # KNEE_LEG_EASE at the knee so flexion cannot shear
@@ -1297,6 +1319,18 @@ def step_11_materials(ctx):
             _set_bsdf_input(
                 bsdf, ("Specular IOR Level", "Specular"), 0.15)
             _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"), 0.08)
+        # v18 S9 board materials: flat matte colour, no sheen/
+        # specular/subsurface softening the facet values (eyes,
+        # highlight and metal keep their read).
+        if ctx["m"].style_mode == "board" and key not in (
+                "eyes", "eye_white", "pupil", "highlight",
+                "metal", "mobility_frame"):
+            _set_bsdf_input(bsdf, ("Roughness",), 0.92)
+            _set_bsdf_input(
+                bsdf, ("Specular IOR Level", "Specular"), 0.0)
+            _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"), 0.0)
+            _set_bsdf_input(
+                bsdf, ("Subsurface Weight", "Subsurface"), 0.0)
         # v2: Solid viewport shows diffuse/object colour, not the
         # Principled node — set both or inspection is all grey (G11).
         mat.diffuse_color = _hex_to_linear(hex_color)
@@ -1316,8 +1350,10 @@ def step_11_materials(ctx):
     # (keep_sharp/FACE_AREA_WITH_ANGLE re-facets), clear custom
     # split normals. Defensive: any API difference falls back to
     # plain smooth, which still reads smooth like the board.
-    policy = shading_policy(m.detail_level) if (m := ctx["m"]) else {}
-    angle = math.radians(policy["smooth_by_angle_deg"])
+    policy = style_shading_policy(ctx["m"])
+    m = ctx["m"]
+    angle = (math.radians(policy["smooth_by_angle_deg"])
+             if policy["smooth_by_angle_deg"] is not None else None)
     smoothed = 0
     for obj in ctx["objects"].values():
         if obj.type != "MESH":
@@ -1333,7 +1369,11 @@ def step_11_materials(ctx):
         is_box = obj.name.startswith(
             ("ZipperTooth", "BeltBuckle", "BeltLoop"))
         for poly in obj.data.polygons:
-            poly.use_smooth = not (is_box and policy["box_flat"])
+            # v18 board: flat facets -- use_smooth False everywhere.
+            poly.use_smooth = policy["use_smooth"] and not (
+                is_box and policy["box_flat"])
+        if policy["flat"]:
+            continue  # smooth-by-angle would re-smooth facets
         op = getattr(bpy.ops.object, "shade_smooth_by_angle", None)
         if op is None:
             continue  # Blender <4.1: plain smooth fallback
@@ -1346,9 +1386,15 @@ def step_11_materials(ctx):
         except Exception:
             pass  # plain smooth fallback
     _add_studio_lighting(ctx)
-    print(f"    materials applied to {len(ctx['material_of'])} objects; "
-          f"smooth-by-angle {policy['smooth_by_angle_deg']}deg "
-          f"on {smoothed} meshes (no WeightedNormal)")
+    if policy["flat"]:
+        print(f"    materials applied to "
+              f"{len(ctx['material_of'])} objects; "
+              f"FLAT shading (board style, no smooth-by-angle)")
+    else:
+        print(f"    materials applied to "
+              f"{len(ctx['material_of'])} objects; "
+              f"smooth-by-angle {policy['smooth_by_angle_deg']}deg "
+              f"on {smoothed} meshes (no WeightedNormal)")
 
 
 def step_12_validate(ctx):
@@ -1443,6 +1489,7 @@ def step_12_validate(ctx):
         "collar_clearance_m": clearances["collar_clearance"],
         # v8 detail report: density + actual poly counts.
         "detail_level": m.detail_level,
+        "style_mode": m.style_mode,
         # v9 polish report.
         "proportion_style": m.proportion_style,
         "head_units": m.head_units,
@@ -1467,7 +1514,7 @@ def step_12_validate(ctx):
         "outer_hem_z_m": top.outer.hem_z if top.outer else None,
         "hem_order_ok": (top.outer is None
                          or top.inner.hem_z > top.outer.hem_z),
-        "shading_policy": shading_policy(m.detail_level),
+        "shading_policy": style_shading_policy(m),
         "density": ctx["density"],
         "detail_features": ctx["features"],
         "poly_counts": {
