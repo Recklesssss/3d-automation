@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 from dataclasses import asdict, dataclass
 
-from character_factory.measurements import Measurements, detail_density
+from character_factory.measurements import Measurements, style_density
 
 # ---------------------------------------------------------------------------
 # Ease allowances (metres of extra room over the body, per side)
@@ -634,7 +634,7 @@ def detail_features(m: Measurements) -> dict:
     laces and stitch rows than medium, and sizes scale with the
     body (child buttons smaller than adult buttons).
     """
-    d = detail_density(m.detail_level)
+    d = style_density(m)  # v18: board density wins over detail
     scale = m.height_m / 1.75
     return {
         "level": m.detail_level,
