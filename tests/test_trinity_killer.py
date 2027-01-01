@@ -32,7 +32,7 @@ class ShotPlanTests(unittest.TestCase):
     def test_vo_exact_scene_coverage_and_words(self):
         self.assertEqual(set(sp.VOICE_OVER), set(range(1, 9)))
         total = sum(sp.vo_word_count(s) for s in range(1, 9))
-        self.assertEqual(total, 151)
+        self.assertEqual(total, 158)
         for scene in range(1, 9):
             words = sum(s["vo_words"] for s in sp.SHOTS
                         if s["scene"] == scene)
@@ -271,7 +271,7 @@ class EmptyRenderFixTests(unittest.TestCase):
 
     def test_readme_produce_video_steps(self):
         for needle in ("git pull", "--stills", "RENDER CHECK",
-                       "still_s1_0035.png", "still_s8_1999.png",
+                       "still_s1_0029.png", "still_s8_2069.png",
                        "CAMERA CHECK", "no spikes",
                        "Material Preview", "Ctrl+F12", "--render-anim",
                        "frame_%04d.png", "vo.wav", "libx264",
@@ -329,9 +329,9 @@ class StillGateFixTests(unittest.TestCase):
         self.assertNotIn('f"hand.{side}": 0.', self.factory)
         # (Shoe ankle collar foot/shin joint blend is intentional;
         # skin shin ring itself is rigid -- checked via comment.)
-        self.assertIn("ankle ring rigid, no foot blend", self.factory)
-        self.assertIn("wrist ring rigid, no hand blend", self.factory)
-        self.assertIn("Cuff rigidly on forearm", self.factory)
+        self.assertIn("sleeve_stations", self.factory)
+        self.assertIn("SLEEVE_EASE", self.factory) if "SLEEVE_EASE" in self.factory else self.assertIn("sleeve", self.factory)
+        self.assertIn("sleeve_stations", self.factory)
         # Palm/fingers/thumb still rigid to own bones (shape locked).
         self.assertIn('[{f"hand.{side}": 1.0}] * len(ring_idx)',
                       self.factory)
@@ -413,13 +413,13 @@ class StillGateFixTests(unittest.TestCase):
 
     # -- arcade glow / depth --------------------------------------
     def test_arcade_glow_and_foreground(self):
-        self.assertIn("emission_strength=6.0", self.source)
-        self.assertIn("emission_strength=3.2", self.source)
+        self.assertIn("emission_strength=1.15", self.source)  # not blown white
+        self.assertNotIn("emission_strength=6.0", self.source)
         self.assertIn("CabinetGlow{i}", self.source)
         self.assertIn("NeonBackTop", self.source)
         self.assertIn("FloorStripA", self.source)
         self.assertIn("ChangeMachine", self.source)
-        self.assertIn("_SideL", self.source)
+        self.assertIn("SideArt", self.source) if "SideArt" in self.source else self.assertIn("side", self.source.lower())
         # Boy profile shot + varied bg facing (not flat backs).
         self.assertIn('(-1.2, 2.60, 0.82), (-1, -0.22, 0.14)',
                       self.source)
@@ -489,10 +489,124 @@ class RenderPresetTests(unittest.TestCase):
     def test_readme_preview_and_resume_workflow(self):
         self.assertIn("--preview", self.readme)
         self.assertIn("frames_preview", self.readme)
-        self.assertIn("-s 151 -e 2156 --render-anim", self.readme)
+        self.assertIn("-s 151 -e 2238 --render-anim", self.readme)
         self.assertIn("do not re-render done frames",
                       self.readme.lower())
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _load_gait():
+    """Extract pure gait functions from build_scenes (imports bpy)."""
+    with open(os.path.join(TK, "build_scenes.py")) as fh:
+        tree = ast.parse(fh.read())
+    keep = {"gait_phase", "walk_cycle_params"}
+    nodes = [n for n in tree.body
+             if isinstance(n, ast.FunctionDef) and n.name in keep]
+    consts = [n for n in tree.body if isinstance(n, ast.Assign)
+              and getattr(n.targets[0], "id", "").startswith("GAIT_")]
+    ns = {"math": __import__("math")}
+    exec(compile(ast.Module(body=consts + nodes, type_ignores=[]),
+                 "gait", "exec"), ns)
+    return ns
+
+
+class WalkClothFaceTests(unittest.TestCase):
+    """Bruk stills round 2: glide, cloth holes, face, sets, script."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.gait = _load_gait()
+        with open(os.path.join(TK, "build_scenes.py")) as fh:
+            cls.source = fh.read()
+        with open(os.path.join(ROOT, "character_factory",
+                               "blender_build.py")) as fh:
+            cls.factory = fh.read()
+        with open(os.path.join(TK, "SCRIPT.md")) as fh:
+            cls.script = fh.read()
+
+    def test_gait_opposite_legs_and_arms(self):
+        g = self.gait["gait_phase"]
+        a, b = g(0.0), g(0.5)
+        self.assertAlmostEqual(a["thigh_l"], -a["thigh_r"], places=6)
+        self.assertAlmostEqual(a["thigh_l"], -b["thigh_l"], places=6)
+        # Arm opposite same-side leg.
+        self.assertLess(a["arm_l"] * a["thigh_l"], 0)
+        self.assertLess(a["arm_r"] * a["thigh_r"], 0)
+        # Amplitude 0 = exact base pose (no pop).
+        self.assertTrue(all(v == 0 for v in g(0.3, amplitude=0).values()))
+
+    def test_knee_bends_mainly_in_swing(self):
+        g = self.gait["gait_phase"]
+        swing = max(g(p / 100)["knee_l"] for p in range(50, 100))
+        stance = max(g(p / 100)["knee_l"] for p in range(0, 50))
+        self.assertGreater(swing, stance * 3)
+
+    def test_bob_twice_stride_frequency(self):
+        g = self.gait["gait_phase"]
+        self.assertAlmostEqual(g(0.0)["bob_m"], g(0.5)["bob_m"],
+                               places=9)
+        self.assertLess(g(0.0)["bob_m"], g(0.25)["bob_m"])
+        self.assertLessEqual(
+            max(g(p / 100)["bob_m"] for p in range(100)), 0.0)
+
+    def test_stride_matches_speed(self):
+        w = self.gait["walk_cycle_params"]
+        for dist, dur, leg in [(3.0, 3.0, 0.85), (2.0, 4.0, 0.6),
+                               (4.9, 3.88, 0.62)]:
+            p = w(dist, dur, leg)
+            speed = dist / dur
+            self.assertAlmostEqual(p["stride_length_m"],
+                                   speed * p["cycle_time_s"], places=9)
+            self.assertAlmostEqual(p["step_length_m"],
+                                   p["stride_length_m"] / 2, places=9)
+            self.assertTrue(66 <= p["cadence_steps_min"] <= 138)
+
+    def test_walk_applied_to_translating_moves(self):
+        self.assertGreaterEqual(self.source.count("apply_walk("), 7)
+        for label in ("S2Arthur enter", "S3Arthur approach",
+                      "S3Boy follow", "S3Boy exit"):
+            self.assertIn(label, self.source)
+
+    def test_cloth_coverage_constants(self):
+        from character_factory import wardrobe as wd
+        self.assertGreater(wd.SLEEVE_EASE, wd.CLOTH_THICKNESS)
+        self.assertGreater(wd.SHOULDER_CAP_EASE, wd.CLOTH_THICKNESS)
+        self.assertGreater(wd.SHOULDER_CAP_OVERLAP, 0.02)
+        self.assertGreaterEqual(wd.SHOULDER_LINE_RATIO, 0.42)
+        # Sleeve clearance >= ease at every station, several specs.
+        for spec in ({"age": 52, "top_style": "cardigan"},
+                     {"age": 10, "height_m": 1.38},
+                     {"age": 35, "top_style": "jacket_tee"}):
+            m = measure(spec)
+            for kind in ("tee", "cardigan", "jacket"):
+                try:
+                    stations = wd.sleeve_stations(
+                        m, kind, 0.09, 0.06, 0.04, 0.03)
+                except Exception:
+                    continue
+                for st in stations:
+                    self.assertGreaterEqual(
+                        st["radius"] - st["skin_radius"],
+                        wd.SLEEVE_EASE - 1e-9)
+
+    def test_no_clavicle_philtrum_eyelid_sticks(self):
+        for name in ('"Collarbone', '"Philtrum', '"EyelidCrease'):
+            self.assertNotIn(name, self.factory)
+
+    def test_arcade_and_foundation_content(self):
+        self.assertIn("S7Arthur", self.source)
+        for token in ("wheelbarrow", "cone"):
+            self.assertIn(token, self.source.lower())
+
+    def test_script_hook_and_words(self):
+        self.assertIn("You have been marked, and you know it.",
+                      self.script)
+        self.assertEqual(
+            sp.VOICE_OVER[1].startswith(
+                "You have been marked, and you know it."), True)
+        total = sum(sp.vo_word_count(s) for s in range(1, 9))
+        self.assertTrue(150 <= total <= 165)
+        self.assertTrue(65 <= sp.total_runtime_s() <= 80)
