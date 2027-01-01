@@ -621,3 +621,37 @@ in a wheelchair, and a woman with a cane.
    skirt -- board), `wheelchair_man`, `cane_woman`.
 Exit: Bruk builds the three presets, screenshots seated pose /
 cane grip / elder woman; 200 tests.
+
+## v17 — Customization Board library (face/nose/brow/eye/hair/
+facial-hair/accessory/expression/body/clothing/palette/
+material/lighting)
+
+Entry: Bruk sent Low-Poly Character Customization Board --
+copy the style without leaving a detail, adopt library/presets
+for everything in the picture. Process: reference study +
+gap table G91-G102 (REFERENCE.md) -> this plan -> build ->
+verify (tests + Bruk board_man screenshot gate).
+Ordered build:
+1. measurements.py: enums + bounded param tables face_type,
+   nose_type, brow_type, eye_type, expanded hair/facial_hair/
+   accessory/expression/top/bottom, body_type, palette,
+   material_preset, lighting_preset; all echoed on
+   Measurements; defaults preserve every existing build.
+2. library.py (pure): PALETTES, MATERIAL_PRESETS,
+   LIGHTING_PRESETS + lighting_plan(m), board_library_audit()
+   proving every board panel count is registered.
+3. wardrobe: outer_spec/extraction/mask/audits for
+   open_shirt/flannel/suit/puffer (puffer ease+quilt) and
+   trousers; hair profiles for new styles. Connected cloth
+   unchanged (one sewn mesh per layer).
+4. Builder: brow arch, teeth/nose-wrinkle, hair extras,
+   facial-hair variants, sunglasses/headphones/beanie,
+   top style detail, palette/material application, studio
+   lighting helper. Gait/hands locked.
+5. presets.py MODULES: register every new slot/style;
+   board_man preset (180cm blue open shirt) naming modules
+   for every panel slot.
+6. Split wardrobe.py (>90KB) into core/garments/extract +
+   facade; name-audit + full tests; docs MODULES/README.
+Exit: Bruk `--preset board_man` front/side/back + close-up
+vs board; tell me what to improve panel by panel.
