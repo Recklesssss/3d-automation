@@ -21,6 +21,8 @@ for path in (ROOT, TK):
 import shot_plan as sp  # noqa: E402
 from character_factory.measurements import measure  # noqa: E402
 from character_factory.wardrobe import wardrobe_for  # noqa: E402
+from character_factory.weights import (fill_unweighted,  # noqa: E402
+                                       ring_weights)
 
 
 class ShotPlanTests(unittest.TestCase):
@@ -251,26 +253,178 @@ class EmptyRenderFixTests(unittest.TestCase):
 
     def test_stills_flag_and_proof_frames(self):
         self.assertIn('"--stills", "--render-stills"', self.source)
-        self.assertIn("STILL_FRAMES = (1,", self.source)
+        self.assertIn("STILLS = sp.scene_still_frames()", self.source)
         src = self._func_source("render_stills")
         self.assertIn("bpy.ops.render.render(write_still=True)", src)
-        self.assertIn("STILL frame", src)
-        self.assertIn('"stills"', src)
-        # Stills frame 2 is inside the arcade-wide shot (scene 2).
-        timeline = sp.timeline()
-        arcade = timeline[2]
-        self.assertEqual(arcade["scene"], 2)
-        self.assertTrue(arcade["start_frame"] <= arcade["start_frame"] + 30
-                        <= arcade["end_frame"])
+        self.assertIn("STILL scene=", src)
+        self.assertIn("still_s{still['scene']}_{frame:04d}", src)
+        # One still per scene, mid-shot frame inside that shot.
+        stills = sp.scene_still_frames()
+        self.assertEqual([st["scene"] for st in stills],
+                         list(range(1, 9)))
+        by_index = {e["index"]: e for e in sp.timeline()}
+        for st in stills:
+            entry = by_index[st["shot"]]
+            self.assertEqual(entry["scene"], st["scene"])
+            self.assertTrue(entry["start_frame"] <= st["frame"]
+                            <= entry["end_frame"])
 
     def test_readme_produce_video_steps(self):
         for needle in ("git pull", "--stills", "RENDER CHECK",
-                       "still_0001.png", "still_0172.png",
+                       "still_s1_0035.png", "still_s8_1999.png",
+                       "CAMERA CHECK", "no spikes",
                        "Material Preview", "Ctrl+F12", "--render-anim",
                        "frame_%04d.png", "vo.wav", "libx264",
                        "yuv420p", "-c:a aac", "captions.srt",
                        "Troubleshooting"):
             self.assertIn(needle, self.readme)
+
+
+class StillGateFixTests(unittest.TestCase):
+    """Bruk rendered stills 2027-01-01: still_0001 ECU cropped/
+    blurred/blown, still_0172 arcade tiny + HAND SPIKES."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(TK, "build_scenes.py")) as f:
+            cls.source = f.read()
+        cls.tree = ast.parse(cls.source)
+        with open(os.path.join(ROOT, "character_factory",
+                               "blender_build.py")) as f:
+            cls.factory = f.read()
+
+    # -- hand spikes: cap-centre weights -------------------------
+    def test_ring_weights_weights_cap_centres(self):
+        # Palm-like loft: 3 rings of 4 + 2 cap centres appended.
+        rings = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]
+        per = ring_weights(rings, [{"hand.L": 1.0}] * 3, 14)
+        self.assertTrue(all(per), "no vertex may be unweighted")
+        self.assertEqual(per[12], {"hand.L": 1.0})  # start cap
+        self.assertEqual(per[13], {"hand.L": 1.0})  # end cap
+        # Finger-like: own finger bone, caps included.
+        per = ring_weights(rings, [{"finger2.R": 1.0}] * 3, 14)
+        self.assertTrue(all(w == {"finger2.R": 1.0} for w in per))
+        # Single cap (torso, cap_end=False): start ring weights.
+        per = ring_weights(rings, [{"hips": 1.0}, {"spine": 1.0},
+                                   {"chest": 1.0}], 13)
+        self.assertEqual(per[12], {"hips": 1.0})
+        # Mismatched rings/weights is a loud error, not a spike.
+        with self.assertRaises(ValueError):
+            ring_weights(rings, [{"hand.L": 1.0}], 14)
+
+    def test_fill_unweighted_nearest_neighbour(self):
+        per = [{"hand.L": 1.0}, {}, {"forearm.L": 1.0}]
+        pos = [(0, 0, 0), (0.01, 0, 0), (5, 0, 0)]
+        self.assertEqual(fill_unweighted(per, pos), 1)
+        self.assertEqual(per[1], {"hand.L": 1.0})
+        self.assertEqual(fill_unweighted(per, pos), 0)
+        with self.assertRaises(ValueError):
+            fill_unweighted([{}, {}], [(0, 0, 0), (1, 0, 0)])
+
+    def test_factory_uses_weights_module_and_rigid_cuff(self):
+        self.assertIn("from character_factory.weights import",
+                      self.factory)
+        self.assertIn("fill_unweighted(", self.factory)
+        # No cuff/wrist/ankle vertex blended onto hand/foot.
+        self.assertNotIn('f"hand.{side}": 0.', self.factory)
+        # (Shoe ankle collar foot/shin joint blend is intentional;
+        # skin shin ring itself is rigid -- checked via comment.)
+        self.assertIn("ankle ring rigid, no foot blend", self.factory)
+        self.assertIn("wrist ring rigid, no hand blend", self.factory)
+        self.assertIn("Cuff rigidly on forearm", self.factory)
+        # Palm/fingers/thumb still rigid to own bones (shape locked).
+        self.assertIn('[{f"hand.{side}": 1.0}] * len(ring_idx)',
+                      self.factory)
+        self.assertIn('[{f"finger{i + 1}.{side}": 1.0}]',
+                      self.factory)
+        self.assertIn('[{f"thumb.{side}": 1.0}] * len(ring_idx)',
+                      self.factory)
+
+    # -- vertical framing audit, all 27 shots --------------------
+    def test_framing_math_vertical_sensor(self):
+        # 85 mm at 0.62 m framed 0.175 m (still_0001 crop).
+        self.assertAlmostEqual(
+            sp.vertical_frame_height_m(0.62, 85), 0.175, places=3)
+        # ECU boy head+shoulders 0.42 m at fill 0.72 -> ~2.07 m.
+        d = sp.framing_distance_m(85, 0.42, 0.72)
+        self.assertAlmostEqual(d, 2.07, places=2)
+        self.assertAlmostEqual(
+            0.42 / sp.vertical_frame_height_m(d, 85), 0.72)
+
+    def test_every_shot_fill_in_band(self):
+        self.assertEqual(sp.validate(), [])
+        for entry in sp.timeline():
+            lo, hi = sp.FILL_BANDS[entry["shot_size"]]
+            self.assertTrue(lo <= entry["fill"] <= hi, entry)
+            # Derived distance really yields the declared fill.
+            frame_h = sp.vertical_frame_height_m(
+                entry["camera_distance_m"], entry["lens_mm"])
+            self.assertAlmostEqual(
+                entry["subject_height_m"] / frame_h,
+                entry["fill"], places=6)
+        # Arcade wide no longer ~0.18 people-fill.
+        self.assertGreaterEqual(sp.FRAMING[3][2], 0.55)
+
+    def test_cameras_derived_distance_fstop_focus(self):
+        # CAMERAS entries: scene matches shot, f-stop >= 4.
+        for node in ast.walk(self.tree):
+            if (isinstance(node, ast.Assign)
+                    and getattr(node.targets[0], "id", "") == "CAMERAS"):
+                entries = {k.value: [ast.literal_eval(a)
+                                     for a in v.args]
+                           for k, v in zip(node.value.keys,
+                                           node.value.values)}
+                break
+        else:
+            self.fail("CAMERAS not found")
+        timeline = {e["index"]: e for e in sp.timeline()}
+        self.assertEqual(set(entries), set(timeline))
+        for index, args in entries.items():
+            scene, _ta, _da, _tb, _db, fstop, _ef = args
+            self.assertEqual(scene, timeline[index]["scene"])
+            self.assertGreaterEqual(fstop, 4.0, index)
+        # Distance derived from framing, sensor pinned vertical,
+        # focus empty on the subject target.
+        self.assertIn('dist_a = entry["camera_distance_m"]',
+                      self.source)
+        self.assertIn('data.sensor_fit = "HORIZONTAL" if horizontal'
+                      ' else "VERTICAL"', self.source)
+        self.assertIn("data.sensor_height = sp.SENSOR_HEIGHT_MM",
+                      self.source)
+        self.assertIn("focus_empty.location = (ox + tgt[0]",
+                      self.source)
+        self.assertIn("CAMERA CHECK", self.source)
+
+    # -- scene 1 light + brow material ---------------------------
+    def test_mark_key_not_blown_and_brows_dark(self):
+        self.assertNotIn('"MarkKey", "SPOT", (ox + 0.35, -0.25, 2.9)',
+                         self.source)
+        self.assertIn('"MarkKey", "SPOT", (ox + 0.95, -1.15, 2.65)',
+                      self.source)
+        self.assertIn("240, (1.0, 0.94, 0.85)", self.source)
+        # Brow colour was already dark; sheen/specular washed it.
+        boy = sp.CHARACTERS["boy_arcade"]["colors"]["hair"]
+        self.assertEqual(boy, "#2a1a10")
+        self.assertIn('ctx["material_of"][brow.name] = "hair"',
+                      self.factory)
+        self.assertIn('("Sheen Weight", "Sheen"), 0.08',
+                      self.factory)
+        self.assertIn('("Roughness",), 0.90', self.factory)
+
+    # -- arcade glow / depth --------------------------------------
+    def test_arcade_glow_and_foreground(self):
+        self.assertIn("emission_strength=6.0", self.source)
+        self.assertIn("emission_strength=3.2", self.source)
+        self.assertIn("CabinetGlow{i}", self.source)
+        self.assertIn("NeonBackTop", self.source)
+        self.assertIn("FloorStripA", self.source)
+        self.assertIn("ChangeMachine", self.source)
+        self.assertIn("_SideL", self.source)
+        # Boy profile shot + varied bg facing (not flat backs).
+        self.assertIn('(-1.2, 2.60, 0.82), (-1, -0.22, 0.14)',
+                      self.source)
+        self.assertIn("(-4.8, 2.55, 168)", self.source)
+
 
 
 if __name__ == "__main__":
