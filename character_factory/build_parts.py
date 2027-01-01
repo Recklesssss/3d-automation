@@ -455,17 +455,17 @@ def step_02_body(ctx):
 
 
 def _board_head_mesh(ctx):
-    """Board head v21: subdivided cube + proportional pulls.
+    """Board head v22: faceted cage + proportional pulls.
 
     Lague method, literal (character_factory/head.py): new
     cube -> Catmull-Clark subdiv applied twice (98-vert cage)
     -> front/side planes flattened -> mirrored proportional-
     editing drags (jaw, chin, cheekbone, brow, socket,
-    forehead, muzzle) -> one more subdiv pass -> bounds
-    normalised to the measured head box. No rings/lofts:
-    v18-v20 ring heads read as stacked blocks in Bruk's
-    screenshots however many stations they had. Smooth-by-
-    angle shading (step 11 policy) softens the subdiv facets.
+    forehead, muzzle) -> bounds normalised to the measured
+    head box. NO final subdiv (v22): v21's extra pass +
+    smooth-by-angle read as a smooth round blob, no facets.
+    The 98v/96f cage is the head, flat-shaded (step 11
+    flat_objects), like the board's large planes.
     """
     m = ctx["m"]
     plan = head_planes(m)
@@ -728,12 +728,17 @@ def step_03_head_face(ctx):
     nose_sections = []
     # v5 G30: bridge starts lower with a break (low projection),
     # tip/base wide — v4 was a long narrow straight wedge.
-    for z, w_scale, proj_scale in (
-            (m.nose_bridge_z, 0.30, 0.16),
-            ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.44, 0.58),
-            (m.nose_tip_z, 0.62, 1.00),  # v20 narrower tip
-            (m.nose_base_z, 1.00, 0.60),
-            (m.nose_base_z - hh * 0.022, 0.82, 0.28)):
+    # v22 board: wider integrated nose (v21 narrow wedge);
+    # bridge/tip/base all broader, base flares widest.
+    _nose_w = ((0.44, 0.60, 0.80, 1.10, 0.96)
+               if m.style_mode == "board"
+               else (0.30, 0.44, 0.62, 1.00, 0.82))
+    for (z, proj_scale), w_scale in zip((
+            (m.nose_bridge_z, 0.16),
+            ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.58),
+            (m.nose_tip_z, 1.00),
+            (m.nose_base_z, 0.60),
+            (m.nose_base_z - hh * 0.022, 0.28)), _nose_w):
         front = _face_front_y(m, (z - m.z_chin) / hh)
         depth = m.nose_projection * proj_scale + 0.012  # sunk root
         nose_sections.append((
@@ -782,8 +787,16 @@ def step_03_head_face(ctx):
             x = t * mouth_w / 2
             # Corner lift/drop from expression curve; centre fuller.
             z = z_base + m.mouth_curve * hh * 0.028 * t * t
-            y = _face_front_y(m, 0.21) + abs(t) ** 1.5 * 0.022 - 0.001
-            r = radius * (1.0 - 0.45 * abs(t))  # v20 tapered corners
+            if m.style_mode == "board":
+                # v22: sample surface at the lip's OWN x.
+                # Centre-y + 22mm corner setback buried the
+                # corners 7mm inside the subdiv head, so a
+                # 40%-of-head mouth rendered tiny (Bruk v21).
+                y = _face_front_y(m, 0.21, x) - 0.0015
+            else:
+                y = _face_front_y(m, 0.21) \
+                    + abs(t) ** 1.5 * 0.022 - 0.001
+            r = radius * (1.0 - 0.35 * abs(t))
             sections.append(((x, y, z), r, r * 0.72))
         obj, rings = tapered_tube(ctx, name, sections,
                                   Vector((0, 0, 1)), Vector((0, 1, 0)))
@@ -791,10 +804,11 @@ def step_03_head_face(ctx):
             rings, [{"jaw": 1.0}] * len(rings), len(obj.data.vertices)))
         ctx["material_of"][name] = material
 
+    _lip_f = 1.30 if m.style_mode == "board" else 1.0
     lip("UpperLip", m.mouth_z + m.mouth_height * 0.24,
-        m.mouth_height * 0.27, "lips")
+        m.mouth_height * 0.27 * _lip_f, "lips")
     lip("LowerLip", m.mouth_z - m.mouth_height * 0.26 - open_drop,
-        m.mouth_height * 0.33, "lips")
+        m.mouth_height * 0.33 * _lip_f, "lips")
     lip("MouthLine", m.mouth_z - open_drop * 0.35,
         m.mouth_height * 0.10, "eyes")
     # v17 expression detail: board grin shows a teeth band;
