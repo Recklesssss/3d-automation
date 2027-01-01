@@ -1802,10 +1802,14 @@ def garment_extraction_plan(m: Measurements) -> tuple[dict, ...]:
     # Sleeves: arm skin faces shoulder -> cuff fraction. Kind
     # matches covered_skin_mask's sleeve_kind exactly, so the
     # mask keep-ring and the extracted cuff agree.
-    kind = covered_skin_mask(m)["sleeve_kind"]
-    end_segment, end_frac = SLEEVE_ENDS[kind]
-    sleeve_ease = SLEEVE_EASE if outer is None else OUTER_SLEEVE_EASE
-    for side, sign in (("L", 1), ("R", -1)):
+    # v13 connected cloth: every layer owns its sleeves. With
+    # an outer layer the inner tee still gets its own short
+    # sleeves (ease 2mm under the outer sleeve so the layers
+    # nest without z-fighting), because the tee is ONE mesh
+    # torso+sleeves, not a torso tube with foreign arm tubes
+    # floating through it (Bruk: arm cloth separate = unnatural).
+    def sleeve_piece(name, kind, ease, side, sign):
+        end_segment, end_frac = SLEEVE_ENDS[kind]
         sh = m.joint_shoulder if sign > 0 else _mirror_x(
             m.joint_shoulder)
         el = m.joint_elbow if sign > 0 else _mirror_x(m.joint_elbow)
@@ -1816,9 +1820,19 @@ def garment_extraction_plan(m: Measurements) -> tuple[dict, ...]:
         if end_segment == "fore":
             sources.append(limb_source(
                 f"Forearm.{side}", "fore", el, wr, end_frac))
-        pieces.append({
-            "name": f"Sleeve.{side}", "group": "top",
-            "ease": sleeve_ease, "sources": tuple(sources)})
+        return {"name": name, "group": "top", "ease": ease,
+                "sources": tuple(sources)}
+
+    if outer is not None:
+        for side, sign in (("L", 1), ("R", -1)):
+            pieces.append(sleeve_piece(
+                f"InnerSleeve.{side}", "short",
+                SLEEVE_EASE - 0.002, side, sign))
+    kind = covered_skin_mask(m)["sleeve_kind"]
+    sleeve_ease = SLEEVE_EASE if outer is None else OUTER_SLEEVE_EASE
+    for side, sign in (("L", 1), ("R", -1)):
+        pieces.append(sleeve_piece(
+            f"Sleeve.{side}", kind, sleeve_ease, side, sign))
 
     if bottom.style != "skirt":
         # Pelvis: torso faces crotch -> waist, including the
@@ -1858,6 +1872,65 @@ def garment_extraction_plan(m: Measurements) -> tuple[dict, ...]:
                 "ease": LEG_EASE, "ease_profile": "leg",
                 "sources": sources})
     return tuple(pieces)
+
+
+def garment_layer_plan(m: Measurements) -> tuple[dict, ...]:
+    """One continuous cloth mesh per layer (v13).
+
+    Bruk inspected the v12 shirt and pointed at the arm: the
+    sleeve cloth was a separate tube from the torso cloth, so
+    the garment read as pieces stuck together, not one shirt.
+    A real shirt is one sewn mesh: torso + sleeves joined at
+    the armhole seam, pants pelvis + legs joined at the leg
+    seam. This plan groups extraction pieces into layers and
+    names the seams cloth.build_connected_cloth must bridge:
+
+      Tee    = Tee + (InnerSleeve.L/R under an outer layer,
+               else Sleeve.L/R)   -- armhole seams L/R
+      Outer  = OuterPanel.L/R + Sleeve.L/R, panels welded at
+               the back-centre skin verts they share
+      Bottom = Bottom + BottomLeg.L/R -- leghole seams L/R
+
+    Skirt stays a loft (no skin surface to extract/bridge).
+    Layer name = builder object name; inspect-garments then
+    shows ONE shirt object and ONE pants object per layer.
+    """
+    top, bottom = top_spec(m), bottom_spec(m)
+    outer = top.outer
+    inner_sleeves = ("InnerSleeve.L", "InnerSleeve.R") \
+        if outer is not None else ("Sleeve.L", "Sleeve.R")
+    layers = [{
+        "name": "Tee", "group": "top",
+        "material": "inner_top" if outer is not None else "top",
+        "pieces": ("Tee",) + inner_sleeves,
+        "seams": tuple(
+            {"kind": "armhole", "side": side,
+             "torso_piece": "Tee", "limb_piece": sleeve}
+            for side, sleeve in zip(("L", "R"), inner_sleeves)),
+    }]
+    if outer is not None:
+        layers.append({
+            "name": "Outer", "group": "top", "material": "top",
+            "pieces": ("OuterPanel.L", "OuterPanel.R",
+                       "Sleeve.L", "Sleeve.R"),
+            "seams": tuple(
+                {"kind": "armhole", "side": side,
+                 "torso_piece": f"OuterPanel.{side}",
+                 "limb_piece": f"Sleeve.{side}"}
+                for side in ("L", "R")),
+        })
+    if bottom.style != "skirt":
+        layers.append({
+            "name": "Bottom", "group": "bottom",
+            "material": "bottom",
+            "pieces": ("Bottom", "BottomLeg.L", "BottomLeg.R"),
+            "seams": tuple(
+                {"kind": "leghole", "side": side,
+                 "torso_piece": "Bottom",
+                 "limb_piece": f"BottomLeg.{side}"}
+                for side in ("L", "R")),
+        })
+    return tuple(layers)
 
 
 def garment_extraction_audit(m: Measurements) -> dict:
@@ -1909,6 +1982,14 @@ def garment_extraction_audit(m: Measurements) -> dict:
                   "covered skin",
         "pieces": pieces,
         "piece_names": tuple(p["name"] for p in pieces),
+        # v13: pieces are sewn into one mesh per layer.
+        "layers": [
+            {"name": layer["name"], "group": layer["group"],
+             "pieces": layer["pieces"],
+             "seams": [dict(seam) for seam in layer["seams"]]}
+            for layer in garment_layer_plan(m)],
+        "layer_names": tuple(
+            layer["name"] for layer in garment_layer_plan(m)),
         "weight_copy_diff": weight_diff,
         "cloth_thickness_m": CLOTH_THICKNESS,
         "loft_leftovers": EXTRACTION_LOFT_LEFTOVERS,
