@@ -3,12 +3,19 @@
 This module is why the measurement model exists. Pro Blender
 artists duplicate the body faces a garment covers, offset them
 along normals by ease, Solidify, transfer the body weights, and
-hide the covered skin. We recreate that workflow procedurally
-(v10 garment shells): the "duplicated faces" are our own skin
-stations (torso rings / arm profile / leg stations), offset by
-named ease, with IDENTICAL stations and weights, so cloth and
-skin transform together -- and every garment dimension is still
-an explicit function:
+hide the covered skin. Since v11 the builder does exactly that
+to our own skin meshes (Torso / UpperArm / Forearm / Thigh /
+Shin): garment_extraction_plan() below is the pure face-region
+contract (which skin faces, which opening cuts, how much ease),
+and blender_build duplicates those actual polygons, offsets
+their vertices along their normals, Solidifies, and copies the
+skin vertex groups verbatim. v10's calculated loft "shells"
+mimicked the numbers but were not this method -- Bruk inspected
+the shirt/pants beside the character and called it. Detail
+pieces with no skin faces under them (collar band, shoulder
+yoke bridge, lapels, pockets, stitch, belt, hood, skirt flare)
+remain measured lofts on top of the extracted garments.
+Every garment dimension is still an explicit function:
 
     garment dimension = body measurement + named ease allowance
 
@@ -1576,6 +1583,334 @@ def _station_weight_diff(stations, skin_weights_of) -> float:
             worst = max(worst, abs(st["weights"].get(key, 0.0)
                                    - skin_w.get(key, 0.0)))
     return worst
+
+
+# ---------------------------------------------------------------------------
+# v11 TRUE artist extraction: duplicate actual skin faces
+# ---------------------------------------------------------------------------
+# Bruk inspected the v10 shirt/pants beside the character
+# (--inspect-garments) and said they were not made the way
+# Blender artists make clothes. He was right: v10 lofts were
+# calculated rings that mimicked duplicate-faces numbers.
+# v11 contract, pure logic here, mesh work in blender_build:
+#   1. Select skin FACES by region (torso z-band / limb segment
+#      fraction / side / front-opening wedge) -- the artist's
+#      face selection, openings cut by NOT selecting faces
+#      (neckline = top of torso region, hem = bottom, armhole =
+#      torso/sleeve boundary, jacket V = front wedge excluded).
+#   2. Duplicate those polygons into a separate object.
+#   3. Offset every duplicated vertex along its skin normal by
+#      the piece ease (Alt+S shrink/fatten, measured).
+#   4. Solidify CLOTH_THICKNESS (3mm).
+#   5. Copy the skin vertex groups/weights verbatim per vertex
+#      (copy_vertex_weights -- identity, diff exactly 0).
+#   6. Covered skin stays masked (v10/v10.1, unchanged).
+# What remains loft (honest): collar band, shoulder-yoke
+# bridge, lapel/front band, waistband/belt, pockets, fly,
+# stitch strips, hood, drawstrings, skirt (flare has no skin
+# surface to duplicate), shoes. Those are detail/style pieces
+# an artist also models separately on top of the extracted
+# garment; the shirt/pants bodies themselves are extracted.
+
+# Outer sleeve sits over the arm with no inner sleeve under it,
+# so it takes sleeve ease + a layer margin, not full jacket
+# torso ease (17mm would balloon the arm).
+OUTER_SLEEVE_EASE = SLEEVE_EASE + 0.0015
+
+EXTRACTION_LOFT_LEFTOVERS = (
+    "collar band", "shoulder yoke bridge", "lapel/front band",
+    "waistband/belt/buckle", "pockets/fly", "stitch strips",
+    "hood/drawstrings", "skirt flare", "shoes")
+
+
+def _mirror_x(point):
+    return (-point[0], point[1], point[2])
+
+
+def _opening_half_width_at(opening, z: float) -> float:
+    """Front-opening half-width at height z (lerped, clamped).
+
+    opening: tuple of (z, half_width) pairs, any order.
+    """
+    pts = sorted(opening)
+    if z <= pts[0][0]:
+        return pts[0][1]
+    if z >= pts[-1][0]:
+        return pts[-1][1]
+    for (za, wa), (zb, wb) in zip(pts, pts[1:]):
+        if za <= z <= zb:
+            t = (z - za) / max(1e-9, zb - za)
+            return wa + (wb - wa) * t
+    return pts[-1][1]  # pragma: no cover
+
+
+def face_centroid_in_region(center, region: dict) -> bool:
+    """Artist face selection, as a pure predicate on a centroid.
+
+    Torso region: z in [z_min, z_max]; optional side sign keeps
+    one half (outer panels, back-centre seam); optional front
+    opening excludes front faces (y < 0, front is -Y) whose
+    |x| is inside the opening wedge at that height -- that cut
+    is the jacket/hoodie/cardigan V, inner tee shows through.
+    Limb region: projection fraction along joint a -> b in
+    [frac_min, frac_max]; the cuff/hem opening is the boundary
+    fraction, the shoulder/hip end keeps the skin cap faces so
+    the extracted tube is closed where it meets the torso.
+    """
+    x, y, z = center
+    if region["kind"] == "torso":
+        if not region["z_min"] <= z <= region["z_max"]:
+            return False
+        sign = region.get("side_sign")
+        if sign is not None and x * sign < -1e-9:
+            return False
+        opening = region.get("front_opening")
+        if opening and y < 0 and abs(x) < _opening_half_width_at(
+                opening, z):
+            return False
+        return True
+    if region["kind"] == "limb":
+        a, b = region["a"], region["b"]
+        axis = tuple(b[i] - a[i] for i in range(3))
+        denom = sum(v * v for v in axis)
+        if denom <= 0:
+            return False
+        frac = sum((center[i] - a[i]) * axis[i]
+                   for i in range(3)) / denom
+        return region["frac_min"] - 1e-9 <= frac \
+            <= region["frac_max"] + 1e-9
+    raise ValueError(f"unknown extraction region {region!r}")
+
+
+def limb_frac(center, region: dict) -> float:
+    """Projection fraction of a point along a limb region axis."""
+    a, b = region["a"], region["b"]
+    axis = tuple(b[i] - a[i] for i in range(3))
+    denom = sum(v * v for v in axis)
+    if denom <= 0:
+        return 0.0
+    return sum((center[i] - a[i]) * axis[i]
+               for i in range(3)) / denom
+
+
+def leg_extraction_ease(segment: str, frac: float) -> float:
+    """Normal-offset ease for extracted pants/shorts legs.
+
+    LEG_EASE generally; KNEE_LEG_EASE near the knee, where the
+    skin front stretches over the joint in gait flexion and
+    plain ease poked skin holes (frame_0429/0632). Same bounds
+    pants_leg_stations used, now applied per duplicated vertex.
+    """
+    near_knee = ((segment == "thigh" and frac >= 0.76)
+                 or (segment == "shin" and frac <= 0.16))
+    return KNEE_LEG_EASE if near_knee else LEG_EASE
+
+
+def extraction_ease_at(piece: dict, source: dict, center) -> float:
+    """Ease for one duplicated vertex of an extracted piece."""
+    if piece.get("ease_profile") == "leg":
+        return leg_extraction_ease(
+            source["segment"], limb_frac(center, source["region"]))
+    return piece["ease"]
+
+
+def offset_along_normal(point, normal, ease: float) -> tuple:
+    """Alt+S shrink/fatten: point + unit(normal) * ease.
+
+    A zero/degenerate normal leaves the point unchanged rather
+    than producing NaNs; the builder falls back to a radial
+    direction before calling this, so that path is defensive.
+    """
+    length = math.sqrt(sum(v * v for v in normal))
+    if length <= 1e-12 or ease == 0:
+        return tuple(point)
+    return tuple(point[i] + normal[i] / length * ease
+                 for i in range(3))
+
+
+def copy_vertex_weights(source_weights, vertex_indices):
+    """Copy skin weights verbatim for duplicated vertices.
+
+    source_weights: per-vertex {bone: weight} of the skin mesh;
+    vertex_indices: skin vertex index per duplicated vertex.
+    Returns fresh dicts (mutating a garment weight can never
+    touch the skin) with values identical -- diff exactly 0,
+    the artist's weight transfer with no hand cleanup needed
+    because the topology is the skin's own.
+    """
+    return [dict(source_weights[i]) for i in vertex_indices]
+
+
+def garment_extraction_plan(m: Measurements) -> tuple[dict, ...]:
+    """Every extracted garment piece for this body/outfit.
+
+    Piece: name (builder object name, unchanged from v10 so
+    inspect-garments/materials/Trinity keep working), group
+    top/bottom, ease (or ease_profile="leg"), sources: tuple of
+    {object: skin object name, segment, region} the builder
+    duplicates faces from. Regions derive from the same specs
+    the detail lofts use (hem/neckline/opening/waistband), so
+    extracted body and detail layer agree on every edge.
+    Skirt has no piece: its flare is not a skin surface.
+    """
+    top, bottom = top_spec(m), bottom_spec(m)
+    pieces = []
+
+    def torso_source(z_min, z_max, side_sign=None, opening=None):
+        region = {"kind": "torso", "z_min": z_min, "z_max": z_max}
+        if side_sign is not None:
+            region["side_sign"] = side_sign
+        if opening:
+            region["front_opening"] = opening
+        return {"object": "Torso", "segment": "torso",
+                "region": region}
+
+    def limb_source(obj, segment, a, b, frac_max):
+        return {"object": obj, "segment": segment,
+                "region": {"kind": "limb", "a": tuple(a),
+                           "b": tuple(b), "frac_min": 0.0,
+                           "frac_max": frac_max}}
+
+    # Inner/only tee: torso faces hem -> neckline. The topmost
+    # skin ring sits at neck base - 10mm, so the extracted
+    # neckline opening is that ring; collar band detail covers
+    # the rim. Hem opening = bottom of the region.
+    # +2mm over TEE_EASE: the tee overlaps the extracted
+    # bottom at the waist/hip, and identical normal offsets
+    # from the same skin faces would z-fight (v10 hem rings
+    # carried the same +2mm for the same reason).
+    pieces.append({
+        "name": "Tee", "group": "top", "ease": TEE_EASE + 0.002,
+        "sources": (torso_source(top.inner.hem_z,
+                                 top.inner.neckline_z),)})
+
+    outer = top.outer
+    if outer is not None:
+        opening = tuple(
+            (ring.z, width) for ring, width in zip(
+                outer.rings, outer.opening_half_widths))
+        for side, sign in (("L", 1), ("R", -1)):
+            pieces.append({
+                "name": f"OuterPanel.{side}", "group": "top",
+                "ease": GARMENT_EASE["jacket"],
+                "sources": (torso_source(
+                    outer.hem_z, top.inner.neckline_z,
+                    side_sign=sign, opening=opening),)})
+
+    # Sleeves: arm skin faces shoulder -> cuff fraction. Kind
+    # matches covered_skin_mask's sleeve_kind exactly, so the
+    # mask keep-ring and the extracted cuff agree.
+    kind = covered_skin_mask(m)["sleeve_kind"]
+    end_segment, end_frac = SLEEVE_ENDS[kind]
+    sleeve_ease = SLEEVE_EASE if outer is None else OUTER_SLEEVE_EASE
+    for side, sign in (("L", 1), ("R", -1)):
+        sh = m.joint_shoulder if sign > 0 else _mirror_x(
+            m.joint_shoulder)
+        el = m.joint_elbow if sign > 0 else _mirror_x(m.joint_elbow)
+        wr = m.joint_wrist if sign > 0 else _mirror_x(m.joint_wrist)
+        sources = [limb_source(
+            f"UpperArm.{side}", "upper", sh, el,
+            end_frac if end_segment == "upper" else 1.0)]
+        if end_segment == "fore":
+            sources.append(limb_source(
+                f"Forearm.{side}", "fore", el, wr, end_frac))
+        pieces.append({
+            "name": f"Sleeve.{side}", "group": "top",
+            "ease": sleeve_ease, "sources": tuple(sources)})
+
+    if bottom.style != "skirt":
+        # Pelvis: torso faces crotch -> waist, including the
+        # torso bottom cap fan (crotch closure). Top edge at
+        # the waist ring; the waistband detail band covers
+        # waist -> waistband top (selecting faces up to
+        # waistband top would poke the extracted rim above
+        # the band and into the tee at identical ease).
+        pieces.append({
+            "name": "Bottom", "group": "bottom",
+            "ease": BOTTOM_EASE,
+            "sources": (torso_source(bottom.crotch_z,
+                                     bottom.waistband_z),)})
+        for side, sign in (("L", 1), ("R", -1)):
+            hip = m.joint_hip if sign > 0 else _mirror_x(
+                m.joint_hip)
+            knee = m.joint_knee if sign > 0 else _mirror_x(
+                m.joint_knee)
+            ankle = m.joint_ankle if sign > 0 else _mirror_x(
+                m.joint_ankle)
+            if bottom.style == "shorts":
+                hem_frac = ((hip[2] - bottom.hem_z)
+                            / max(1e-9, hip[2] - knee[2]))
+                sources = (limb_source(
+                    f"Thigh.{side}", "thigh", hip, knee,
+                    hem_frac),)
+            else:  # jeans to the hem above the ankle
+                hem_frac = 1.0 - (bottom.hem_z - m.z_ankle) / max(
+                    1e-9, m.z_knee - m.z_ankle)
+                sources = (
+                    limb_source(f"Thigh.{side}", "thigh",
+                                hip, knee, 1.0),
+                    limb_source(f"Shin.{side}", "shin",
+                                knee, ankle, hem_frac))
+            pieces.append({
+                "name": f"BottomLeg.{side}", "group": "bottom",
+                "ease": LEG_EASE, "ease_profile": "leg",
+                "sources": sources})
+    return tuple(pieces)
+
+
+def garment_extraction_audit(m: Measurements) -> dict:
+    """Numeric proof of the v11 extraction contract.
+
+    Every piece: ease in pro range and above cloth thickness,
+    region bounds ordered and inside the skin it duplicates,
+    openings present (neckline/hem/cuff/front wedge), weight
+    copy identity, and the honest loft-leftover list. The
+    builder additionally reports actual duplicated face counts
+    per piece in build_report.json and fails on an empty piece.
+    """
+    plan = garment_extraction_plan(m)
+    pieces = []
+    for piece in plan:
+        sources = []
+        for source in piece["sources"]:
+            region = source["region"]
+            if region["kind"] == "torso":
+                bounds = (region["z_min"], region["z_max"])
+            else:
+                bounds = (region["frac_min"], region["frac_max"])
+            sources.append({
+                "object": source["object"],
+                "segment": source["segment"],
+                "kind": region["kind"],
+                "bounds": bounds,
+                "bounds_ordered": bounds[0] < bounds[1],
+                "front_opening": bool(
+                    region.get("front_opening")),
+                "side_sign": region.get("side_sign"),
+            })
+        pieces.append({
+            "name": piece["name"], "group": piece["group"],
+            "ease_m": piece["ease"],
+            "ease_profile": piece.get("ease_profile"),
+            "sources": sources})
+    # Weight-copy identity on a representative skin weight set.
+    sample = [{"chest": 0.85, "neck": 0.15}, {"hips": 1.0},
+              {"upper_arm.L": 0.8, "clavicle.L": 0.2}]
+    copied = copy_vertex_weights(sample, [2, 0, 2, 1])
+    weight_diff = max(
+        abs(copied[i].get(k, 0.0) - sample[j].get(k, 0.0))
+        for i, j in enumerate((2, 0, 2, 1))
+        for k in set(copied[i]) | set(sample[j]))
+    return {
+        "method": "duplicate skin faces -> normal-offset ease "
+                  "-> solidify -> copy vertex weights -> mask "
+                  "covered skin",
+        "pieces": pieces,
+        "piece_names": tuple(p["name"] for p in pieces),
+        "weight_copy_diff": weight_diff,
+        "cloth_thickness_m": CLOTH_THICKNESS,
+        "loft_leftovers": EXTRACTION_LOFT_LEFTOVERS,
+    }
 
 
 def garment_shell_audit(m: Measurements) -> dict:
