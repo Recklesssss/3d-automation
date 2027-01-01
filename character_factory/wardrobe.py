@@ -75,11 +75,20 @@ WAISTBAND_HEIGHT = 0.028  # jeans/shorts/skirt waistband (G44)
 BELT_HEIGHT = 0.024
 BELT_OFFSET = 0.002  # v7: belt under untucked tee, over waistband       # belt band outside waistband
 LEG_EASE = 0.007          # jeans leg radius over leg radius
-KNEE_LEG_EASE = 0.014     # extra clearance AT the knee bend: skin
+KNEE_LEG_EASE = 0.020     # extra clearance AT the knee bend: skin
                           # front stretches over the joint at max
                           # gait flexion and Solidify eats 3mm, so
                           # plain LEG_EASE poked a skin hole through
-                          # the pants knee (Bruk frame_0429)
+                          # the pants knee (Bruk frame_0429; still
+                          # showing at 0.014 in frame_0632, where the
+                          # sparse pants rings + weight mismatch vs
+                          # the subdivided skin ate the margin)
+KNEE_FRONT_OFFSET = 0.008  # pants knee rings shifted this far
+                          # FORWARD (-Y) at the joint, tapering
+                          # away above/below: the bend needs room
+                          # at the front, not the back, so front
+                          # clearance = KNEE_LEG_EASE + offset
+                          # while the back stays close (frame_0632)
 GLASSES_FRONT_OFFSET = 0.009  # frame plane proud of face plane
                           # (was 0.016: floated off the nose in profile)
 JEANS_CUFF_HEIGHT = 0.028
@@ -246,6 +255,116 @@ def sleeve_stations(m: Measurements, kind: str, r_top: float,
             stations.append({"segment": segment, "frac": frac,
                              "skin_radius": skin, "radius": radius,
                              "weights": dict(weights)})
+    return tuple(stations)
+
+
+# ---------------------------------------------------------------------------
+# Leg skin profile + shared leg stations (frame_0632 knee holes)
+# ---------------------------------------------------------------------------
+# Same construction as the arm/sleeve pair above, for the leg:
+# ONE source for the leg silhouette. blender_build step 02 lofts
+# the thigh/shin skin from leg_stations() and step 08 lofts the
+# pants from pants_leg_stations(), which is derived from the SAME
+# stations -- identical fractions and identical weights, radius =
+# skin + ease. Before this, skin and pants had different station
+# fractions (skin thigh .76/.92/1.0 subdivided x2-3, pants
+# .82/.94/1.0 unsubdivided) and different weights at the same
+# height (skin .92 = thigh 1.0, pants .94 = thigh .75/shin .25;
+# skin shin-start = .4/.6, pants knee = .5/.5), so under knee
+# flexion the two surfaces sheared apart and the pants chord
+# between sparse rings cut the corner of the bend -- skin ovals
+# through both knees in frame_0632 despite 14mm nominal ease.
+# Base profile: (fraction along segment, radius attr, factor,
+# weights) -- exactly the v2-v9 skin landmarks, unchanged.
+THIGH_PROFILE = (
+    (0.00, "thigh_radius", 1.04, {"thigh": 0.85, "hips": 0.15}),
+    (0.24, "thigh_radius", 1.02, {"thigh": 1.0}),
+    (0.50, "thigh_radius", 0.94, {"thigh": 1.0}),
+    (0.76, "knee_radius", 1.30, {"thigh": 1.0}),
+    (0.92, "knee_radius", 1.08, {"thigh": 1.0}),
+    (1.00, "knee_radius", 1.00, {"thigh": 0.5, "shin": 0.5}),
+)
+SHIN_PROFILE = (
+    (0.00, "knee_radius", 1.00, {"thigh": 0.4, "shin": 0.6}),
+    (0.16, "shin_radius", 1.02, {"shin": 1.0}),
+    (0.36, "shin_radius", 0.92, {"shin": 1.0}),
+    (0.62, "shin_radius", 0.74, {"shin": 1.0}),
+    (0.86, "ankle_radius", 1.22, {"shin": 1.0}),
+    (1.00, "ankle_radius", 1.00, {"shin": 1.0}),
+)
+_LEG_PROFILES = {"thigh": THIGH_PROFILE, "shin": SHIN_PROFILE}
+# Station fractions actually lofted: base landmarks PLUS dense
+# rings around the knee (thigh .86/.96, shin .04/.08 -- roughly
+# 0.42/0.50/0.58 of the whole leg), interpolated from the base
+# profile so the silhouette is unchanged, only better sampled
+# where the bend is. Skin and pants share every one of these.
+LEG_STATION_FRACS = {
+    "thigh": (0.00, 0.24, 0.42, 0.50, 0.62, 0.76, 0.86, 0.92,
+              0.96, 1.00),
+    "shin": (0.00, 0.04, 0.08, 0.16, 0.28, 0.36, 0.62, 0.86,
+             1.00),
+}
+# Forward (-Y) shift of pants rings near the knee, as a fraction
+# of KNEE_FRONT_OFFSET, keyed by (segment, frac); absent = 0.
+_KNEE_FRONT_SHIFT = {
+    ("thigh", 0.76): 0.4, ("thigh", 0.86): 0.7,
+    ("thigh", 0.92): 0.9, ("thigh", 0.96): 1.0,
+    ("thigh", 1.00): 1.0, ("shin", 0.00): 1.0,
+    ("shin", 0.04): 0.9, ("shin", 0.08): 0.7,
+    ("shin", 0.16): 0.4,
+}
+
+
+def _leg_profile_at(m: Measurements, segment: str, frac: float):
+    """(skin_radius, weights) at a fraction along thigh/shin.
+
+    Linear between base profile stations -- the same interpolation
+    the loft subdivision performs, so inserted dense stations and
+    subdivided rings agree exactly.
+    """
+    profile = _LEG_PROFILES[segment]
+    frac = max(0.0, min(1.0, frac))
+    for (f0, attr0, k0, w0), (f1, attr1, k1, w1) in zip(
+            profile, profile[1:]):
+        if frac <= f1:
+            t = (frac - f0) / (f1 - f0) if f1 > f0 else 0.0
+            r0, r1 = getattr(m, attr0) * k0, getattr(m, attr1) * k1
+            weights = {key: w0.get(key, 0.0) * (1 - t)
+                       + w1.get(key, 0.0) * t
+                       for key in set(w0) | set(w1)}
+            return (r0 + (r1 - r0) * t,
+                    {k: w for k, w in weights.items() if w > 0.01})
+    attr, k, w = profile[-1][1], profile[-1][2], profile[-1][3]
+    return getattr(m, attr) * k, dict(w)
+
+
+def leg_skin_radius(m: Measurements, segment: str,
+                    frac: float) -> float:
+    """Skin radius at a fraction along thigh / shin."""
+    return _leg_profile_at(m, segment, frac)[0]
+
+
+def leg_stations(m: Measurements) -> tuple[dict, ...]:
+    """Shared skin/pants leg stations (left leg; mirror x).
+
+    Each station: segment ("thigh"/"shin"), frac along segment,
+    point, skin_radius, weights (thigh/shin/hips keys). The skin
+    lofts (step 02) and the pants loft (step 08, via
+    pants_leg_stations) are both built from these, so fractions
+    and weights match BY CONSTRUCTION -- the frame_0632 fix.
+    """
+    joints = {"thigh": (m.joint_hip, m.joint_knee),
+              "shin": (m.joint_knee, m.joint_ankle)}
+    stations = []
+    for segment in ("thigh", "shin"):
+        a, b = joints[segment]
+        for frac in LEG_STATION_FRACS[segment]:
+            skin, weights = _leg_profile_at(m, segment, frac)
+            stations.append({
+                "segment": segment, "frac": frac,
+                "point": tuple(a[i] + (b[i] - a[i]) * frac
+                               for i in range(3)),
+                "skin_radius": skin, "weights": weights})
     return tuple(stations)
 
 
@@ -764,52 +883,68 @@ def pants_spec(m: Measurements) -> BottomSpec:
 def pants_leg_stations(m: Measurements, bottom: BottomSpec) -> tuple[dict, ...]:
     """Jeans leg loft stations (left leg; mirror x for right).
 
-    Each station: point, radius, skin_radius (skin profile radius
-    at that height), weights (thigh/shin/hips keys). Invariant:
-    radius >= skin_radius + LEG_EASE everywhere and
-    >= skin_radius + KNEE_LEG_EASE at the knee stations, with
-    gradual thigh->shin weight blend across the joint (0.75/0.25
-    above, 0.5/0.5 at, 0.25/0.75 below) so cloth and skin bend
-    together instead of the knee front shearing through the shell
-    at max gait flexion (frame_0429 skin hole).
+    Derived from leg_stations() -- the SAME fractions and weights
+    as the skin thigh/shin lofts, dense around the knee -- with
+    radius = max(jeans taper floor, skin_radius + ease): LEG_EASE
+    generally, KNEE_LEG_EASE at the knee stations, whose ring
+    centres are also shifted forward by up to KNEE_FRONT_OFFSET
+    (front clearance at the joint = ease + offset; the back stays
+    close). Frame_0632: the old pants stations (.42/.82/.94/knee/
+    .10, unsubdivided, weights .75/.25 above and .25/.75 below)
+    sheared against the subdivided skin (thigh 1.0 at .92, .4/.6
+    at shin-start) and the sparse chord cut the bend corner, so
+    skin ovals showed through both knees despite nominal ease.
+    Matching stations/weights makes cloth and skin transform
+    together under flexion by construction.
     """
-    hip, knee, ankle = m.joint_hip, m.joint_knee, m.joint_ankle
-
-    def lerp(a, b, t):
-        return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
-
+    hip, ankle = m.joint_hip, m.joint_ankle
     top = (hip[0], hip[1], m.z_hip + m.thigh_radius * 0.55)
     hem = (ankle[0], ankle[1], bottom.hem_z)
     cuff_top = (ankle[0], ankle[1], bottom.hem_z + bottom.cuff_height)
-    # (point, radius, skin_radius, weights)
-    rows = [
-        (top, max(bottom.thigh_radius,
-                  m.thigh_radius * 1.04 + LEG_EASE),
-         m.thigh_radius * 1.04,
-         {"thigh": 0.8, "hips": 0.2}),
-        (lerp(hip, knee, 0.42), bottom.thigh_radius,
-         m.thigh_radius * 0.96, {"thigh": 1.0}),
-        (lerp(hip, knee, 0.82),
-         max(bottom.knee_radius * 1.12,
-             m.knee_radius * 1.30 + LEG_EASE),
-         m.knee_radius * 1.30, {"thigh": 1.0}),
-        (lerp(hip, knee, 0.94),
-         max(bottom.knee_radius * 1.04,
-             m.knee_radius * 1.08 + KNEE_LEG_EASE),
-         m.knee_radius * 1.08, {"thigh": 0.75, "shin": 0.25}),
-        (knee, bottom.knee_radius, m.knee_radius,
-         {"thigh": 0.5, "shin": 0.5}),
-        (lerp(knee, ankle, 0.10),
-         max(bottom.calf_radius, m.shin_radius * 1.02 + KNEE_LEG_EASE),
-         m.shin_radius * 1.02, {"thigh": 0.25, "shin": 0.75}),
-        (lerp(knee, ankle, 0.28), bottom.calf_radius,
-         m.shin_radius * 0.97, {"shin": 1.0}),
-        (cuff_top, bottom.ankle_radius, m.ankle_radius * 1.10,
-         {"shin": 1.0}),
-        (hem, bottom.cuff_radius, m.ankle_radius, {"shin": 1.0}),
-    ]
-    return tuple({"point": pt, "radius": r, "skin_radius": skin,
-                  "weights": dict(w)} for pt, r, skin, w in rows)
+    rows = [{
+        "segment": "top", "frac": 0.0, "point": top,
+        "radius": max(bottom.thigh_radius,
+                      m.thigh_radius * 1.04 + LEG_EASE),
+        "skin_radius": m.thigh_radius * 1.04,
+        "weights": {"thigh": 0.8, "hips": 0.2}}]
+    for st in leg_stations(m):
+        segment, frac = st["segment"], st["frac"]
+        if segment == "shin" and frac >= 1.0:
+            continue  # jeans end at the hem, above the ankle
+        near_knee = ((segment == "thigh" and frac >= 0.76)
+                     or (segment == "shin" and frac <= 0.16))
+        ease = KNEE_LEG_EASE if near_knee else LEG_EASE
+        # Jeans taper floor (straight leg, board): thigh -> knee
+        # -> calf -> ankle, interpolated along the segment.
+        if segment == "thigh":
+            floor = bottom.thigh_radius + (
+                bottom.knee_radius - bottom.thigh_radius) * frac
+        else:
+            floor = bottom.calf_radius + (
+                bottom.ankle_radius - bottom.calf_radius) * frac
+        shift = KNEE_FRONT_OFFSET * _KNEE_FRONT_SHIFT.get(
+            (segment, frac), 0.0)
+        pt = st["point"]
+        rows.append({
+            "segment": segment, "frac": frac,
+            "point": (pt[0], pt[1] - shift, pt[2]),
+            "radius": max(floor, st["skin_radius"] + ease),
+            "skin_radius": st["skin_radius"],
+            "weights": dict(st["weights"])})
+    rows.append({
+        "segment": "cuff", "frac": 0.0, "point": cuff_top,
+        "radius": max(bottom.ankle_radius,
+                      m.ankle_radius * 1.10 + LEG_EASE),
+        "skin_radius": m.ankle_radius * 1.10,
+        "weights": {"shin": 1.0}})
+    rows.append({
+        "segment": "cuff", "frac": 1.0, "point": hem,
+        "radius": max(bottom.cuff_radius,
+                      m.ankle_radius + LEG_EASE),
+        "skin_radius": m.ankle_radius,
+        "weights": {"shin": 1.0}})
+    return tuple(rows)
+
 
 
 def glasses_layout(m: Measurements) -> dict:
