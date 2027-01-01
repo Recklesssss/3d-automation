@@ -1098,3 +1098,114 @@ class ActualAudioTimingTests(unittest.TestCase):
             dur = (e["end_frame"] - e["start_frame"]) / sp.FPS
             speed = dist / dur
             self.assertTrue(0.8 <= speed <= 1.6, (shot, speed))
+
+
+class PreviewPolishTests(unittest.TestCase):
+    """Bruk 62s preview polish list (gait/hands/timing locked)."""
+
+    def _src(self, *parts):
+        with open(os.path.join(ROOT, *parts)) as f:
+            return f.read()
+
+    def test_shoulder_cap_rounded_not_pointed(self):
+        from character_factory.wardrobe import (
+            SHOULDER_CAP_PROFILE, SHOULDER_CAP_RISE_RATIO,
+            shoulder_cap_slope, sleeve_stations)
+        self.assertLessEqual(SHOULDER_CAP_RISE_RATIO, 0.15)
+        for spec in ({"gender": 1.0, "age": 52},
+                     {"gender": 1.0, "age": 10},
+                     {"gender": 0.0, "age": 24},
+                     {"gender": 0.0, "age": 38}):
+            m = measure(spec)
+            self.assertLessEqual(shoulder_cap_slope(m), 0.20, spec)
+            # Cap height/width: rise over cap diameter stays low.
+            self.assertLessEqual(
+                m.upper_arm_radius * SHOULDER_CAP_RISE_RATIO
+                / (2 * m.upper_arm_radius * 1.22), 0.08)
+        factors = [f for _frac, f in SHOULDER_CAP_PROFILE]
+        steps = [abs(b - a) for a, b in zip(factors, factors[1:])]
+        self.assertLessEqual(max(steps), 0.02)  # no pad edge ring
+        self.assertLessEqual(max(factors), 1.02)  # no cone bulge
+        m = measure({"gender": 1.0, "age": 52})
+        caps = [s for s in sleeve_stations(m, "long", 0.08, 0.05,
+                                           0.04, 0.03)
+                if s["segment"] == "cap"]
+        self.assertGreaterEqual(len(caps), 5)
+        for s in caps:  # clearance invariant preserved
+            self.assertGreaterEqual(s["radius"],
+                                    s["skin_radius"] + 0.0085)
+
+    def test_table_shots_closer_higher_lighter(self):
+        # 42-45s: fill up, camera raised, table not black.
+        self.assertGreaterEqual(sp.FRAMING[17][2], 0.86)
+        self.assertGreaterEqual(sp.FRAMING[19][2], 0.84)
+        src = self._src("production", "trinity_killer",
+                        "build_scenes.py")
+        self.assertIn('mat("table_wood", "#8a6a48"', src)
+        self.assertIn("TableRunner", src)
+        self.assertIn("TableTopGlow", src)
+        for shot in ("17:", "19:"):
+            line = next(ln for ln in src.splitlines()
+                        if ln.strip().startswith(shot))
+            # dir z component (camera height) raised >= 0.30
+            self.assertRegex(line, r"-1, 0\.(3\d|38)\)")
+
+    def test_locked_room_lifted_pajamas_pattern_props(self):
+        src = self._src("production", "trinity_killer",
+                        "build_scenes.py")
+        self.assertIn('"#4a505c", "#3a3e46", "LockedRoom"', src)
+        self.assertIn('mat("pajamas", "#c4dcee"', src)
+        for token in ("PajamaStar", "PajamaButton", "BedBlanket",
+                      "TallyMark", "DoorSlitGlow", "DoorLightSlit"):
+            self.assertIn(token, src)
+        # Key/fill raised but still a dim room (not daylight).
+        self.assertIn('"LockedKey", "SPOT", (ox - 0.5, -0.5, 2.8), 840', src)
+        self.assertIn('"LockedFill", "POINT", (ox + 1.8, -1.6, 2.2), 58', src)
+
+    def test_mother_no_red_subsurface_glow(self):
+        src = self._src("character_factory", "blender_build.py")
+        self.assertIn('("Subsurface Radius",), (0.012, 0.006, 0.004)',
+                      src)
+        self.assertNotIn('("Subsurface Weight", "Subsurface"), 0.22',
+                         src)
+        build = self._src("production", "trinity_killer",
+                          "build_scenes.py")
+        self.assertIn("emission_strength=1.7)", build)  # window
+        self.assertIn('"FamilyWindow", "AREA", (ox + 3.4, 2.7, 1.7), 460',
+                      build)
+        self.assertIn("WindowMullionH", build)
+
+    def test_family_photos_silhouettes_not_white_slabs(self):
+        src = self._src("production", "trinity_killer",
+                        "build_scenes.py")
+        self.assertNotIn('mat("photo_inner"', src)
+        self.assertNotIn('mat("photo_inner2"', src)
+        self.assertIn('mat("photo_ground", "#8a7f72"', src)
+        self.assertIn('mat("photo_silhouette", "#2e2a33"', src)
+        self.assertGreaterEqual(src.count("family_photo(coll,"), 2)
+        # Audit: no other blank near-white inner slabs.
+        self.assertNotIn('"#d8cfc0"', src)
+        self.assertIn('mat("mirror", "#6e7f8a"', src)
+
+    def test_dusk_sky_smooth_gradient(self):
+        bands = sp.dusk_sky_bands()
+        self.assertGreaterEqual(len(bands), 30)
+        self.assertEqual(bands[0][0], 0.0)
+        self.assertAlmostEqual(bands[-1][1], 9.6)
+        for (z0, z1, _h, _s), (nz0, _nz1, _nh, _ns) in zip(
+                bands, bands[1:]):
+            self.assertAlmostEqual(z1, nz0)  # contiguous
+        def chan(hex_col, i):
+            return int(hex_col[i:i + 2], 16)
+        steps = [max(abs(chan(b[2], i) - chan(a[2], i))
+                     for i in (1, 3, 5))
+                 for a, b in zip(bands, bands[1:])]
+        self.assertLessEqual(max(steps), 14, steps)
+        strengths = [b[3] for b in bands]
+        self.assertEqual(strengths, sorted(strengths, reverse=True))
+
+    def test_timing_and_gait_unchanged(self):
+        self.assertEqual(round(sp.total_runtime_s() * sp.FPS), 1860)
+        src = self._src("production", "trinity_killer",
+                        "build_scenes.py")
+        self.assertIn("GAIT_LOCKED = True", src)
