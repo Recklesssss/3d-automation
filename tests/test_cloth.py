@@ -22,7 +22,8 @@ from character_factory.measurements import (ACCESSORIES, BOTTOM_STYLES,
                                             detail_density,
                                             estimated_loft_faces, measure,
                                             rig_queue_action,
-                                            shading_policy)
+                                            shading_policy,
+                                            style_density)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
 from character_factory.wardrobe import (belt_visible, detail_features,
                                         hair_edge_profile,
@@ -850,7 +851,7 @@ def _synthetic_skin(m):
         wout.append(weights[-1])
         return out, wout
 
-    density = detail_density(m.detail_level)
+    density = style_density(m)  # v18: board presets sweep low
     meshes = {}
     rings = [(r.z, r.half_width, r.half_depth)
              for r in wd.skin_torso_rings(m)]
