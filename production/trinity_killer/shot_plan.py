@@ -56,6 +56,50 @@ def framing_distance_m(lens_mm, subject_height_m, fill):
     return subject_height_m / (fill * SENSOR_HEIGHT_MM / lens_mm)
 
 
+# Dusk sky gradient (preview polish: 5 stacked bands read as
+# hard stripes at the foundation). Pure-Python so tests can
+# audit smoothness: many thin bands, adjacent colour steps
+# small, emission easing down toward the zenith.
+DUSK_SKY_STOPS = (  # (z_top_m, hex, emission_strength)
+    (1.1, "#e8834a", 0.85), (2.6, "#c65f4e", 0.65),
+    (4.4, "#7a5570", 0.50), (6.6, "#3d4a6e", 0.42),
+    (9.6, "#232c47", 0.38),
+)
+
+
+def _lerp_hex(a, b, t):
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(
+        f"{round(ca[i] + (cb[i] - ca[i]) * t):02x}" for i in range(3))
+
+
+def dusk_sky_bands(count=36):
+    """[(z_bottom, z_top, hex, strength)] smooth dusk gradient.
+
+    Band edges follow the stop heights (thin at the horizon
+    where colour changes fastest, tall at the zenith); colour
+    and emission interpolate between stops by band centre.
+    """
+    stops = [(0.0, DUSK_SKY_STOPS[0][1], DUSK_SKY_STOPS[0][2])]
+    stops += list(DUSK_SKY_STOPS)
+    total = DUSK_SKY_STOPS[-1][0]
+    bands = []
+    for i in range(count):
+        # Ease edges: denser near horizon.
+        z0 = total * (i / count) ** 1.35
+        z1 = total * ((i + 1) / count) ** 1.35
+        zc = (z0 + z1) / 2
+        for (za, ha, sa), (zb, hb, sb) in zip(stops, stops[1:]):
+            if zc <= zb or zb == total:
+                t = 0.0 if zb == za else (zc - za) / (zb - za)
+                t = max(0.0, min(1.0, t))
+                bands.append((z0, z1, _lerp_hex(ha, hb, t),
+                              sa + (sb - sa) * t))
+                break
+    return bands
+
+
 # Per-shot framing, keyed by shot index (1-based, edit order):
 # (shot_size, subject_height_m, fill). Subject height is the
 # framed extent (ECU/CU = head+shoulders, MS = waist-up, WS =
@@ -76,11 +120,11 @@ FRAMING = {
     12: ("INSERT", 1.50, 0.85),  # locked door section+handle
     13: ("INSERT", 0.55, 0.75),  # folded pajamas on chair
     14: ("INSERT", 0.70, 0.70),  # train + track circle
-    15: ("MS", 1.00, 0.80),    # Arthur across table, boy FG
+    15: ("MS", 0.95, 0.85),    # Arthur across table, boy FG
     16: ("CU", 0.42, 0.75),    # boy reaction head+shoulders
-    17: ("MS", 1.05, 0.82),    # Arthur dolly-in
+    17: ("MS", 0.95, 0.88),    # Arthur dolly-in (polish: closer)
     18: ("INSERT", 0.38, 0.70),  # hands arranging objects
-    19: ("TWO", 1.35, 0.80),   # symmetrical table two-shot
+    19: ("TWO", 1.25, 0.86),   # table two-shot (polish: closer)
     20: ("WS", 4.20, 0.62),    # foundation + house frame
     21: ("WS", 2.20, 0.75),    # crane to foundation edge
     22: ("INSERT", 1.20, 0.85),  # cement plane rising
