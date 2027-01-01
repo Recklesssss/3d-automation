@@ -64,6 +64,11 @@ GAIT_BONES = ("hips", "chest", "thigh.L", "thigh.R", "shin.L", "shin.R",
               "foot.L", "foot.R", "upper_arm.L", "upper_arm.R",
               "forearm.L", "forearm.R")
 # Cadence clamp: 0.55-1.15 full cycles/s = 66-138 steps/min.
+# GAIT LOCKED (Bruk 2027-01-01: "how they walk is perfect now
+# so lock it in"). Do NOT change gait_phase, stride/cadence,
+# swing amplitudes, bob, arm swing or key interpolation without
+# Bruk's explicit approval. Facing/blocking fixes only.
+GAIT_LOCKED = True
 GAIT_MIN_CYCLE_HZ = 0.55
 GAIT_MAX_CYCLE_HZ = 1.15
 GAIT_KEY_STEP_FRAMES = 3
@@ -1950,23 +1955,35 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
                facing_deg_for_direction(-1.35, 1.7),  # face the boy
                arm_scale_r=0.35, label="S3Arthur approach shot6")
     # Turn toward the exit during the last 18 frames before shot
-    # 8 (gesture beat), so the walk itself faces travel (65deg)
-    # instead of turning ~150deg mid-stride.
+    # 8 (gesture beat), so the walk itself faces travel instead
+    # of turning ~150deg mid-stride. Euler values are kept
+    # CONTINUOUS (-360 equivalents): keying -141deg then +65deg
+    # makes Blender interpolate the long way (+206deg spin);
+    # -141 -> -295 is the same facing via the shortest -154deg.
+    # Shot 8/9 boundary facing = facing of the COMBINED exit
+    # travel, so neither segment turns far while translating:
+    # previously shot 9 (frames 611-726) inherited shot 8 facing
+    # and turned 18.5deg (Arthur) / 30deg (boy) mid-walk, boy
+    # starting at facing.travel dot 0.865 -- read as walking
+    # backward after frame ~660 (Bruk). Now every translating
+    # segment keeps dot > 0.9 at start/mid/end (test-audited).
+    arth_exit_face = facing_deg_for_direction(5.75, -1.45) - 360.0
     key_loc_rot(arth3["armature"], SHOT[8]["start_frame"] - 18,
                 (ox3 + 0.15, 0.85, 0),
                 math.radians(facing_deg_for_direction(-1.35, 1.7)))
     key_loc_rot(arth3["armature"], SHOT[8]["start_frame"],
                 (ox3 + 0.15, 0.85, 0),
-                math.radians(facing_deg_for_direction(2.25, -1.05)))
+                math.radians(facing_deg_for_direction(2.25, -1.05)
+                             - 360.0))
     apply_walk(arth3, SHOT[8]["start_frame"], SHOT[8]["end_frame"],
                (ox3 + 0.15, 0.85, 0), (ox3 + 2.4, -0.2, 0),
-               facing_deg_for_direction(2.25, -1.05),
-               facing_deg_for_direction(2.25, -1.05),
+               facing_deg_for_direction(2.25, -1.05) - 360.0,
+               arth_exit_face,
                arm_scale_r=0.35, label="S3Arthur to-exit shot8")
     apply_walk(arth3, SHOT[9]["start_frame"], SHOT[9]["end_frame"],
                (ox3 + 2.4, -0.2, 0), (ox3 + 5.9, -0.6, 0),
-               facing_deg_for_direction(2.25, -1.05),
-               facing_deg_for_direction(3.5, -0.4),
+               arth_exit_face,
+               facing_deg_for_direction(3.5, -0.4) - 360.0,
                arm_scale_r=0.35, label="S3Arthur exit shot9")
     set_linear(arth3["armature"])
     # Boy plays through shots 6-7, arms drop to stand just before
@@ -1982,14 +1999,18 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
                 math.radians(facing_deg_for_direction(2.0, -1.95)))
     blend_arms_to_stand(boy3, SHOT[8]["start_frame"] - 18,
                         SHOT[8]["start_frame"])
+    # Same combined-travel boundary facing as Arthur (above):
+    # boy shot 9 previously started 30deg off travel (dot
+    # 0.865) and turned while translating.
+    boy_exit_face = facing_deg_for_direction(6.75, -3.15)
     apply_walk(boy3, SHOT[8]["start_frame"], SHOT[8]["end_frame"],
                (ox3 - 1.2, 2.55, 0), (ox3 + 0.8, 0.6, 0),
                facing_deg_for_direction(2.0, -1.95),
-               facing_deg_for_direction(2.0, -1.95),
+               boy_exit_face,
                label="S3Boy follow shot8")
     apply_walk(boy3, SHOT[9]["start_frame"], SHOT[9]["end_frame"],
                (ox3 + 0.8, 0.6, 0), (ox3 + 5.55, -0.6, 0),
-               facing_deg_for_direction(2.0, -1.95),
+               boy_exit_face,
                facing_deg_for_direction(4.75, -1.2),
                label="S3Boy exit shot9")
     set_linear(boy3["armature"])
