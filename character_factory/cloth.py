@@ -496,13 +496,20 @@ def build_cloth_piece(piece, skin_meshes, m,
 # at the back-centre skin verts they share. Inspect-garments
 # then shows one shirt / one pants object per layer.
 
-SEAM_BRIDGE_RINGS = 2
-SEAM_BULGE_M = 0.0035     # bridge rings bow out: no pinch crease
+SEAM_BRIDGE_RINGS = 3
+SEAM_BULGE_M = 0.0075     # bridge rings bow out: no pinch crease
+SEAM_SIDE_BOW_M = 0.004    # armhole bridge bows toward sleeve
 SEAM_SMOOTH_ITERATIONS = 6
-ARMHOLE_CENTRE_DROP = 0.46   # x deltoid below shoulder joint
-ARMHOLE_RY_FACTOR = 0.98     # x (deltoid + torso ease)
-ARMHOLE_RZ_FACTOR = 0.96
-LEGHOLE_RADIUS_FACTOR = 0.98  # x (thigh radius + leg ease)
+# v14 (Bruk screenshot): the v13 armhole ellipse was cut too
+# large/high and seam smoothing pulled the bridge inside the
+# torso slope -- a notch/hole at the top of the sleeve join
+# with the inner tee showing through. Cut smaller/lower so
+# torso cloth overlaps the shoulder, bow bridge rings out to
+# a target radius, and project back out after smoothing.
+ARMHOLE_CENTRE_DROP = 0.54   # x deltoid below shoulder joint
+ARMHOLE_RY_FACTOR = 0.88     # x (deltoid + torso ease)
+ARMHOLE_RZ_FACTOR = 0.85
+LEGHOLE_RADIUS_FACTOR = 0.94  # x (thigh radius + leg ease)
 CROTCH_KEEP_FRACTION = 0.12   # x hip width: crotch strip kept
 
 
@@ -1072,6 +1079,16 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
         limb_pts, limb_w = _resample_loop(
             limb_loop, vertices, weights, count)
         axis, _u, _v = _axis_basis(geo["axis"])
+
+        def radial_of(point):
+            rel = _sub(point, geo["joint"])
+            return _sub(rel, _scale(axis, _dot(rel, axis)))
+
+        # Target surface radius per bridge sample: interpolate
+        # the two loop radii and bow OUT past both, so the
+        # shoulder slope stays convex and flush with the torso
+        # instead of dipping into a notch (v14).
+        bridge_targets = []  # (vert index, target radius)
         rings = []
         for ring_i in range(SEAM_BRIDGE_RINGS):
             t = (ring_i + 1) / (SEAM_BRIDGE_RINGS + 1)
@@ -1081,14 +1098,28 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
                     torso_pts[k][c]
                     + (limb_pts[k][c] - torso_pts[k][c]) * t
                     for c in range(3))
-                # Bow the bridge out along its radial so the
-                # shoulder/hip slope is convex, not pinched.
-                rel = _sub(point, geo["joint"])
-                radial = _sub(rel, _scale(axis, _dot(rel, axis)))
+                radial = radial_of(point)
+                target = (
+                    _length(radial_of(torso_pts[k])) * (1 - t)
+                    + _length(radial_of(limb_pts[k])) * t
+                    + SEAM_BULGE_M * math.sin(math.pi * t))
                 if _length(radial) > 1e-9:
                     point = _add(point, _scale(
                         _unit(radial),
-                        SEAM_BULGE_M * math.sin(math.pi * t)))
+                        target - _length(radial)))
+                    radial = radial_of(point)
+                if seam["kind"] == "armhole":
+                    # Bow toward the sleeve on the top/front/
+                    # back sectors (where the notch showed);
+                    # the armpit underside stays put.
+                    topness = max(0.0, _unit(radial)[2]) \
+                        if _length(radial) > 1e-9 else 0.0
+                    point = (point[0] + geo["sign"]
+                             * SEAM_SIDE_BOW_M
+                             * math.sin(math.pi * t)
+                             * (0.35 + 0.65 * topness),
+                             point[1], point[2])
+                bridge_targets.append((len(vertices), target))
                 ring.append(len(vertices))
                 vertices.append(point)
                 ring_weights = _blend_weights(
@@ -1141,6 +1172,20 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
         bridge_verts = [i for ring in rings for i in ring]
         vertices, curv_before, curv_after = _smooth_seam(
             vertices, faces, bridge_verts)
+        # Smoothing must not pinch the bridge inside the
+        # target surface (that dip was the visible notch):
+        # project any bridge vert that fell below its target
+        # radius back out along its radial.
+        surface_deviation = 0.0
+        for i, target in bridge_targets:
+            radial = radial_of(vertices[i])
+            radius = _length(radial)
+            if radius > 1e-9 and radius < target:
+                vertices[i] = _add(vertices[i], _scale(
+                    _unit(radial), target - radius))
+                radius = target
+            surface_deviation = max(
+                surface_deviation, target - radius)
         for i, point in enumerate(vertices):
             if i < len(records):
                 records[i]["final"] = point
@@ -1172,6 +1217,7 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
                 for a, b in seam_edges),
             "seam_curvature_before": curv_before,
             "seam_curvature_after": curv_after,
+            "surface_deviation_m": surface_deviation,
         })
 
     # Prune verts orphaned by the cuts (cap centres, armhole
@@ -1233,6 +1279,36 @@ def build_connected_cloth(layer, pieces_by_name, skin_meshes, m,
     _add_rim_bridges(result)
     result["stats"]["components"] = len(connected_components(
         result["vertices"], result["faces"]))
+    result["stats"]["surface_deviation_m"] = max(
+        (s["surface_deviation_m"] for s in seam_stats),
+        default=0.0)
+    result["stats"]["max_bridge_edge_m"] = max(
+        (s["max_bridge_edge_m"] for s in seam_stats),
+        default=0.0)
+    # Boundary audit (v14): after sewing + rim extrusion the
+    # only open loops may be neck/hem/cuff/front/waist rims.
+    # A loop centred on a shoulder/hip joint would be an
+    # unsewn armhole/leghole -- the hole Bruk saw.
+    joints = []
+    for seam in layer["seams"]:
+        if seam["kind"] in ("armhole", "leghole"):
+            joints.append(_seam_geometry(seam, m)["joint"])
+    loop_kinds = []
+    armhole_loops = 0
+    for loop in ordered_boundary_loops(result["faces"]):
+        centre = tuple(
+            sum(result["vertices"][i][k] for i in loop)
+            / len(loop) for k in range(3))
+        near_joint = any(
+            _length(_sub(centre, joint)) < 0.09
+            for joint in joints)
+        kind = "seam_opening" if near_joint else "rim"
+        armhole_loops += kind == "seam_opening"
+        loop_kinds.append({
+            "kind": kind, "verts": len(loop),
+            "centre": tuple(round(c, 4) for c in centre)})
+    result["stats"]["boundary_loops"] = loop_kinds
+    result["stats"]["armhole_boundary_loops"] = armhole_loops
     return result
 
 
