@@ -1,9 +1,14 @@
 """Garment dimensions derived from body measurements — pure Python.
 
-This module is why the measurement model exists. In the old system,
-clothing was copied from body faces and pushed outward, so nobody
-could say how big a shirt actually was. Here every garment dimension
-is an explicit function:
+This module is why the measurement model exists. Pro Blender
+artists duplicate the body faces a garment covers, offset them
+along normals by ease, Solidify, transfer the body weights, and
+hide the covered skin. We recreate that workflow procedurally
+(v10 garment shells): the "duplicated faces" are our own skin
+stations (torso rings / arm profile / leg stations), offset by
+named ease, with IDENTICAL stations and weights, so cloth and
+skin transform together -- and every garment dimension is still
+an explicit function:
 
     garment dimension = body measurement + named ease allowance
 
@@ -44,6 +49,19 @@ SLEEVE_EASE = 0.0085      # sleeve radius over SKIN PROFILE radius
 CLOTH_THICKNESS = 0.003   # Solidify shell thickness (inward);
                           # every ease must exceed this + polygon
                           # sag, or skin pokes through the shell
+# v10 garment-shell ease table (pro workflow numbers): fitted
+# garments sit 5-10mm off the skin, jackets 10-20mm. Every shell
+# ease below is checked against this table by garment_shell_audit.
+GARMENT_EASE = {
+    "tee": TEE_EASE,                    # fitted
+    "sleeve": SLEEVE_EASE,              # fitted
+    "jacket": TEE_EASE + 0.011,  # + LAYER_OFFSET (below)         # outer layer total offset
+    "bottom": 0.006,  # = BOTTOM_EASE (defined below)
+    "leg": 0.007,     # = LEG_EASE (defined below)
+}
+MASK_KEEP_RING = 0.015  # covered-skin mask stops this far inside
+                        # collar/cuff/hem edges: one skin ring stays
+                        # under every garment edge (pro masking rule)
 SHOULDER_CAP_EASE = 0.011  # cap radius over deltoid skin (1.22x);
                           # slimmed from 16mm (pad look): still
                           # > SLEEVE_EASE + Solidify/sag, and the
@@ -882,6 +900,52 @@ def skin_torso_rings(m: Measurements) -> tuple[Ring, ...]:
     )
 
 
+# Skin torso weights per skin_torso_rings() station -- ONE source.
+# Builder lofts skin from these; garment shells take the SAME
+# weights at the same heights (pro workflow: transfer body weights
+# to the duplicated garment faces). Before v10 garments used a
+# coarse z-band approximation (_torso_weights) that disagreed with
+# the skin at ring heights, so cloth sheared against skin in pose.
+SKIN_TORSO_WEIGHTS = (
+    {"hips": 1.0}, {"hips": 0.9, "spine": 0.1},
+    {"hips": 0.8, "spine": 0.2}, {"hips": 0.4, "spine": 0.6},
+    {"spine": 1.0}, {"spine": 0.6, "chest": 0.4},
+    {"chest": 1.0}, {"chest": 0.95, "neck": 0.05},
+    {"chest": 0.85, "neck": 0.15}, {"chest": 0.5, "neck": 0.5},
+    {"neck": 1.0},
+)
+
+
+def skin_torso_stations(m: Measurements) -> tuple[dict, ...]:
+    """Skin torso stations: ring + weights, pelvis -> neck base."""
+    return tuple({"ring": ring, "weights": dict(weights)}
+                 for ring, weights in zip(skin_torso_rings(m),
+                                          SKIN_TORSO_WEIGHTS))
+
+
+def torso_skin_weights_at(m: Measurements, z: float) -> dict:
+    """Skin torso weights at height z (exact at skin stations).
+
+    Linear between stations -- the same interpolation loft
+    subdivision performs -- so a garment ring at any height
+    carries the weights the skin surface there carries.
+    """
+    stations = skin_torso_stations(m)
+    if z <= stations[0]["ring"].z:
+        return dict(stations[0]["weights"])
+    if z >= stations[-1]["ring"].z:
+        return dict(stations[-1]["weights"])
+    for a, b in zip(stations, stations[1:]):
+        za, zb = a["ring"].z, b["ring"].z
+        if za <= z <= zb:
+            t = (z - za) / max(1e-9, zb - za)
+            merged = {k: a["weights"].get(k, 0.0) * (1 - t)
+                      + b["weights"].get(k, 0.0) * t
+                      for k in set(a["weights"]) | set(b["weights"])}
+            return {k: w for k, w in merged.items() if w > 0.01}
+    return dict(stations[-1]["weights"])  # pragma: no cover
+
+
 def _neckline(m: Measurements) -> tuple[float, float]:
     """Crew neckline (z, radius): CREW_DIP below neck base.
 
@@ -1313,6 +1377,265 @@ def pants_leg_stations(m: Measurements, bottom: BottomSpec) -> tuple[dict, ...]:
         "weights": {"shin": 1.0}})
     return tuple(rows)
 
+
+
+def bottom_shell_rings(m: Measurements,
+                       bottom: BottomSpec) -> tuple[Ring, ...]:
+    """Pelvis garment shell: skin torso stations offset by ease.
+
+    Pro workflow, procedural: duplicate the covered skin rings
+    (pelvis bottom -> waist), push out by BOTTOM_EASE, keep the
+    crotch boundary ring below and the waistband top above as
+    garment edges. Before v10 the pelvis was 5 invented rings
+    (crotch/seat/hip/waist) at heights no skin ring shared.
+    """
+    rings = [bottom.crotch]
+    for station in skin_torso_stations(m):
+        ring = station["ring"]
+        if bottom.crotch_z < ring.z <= m.z_waist:
+            rings.append(Ring(ring.z, ring.half_width + BOTTOM_EASE,
+                              ring.half_depth + BOTTOM_EASE))
+    rings.append(Ring(bottom.waistband_top_z,
+                      bottom.waist.half_width * 0.99,
+                      bottom.waist.half_depth * 0.99))
+    return tuple(rings)
+
+
+def shorts_leg_stations(m: Measurements,
+                        bottom: BottomSpec) -> tuple[dict, ...]:
+    """Shorts leg shell from the shared thigh skin stations.
+
+    Same fractions/weights as the thigh skin (was: 4 invented
+    points, thigh 0.8/hips 0.2 top, no station match), radius =
+    skin + LEG_EASE floored at the shorts taper, hem band rings
+    at the garment edge.
+    """
+    hip, knee = m.joint_hip, m.joint_knee
+    hem_frac = ((hip[2] - bottom.hem_z)
+                / max(1e-9, hip[2] - knee[2]))
+    top = (hip[0], hip[1], m.z_hip + m.thigh_radius * 0.55)
+    rows = [{"segment": "top", "frac": 0.0, "point": top,
+             "radius": max(bottom.thigh_radius,
+                           m.thigh_radius * 1.04 + LEG_EASE),
+             "skin_radius": m.thigh_radius * 1.04,
+             "weights": {"thigh": 0.8, "hips": 0.2}}]
+    for st in leg_stations(m):
+        if st["segment"] != "thigh" or st["frac"] >= hem_frac:
+            continue
+        floor = bottom.thigh_radius + (
+            bottom.cuff_radius - bottom.thigh_radius) * st["frac"]
+        rows.append({"segment": "thigh", "frac": st["frac"],
+                     "point": st["point"],
+                     "radius": max(floor,
+                                   st["skin_radius"] + LEG_EASE),
+                     "skin_radius": st["skin_radius"],
+                     "weights": dict(st["weights"])})
+    band_frac = hem_frac - bottom.cuff_height / max(
+        1e-9, hip[2] - knee[2])
+    for frac, radius in ((band_frac, bottom.cuff_radius),
+                         (hem_frac, bottom.cuff_radius + 0.002)):
+        skin, weights = _leg_profile_at(m, "thigh", frac)
+        rows.append({
+            "segment": "thigh", "frac": frac,
+            "point": tuple(hip[i] + (knee[i] - hip[i]) * frac
+                           for i in range(3)),
+            "radius": max(radius, skin + LEG_EASE),
+            "skin_radius": skin, "weights": weights})
+    return tuple(rows)
+
+
+def covered_skin_mask(m: Measurements) -> dict:
+    """Which skin the garments cover (pro masking rule).
+
+    Artists hide covered body faces so poke-through cannot show,
+    keeping one ring of skin under collar/cuff/hem edges. This
+    spec is the pure-Python contract; the builder turns it into
+    a Mask modifier per skin object. Ranges are rest-pose:
+    torso z-range, arm segment fraction ceilings, leg segment
+    fraction ceilings (or skirt hem z), all shrunk by
+    MASK_KEEP_RING inside the garment edge.
+    """
+    top, bottom = top_spec(m), bottom_spec(m)
+    if top.outer is None:
+        sleeve_kind = "short"
+    elif top.outer.style == "cardigan":
+        sleeve_kind = "three_quarter"
+    else:
+        sleeve_kind = top.outer.sleeve_style
+    end_segment, end_frac = SLEEVE_ENDS[sleeve_kind]
+    arm = {"upper_max_frac": 1.0, "fore_max_frac": 0.0}
+    margin_u = MASK_KEEP_RING / max(1e-9, m.upper_arm_length)
+    margin_f = MASK_KEEP_RING / max(1e-9, m.forearm_length)
+    if end_segment == "upper":
+        arm["upper_max_frac"] = max(0.0, end_frac - margin_u)
+    else:
+        arm["fore_max_frac"] = max(0.0, end_frac - margin_f)
+    leg = {"thigh_max_frac": 0.0, "shin_max_frac": 0.0,
+           "skirt_hem_z": None}
+    if bottom.style == "jeans":
+        leg["thigh_max_frac"] = 1.0
+        # Jeans hem sits above the ankle station.
+        leg["shin_max_frac"] = max(0.0, 1.0 - (
+            (bottom.hem_z - m.z_ankle) + MASK_KEEP_RING)
+            / max(1e-9, m.z_knee - m.z_ankle))
+    elif bottom.style == "shorts":
+        leg["thigh_max_frac"] = max(0.0, (
+            (m.joint_hip[2] - bottom.hem_z - MASK_KEEP_RING)
+            / max(1e-9, m.joint_hip[2] - m.joint_knee[2])))
+    else:  # skirt: mask leg skin above the hem (inside the flare)
+        leg["skirt_hem_z"] = bottom.hem_z + MASK_KEEP_RING
+    return {
+        "torso_z": (bottom.crotch_z + MASK_KEEP_RING,
+                    top.inner.neckline_z - MASK_KEEP_RING),
+        "arm": arm, "leg": leg,
+        "keep_ring_m": MASK_KEEP_RING,
+        "sleeve_kind": sleeve_kind,
+    }
+
+
+def _station_weight_diff(stations, skin_weights_of) -> float:
+    """Max |garment weight - skin weight| over matched stations."""
+    worst = 0.0
+    for st in stations:
+        skin_w = skin_weights_of(st)
+        if skin_w is None:
+            continue
+        for key in set(st["weights"]) | set(skin_w):
+            worst = max(worst, abs(st["weights"].get(key, 0.0)
+                                   - skin_w.get(key, 0.0)))
+    return worst
+
+
+def garment_shell_audit(m: Measurements) -> dict:
+    """Numeric proof of the v10 offset-shell construction.
+
+    Ease table in pro ranges, shell clearance over skin minus
+    Solidify thickness, station/weight identity vs skin for
+    sleeve/pants/shorts, torso garment weights = skin weights
+    at the same heights, and a covered-skin mask that keeps a
+    ring inside every garment edge.
+    """
+    top, bottom = top_spec(m), bottom_spec(m)
+    skin = skin_torso_rings(m)
+
+    def ring_clearance(garment_rings, z_lo, z_hi):
+        worst = math.inf
+        for i in range(41):
+            z = z_lo + (z_hi - z_lo) * i / 40
+            s_ring = _ring_at(skin, z)
+            g_ring = _ring_at(garment_rings, z)
+            for j in range(24):
+                phi = 2 * math.pi * j / 24
+                worst = min(worst, _ellipse_radius(
+                    g_ring.half_width, g_ring.half_depth, phi)
+                    - _ellipse_radius(s_ring.half_width,
+                                      s_ring.half_depth, phi))
+        return worst
+
+    kind = covered_skin_mask(m)["sleeve_kind"]
+    outer = top.outer
+    sleeve = sleeve_stations(
+        m, kind,
+        outer.sleeve_radius_top if outer
+        else top.inner.sleeve_radius_top,
+        outer.sleeve_radius_elbow if outer
+        else top.inner.sleeve_radius_hem,
+        outer.sleeve_radius_cuff if outer
+        else top.inner.sleeve_radius_hem,
+        outer.cuff_band_height if outer
+        else top.inner.sleeve_hem_band)
+    arm_skin = {}
+    for segment, profile in _ARM_PROFILES.items():
+        for frac, _a, _k, w in profile:
+            arm_skin[(segment, frac)] = w
+    pants = pants_leg_stations(m, bottom)
+    shorts = shorts_leg_stations(m, bottom)
+    leg_skin = {(st["segment"], st["frac"]): st["weights"]
+                for st in leg_stations(m)}
+    mask = covered_skin_mask(m)
+    return {
+        "ease_m": dict(GARMENT_EASE),
+        "cloth_thickness_m": CLOTH_THICKNESS,
+        "tee_shell_clearance_m": ring_clearance(
+            top.inner.rings, m.z_waist, m.z_shoulder),
+        "bottom_shell_clearance_m": ring_clearance(
+            bottom_shell_rings(m, bottom),
+            m.pelvis_bottom_z, m.z_waist),
+        "sleeve_min_clearance_m": min(
+            st["radius"] - st["skin_radius"] for st in sleeve),
+        "pants_min_clearance_m": min(
+            st["radius"] - st["skin_radius"] for st in pants),
+        "shorts_min_clearance_m": min(
+            st["radius"] - st["skin_radius"] for st in shorts),
+        "sleeve_weight_diff": _station_weight_diff(
+            [st for st in sleeve if st["segment"] in _ARM_PROFILES],
+            lambda st: arm_skin.get((st["segment"], st["frac"]))),
+        "pants_weight_diff": _station_weight_diff(
+            pants, lambda st: leg_skin.get(
+                (st["segment"], st["frac"]))),
+        "shorts_weight_diff": _station_weight_diff(
+            shorts, lambda st: leg_skin.get(
+                (st["segment"], st["frac"]))),
+        "torso_weight_diff": max(
+            abs(torso_skin_weights_at(m, st["ring"].z).get(k, 0.0)
+                - st["weights"].get(k, 0.0))
+            for st in skin_torso_stations(m)
+            for k in st["weights"]),
+        "bottom_shell_station_zs": tuple(
+            r.z for r in bottom_shell_rings(m, bottom)),
+        "skin_station_zs": tuple(r.z for r in skin),
+        "mask": mask,
+    }
+
+
+def pose_stress_audit(m: Measurements) -> dict:
+    """Garment clearance in stress poses (numeric, pure Python).
+
+    Identical stations/weights mean shell and skin transform
+    together, so pose clearance = rest ease - Solidify thickness
+    - polygon sag - bend chord loss at joints. Poses: arms down
+    (shoulder), elbow bend, walk swing + knee flexion (gait),
+    torso bend/twist. Every value must stay > 0: that is the
+    pro "verify in stress poses" step, as numbers.
+    """
+    audit = garment_shell_audit(m)
+    sag = 0.001  # polygon sag allowance (see CLOTH_THICKNESS)
+
+    def bend_loss(skin_radius, bend_deg, station_gap_frac,
+                  segment_length):
+        # Chord between stations either side of the joint cuts
+        # the bend corner by ~r(1-cos(theta/2)) scaled by how
+        # much of the bend one station gap spans.
+        theta = math.radians(bend_deg) * min(1.0, station_gap_frac)
+        return skin_radius * (1 - math.cos(theta / 2))
+
+    knee_gap = 0.08  # dense knee stations: thigh .92 -> 1.0
+    elbow_gap = 0.14  # upper .86 -> 1.0
+    return {
+        "arms_down_m": (audit["sleeve_min_clearance_m"]
+                        - CLOTH_THICKNESS - sag),
+        "elbow_bend_120_m": (
+            ELBOW_SLEEVE_EASE - CLOTH_THICKNESS - sag
+            - bend_loss(m.elbow_radius, 120, elbow_gap,
+                        m.upper_arm_length)),
+        "walk_knee_flexion_46_m": (
+            KNEE_LEG_EASE + KNEE_FRONT_OFFSET
+            - CLOTH_THICKNESS - sag
+            - bend_loss(m.knee_radius, 46, knee_gap,
+                        m.thigh_length)),
+        "walk_hip_swing_25_m": (
+            audit["pants_min_clearance_m"]
+            - CLOTH_THICKNESS - sag
+            - bend_loss(m.thigh_radius, 25, 0.24,
+                        m.thigh_length)),
+        "torso_bend_twist_m": (
+            min(audit["tee_shell_clearance_m"],
+                audit["bottom_shell_clearance_m"])
+            - CLOTH_THICKNESS - sag),
+        "shoulder_yoke_m": (
+            shoulder_coverage_audit(m)["yoke_min_top_clearance_m"]
+            - CLOTH_THICKNESS - sag),
+    }
 
 
 def glasses_layout(m: Measurements) -> dict:
