@@ -7,7 +7,7 @@ Usage (repo root):
     ... add --horizontal for 1920x1080 instead of 1080x1920.
     --stills also renders ONE still per scene (8 stills, mid-shot
     frame each, shot_plan.scene_still_frames) to stills/ so all
-    scenes are gated at once before the 2238-frame render.
+    scenes are gated at once before the 1860-frame render.
 
 Design: ONE .blend, ONE timeline. The 8 sets are built side by
 side along +X (40 m apart, local lights only — no sun, so sets do
