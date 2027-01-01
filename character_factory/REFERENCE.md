@@ -827,3 +827,62 @@ keys, Marvelous pattern sim.
 | Own measurements | Garment dims = body + ease | Regions/ease still measured; geometry is our own skin, auto-fits every body |
 | Wardrobe auto-built | Shell lofts per garment | Extraction plan per outfit; detail layer unchanged on top |
 | Deterministic | 13 steps, spec audits | Same; step 12 also gates duplicated-face counts |
+
+---
+
+# v12 — reusable cloth, Sebastian Lague artist workflow
+
+Bruk inspected the v11 shirt beside the character and rejected it
+again: extraction alone still read as the same long, pinched coat
+with shoulder-pad yokes, box pockets, a hood lump and a flat inner
+tee slab. The missing part was not another loft. It was the rest of
+the artist's hand-finishing workflow.
+
+Reference watched for this iteration: Sebastian Lague, RPG E06
+"Clothes" (transcript supplied in the task brief). The artist steps
+that matter, in order:
+
+1. Select the body vertices/faces the garment region covers.
+2. `Shift+D` duplicate, `P` separate into a new garment object.
+3. Give the separated cloth its own material.
+4. `Alt+S` fatten along normals so cloth sits off the body.
+5. Smooth vertices — duplicated body topology is relaxed into cloth,
+   not left as a hard offset copy of the skin silhouette.
+6. Flatten the top ring (`S`, `Z`) so waist/neck/hem edges are level.
+7. Extrude the top ring and scale it inward, bridging cloth back
+   toward the body instead of leaving a floating open shell edge.
+8. Manually fix intersections where cloth and body fight: armpit,
+   shoulder, front/back, crotch. Ease is local there, not uniform.
+9. Weights are inherited from the body; only the brim is retargeted
+   by hand (hip weight 1.0 with leg weights around 0.2-0.3) so the
+   waistband/brim follows the pelvis instead of tearing with a leg.
+10. Add a shape key that shrinks the covered body under the clothes,
+    so remaining intersections disappear under the garment.
+
+Board reference for the inspected build: child in a red hoodie and
+shorts. The hoodie is hip-length, relaxed through the waist, sleeves
+rolled below the elbow, hood resting small and flat behind the neck;
+shorts end above the knee. It is not a coat, has no shoulder pads,
+no protruding box pockets, and the light inner tee has a shaped
+chest/waist rather than reading as a grey slab.
+
+## Gap table G77-G84 (v11 extraction vs artist cloth)
+
+| # | Gap | Root cause | v12 fix |
+|---|---|---|---|
+| G77 | Garment was a hard offset copy of skin | Extraction + uniform ease, no vertex smoothing | `cloth.laplacian_smooth`: duplicated verts relaxed over garment adjacency, boundary lightly pinned |
+| G78 | Open shell edges floated | No flattened ring, no inward rim bridge | Boundary loops detected; ring-like loops flattened on the garment axis; rim extruded inward to a skin bridge point |
+| G79 | Intersections fixed with loft lumps | Shoulder yoke/pocket boxes/hood ellipsoid dominated silhouette | Local ease bumps at armpit/shoulder/crotch/front/back; yoke and box pockets removed; hood smaller/flatter |
+| G80 | Coat length + pinched waist | Outer hem below hip; uniform ease preserved child waist pinch | Outer hem at hip; waist ease bump relaxes silhouette; opening narrowed |
+| G81 | Inner tee read as slab | Flat front, uniform ease, wide opening | Chest/waist-shaped ease + smoothing + narrower front opening |
+| G82 | Brim weights purely inherited | Waist/hem rim tore with nearest limb weights | Rim/brim weight retarget: hips 1.0, leg 0.25 on bottom brims; analogous anchored rims elsewhere |
+| G83 | Covered body still intersected cloth | Mask only hid covered skin | `ClothShrink` shape key shrinks covered skin inward, retained with inverted mask |
+| G84 | Cloth logic scattered in wardrobe/builder | Extraction contract and mesh finishing were separate ideas | New reusable `character_factory/cloth.py`: pure selection/fatten/smooth/flatten/rim/weights/shrink pipeline used by builder |
+
+Verification target: pure tests prove garment vertices start as skin
+vertices offset along normals and then smoothed, smoothing reduces
+curvature energy, flattened rim loops exist and extrude inward,
+brim weights are retargeted, and covered-body shrink moves only
+covered vertices inward. Blender visual gate remains Bruk's
+`--inspect-garments` child screenshot: shirt right, pants/shorts
+left, character centre.
