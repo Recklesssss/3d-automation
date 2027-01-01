@@ -7,6 +7,7 @@ builder that executes the plan step by step (blender_build.py).
 Low-poly faceted style by construction — no borrowed base mesh.
 """
 
+from character_factory.head import head_audit, head_planes
 from character_factory.measurements import (
     Measurements, measure, style_density, style_shading_policy)
 from character_factory.plan import PLAN, plan_as_text, validate_plan
@@ -18,7 +19,7 @@ from character_factory.wardrobe import Wardrobe, wardrobe_for
 
 __all__ = [
     "Measurements", "measure", "style_density",
-    "style_shading_policy",
+    "style_shading_policy", "head_planes", "head_audit",
     "PLAN", "plan_as_text", "validate_plan",
     "Wardrobe", "wardrobe_for",
     "MODULES", "compose_spec", "list_modules", "list_presets",
