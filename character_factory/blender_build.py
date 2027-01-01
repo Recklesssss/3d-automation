@@ -130,7 +130,7 @@ from character_factory.measurements import (detail_density,  # noqa: E402
 from character_factory.inspect_garments import (  # noqa: E402
     inspect_garment_plan, inspect_modifier_kept, parse_build_args)
 from character_factory.cloth import (  # noqa: E402
-    build_cloth_piece, cloth_audit, shrink_covered_points)
+    build_connected_cloth, cloth_audit, shrink_covered_points)
 from character_factory.plan import PLAN, validate_plan  # noqa: E402
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
@@ -147,6 +147,7 @@ from character_factory.wardrobe import (  # noqa: E402
     pocket_points,
     covered_skin_mask,
     garment_extraction_audit, garment_extraction_plan,
+    garment_layer_plan,
     garment_shell_audit, pose_stress_audit,
     skin_torso_rings, skin_torso_stations,
     torso_skin_weights_at, wardrobe_for)
@@ -1121,40 +1122,63 @@ def _skin_mesh_data(ctx, name):
     }
 
 
-def _extract_garment(ctx, piece, material):
-    """Build one garment by the reusable artist cloth pipeline.
+def _extract_connected_garment(ctx, layer):
+    """Build ONE sewn cloth mesh for a garment layer (v13).
 
-    cloth.build_cloth_piece does the literal steps on our own
-    skin meshes: select faces in the region, duplicate/separate,
-    Alt+S fatten along normals (local intersection ease), smooth
-    vertices, flatten rings, extrude rim inward to bridge to the
-    body, inherit weights and retarget brim weights. Here we
-    only assign material, Solidify thickness, and rig it. Fails
-    loudly on an empty selection -- no loft fallback.
+    cloth.build_connected_cloth duplicates the skin faces for
+    every piece in the layer (torso + sleeves, panels +
+    sleeves, pelvis + legs), welds shared skin verts, cuts the
+    armhole/leghole openings, bridges torso loop -> limb ring
+    with a quad strip, blends weights across the seam and
+    smooths across it -- so the shirt Bruk inspects is one
+    connected mesh, not a torso tube with separate arm tubes
+    stuck through it. Here we only assign material, Solidify
+    thickness, and rig it. Fails loudly on an empty selection
+    or a missing seam loop -- no separate-tube fallback.
     """
-    skin_meshes = {
-        source["object"]: _skin_mesh_data(ctx, source["object"])
-        for source in piece["sources"]}
-    cloth = build_cloth_piece(piece, skin_meshes, ctx["m"])
-    obj = make_custom_mesh(ctx, piece["name"], cloth["vertices"],
-                           cloth["faces"])
+    pieces = {name: _extraction_piece(ctx, name)
+              for name in layer["pieces"]}
+    skin_meshes = {}
+    for piece in pieces.values():
+        for source in piece["sources"]:
+            if source["object"] not in skin_meshes:
+                skin_meshes[source["object"]] = _skin_mesh_data(
+                    ctx, source["object"])
+    cloth = build_connected_cloth(
+        layer, pieces, skin_meshes, ctx["m"])
+    obj = make_custom_mesh(ctx, layer["name"],
+                           cloth["vertices"], cloth["faces"])
     _solidify(obj)
     plan_weights(ctx, obj, cloth["weights"])
     apply_rig(ctx, obj)
-    ctx["material_of"][obj.name] = material
+    ctx["material_of"][obj.name] = layer["material"]
     stats = dict(cloth["stats"])
-    stats["ease_m"] = piece["ease"]
-    stats["ease_profile"] = piece.get("ease_profile")
     # Back-compat keys for step-12 extraction gate/report.
     stats["faces"] = stats["source_faces"]
     stats["verts"] = stats["source_verts"]
-    ctx.setdefault("extracted_garments", {})[piece["name"]] = stats
-    print(f"    cloth {piece['name']}: {stats['source_faces']} "
-          f"skin faces duplicated, smoothed "
-          f"{stats['smooth_iterations']}x, rim "
-          f"{stats['rim_verts']} verts, flattened "
-          f"{stats['flattened_rings']}")
+    ctx.setdefault("extracted_garments", {})[layer["name"]] = stats
+    seams = ", ".join(
+        f"{seam['kind']}.{seam['side']} "
+        f"{seam['torso_loop_verts']}->{seam['limb_loop_verts']} "
+        f"bridge {seam['bridge_faces']}f"
+        for seam in stats["seams"])
+    print(f"    cloth {layer['name']}: ONE mesh, "
+          f"{stats['components']} component, "
+          f"{stats['source_faces']} skin faces duplicated, "
+          f"seams [{seams}], rim {stats['rim_verts']} verts")
     return obj
+
+
+def _garment_layer(ctx, name):
+    """The garment_layer_plan layer for an object name."""
+    if "layer_plan" not in ctx:
+        ctx["layer_plan"] = {
+            layer["name"]: layer
+            for layer in garment_layer_plan(ctx["m"])}
+    layer = ctx["layer_plan"].get(name)
+    if layer is None:
+        raise RuntimeError(f"no garment layer named {name}")
+    return layer
 
 
 def _extraction_piece(ctx, name):
@@ -1169,22 +1193,15 @@ def _extraction_piece(ctx, name):
     return piece
 
 
-def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
-            material):
-    """Sleeve EXTRACTED from the arm skin (v11).
+def _sleeve_stitch(ctx, side, sign, kind):
+    """Cuff stitch ring detail on the sewn sleeve (v13).
 
-    Duplicates UpperArm (+ Forearm past the elbow) faces from
-    the shoulder to the cuff fraction for `kind`, offset along
-    normals by sleeve ease, weights copied from the arm skin.
-    The shoulder cap faces are included, so the tube is closed
-    at the deltoid where it meets torso cloth; the
-    cuff opening is the region boundary fraction. r_top /
-    r_elbow / r_end / band_h now only size the stitch detail
-    ring (kept loft detail) -- the sleeve body is skin faces.
+    The sleeve body is part of the one-piece layer mesh
+    (_extract_connected_garment: armhole cut + quad-strip
+    bridge + seam smoothing); only this stitch ring remains a
+    separate detail loft, sized on the extracted surface.
     """
     m = ctx["m"]
-    obj = _extract_garment(
-        ctx, _extraction_piece(ctx, f"Sleeve.{side}"), material)
     if ctx["features"]["stitch_rows"]:
         # Stitch ring just above the sleeve hem/cuff (detail).
         sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
@@ -1218,23 +1235,16 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
                        if end_segment == "upper"
                        else f"forearm.{side}"): 1.0}] * 2,
                     len(stitch.data.vertices)))
-    return obj
 
 
-def _outer_panel(ctx, outer, side, sign):
-    """One open front panel EXTRACTED from torso skin (v11).
+def _lapel(ctx, outer, side, sign):
+    """Slim jacket lapel detail on the sewn outer layer (v13).
 
-    Duplicates this side's torso faces hem -> neckline at
-    jacket ease, excluding the front-opening wedge (faces not
-    selected = the V cut, inner tee shows through) and the
-    other half (back-centre seam where panels meet). Cloth
-    finishing (smooth/flatten/rim bridge) is cloth.py. Only a
-    jacket gets a slim lapel detail; hoodie/cardigan front edge
-    is the cloth rim itself, no loft band dominating it.
+    Panels + sleeves are one connected mesh (back-centre weld,
+    armhole bridges); only the lapel remains a detail strip.
+    Hoodie/cardigan front edge is the cloth rim itself.
     """
     m = ctx["m"]
-    _extract_garment(
-        ctx, _extraction_piece(ctx, f"OuterPanel.{side}"), "top")
     if outer.style != "jacket_tee":
         return
     start = 4
@@ -1385,11 +1395,12 @@ def _apply_covered_skin_mask(ctx):
 def step_07_top(ctx):
     m, top = ctx["m"], ctx["wardrobe"].top
     tee = top.inner
-    # Shirt body EXTRACTED from torso skin faces (v11): hem ->
-    # neckline region, normal-offset TEE_EASE, weights copied.
+    # Inner/only tee as ONE sewn mesh (v13): torso + sleeves
+    # extracted from skin faces, armholes cut, sleeve cap rings
+    # bridged to the torso cloth, seam smoothed. Under an
+    # outer layer the tee keeps its own short inner sleeves.
     tee_material = "inner_top" if top.outer else "top"
-    _extract_garment(ctx, _extraction_piece(ctx, "Tee"),
-                     tee_material)
+    _extract_connected_garment(ctx, _garment_layer(ctx, "Tee"))
     # Collar band: detail loft over the extracted neckline rim
     # (no skin faces above the neckline to duplicate; an artist
     # models the ribbed band separately too).
@@ -1409,20 +1420,19 @@ def step_07_top(ctx):
 
     if top.outer is None:
         for side, sign in (("L", 1), ("R", -1)):
-            _sleeve(ctx, side, sign, "short", tee.sleeve_radius_top,
-                    tee.sleeve_radius_hem, tee.sleeve_radius_hem,
-                    tee.sleeve_hem_band, "top")
+            _sleeve_stitch(ctx, side, sign, "short")
         print(f"    top_style=tee tucked={tee.tucked}")
         return
 
     outer = top.outer
+    # Outer layer as ONE sewn mesh (v13): panels welded at the
+    # back centre, sleeves bridged at both armholes.
+    _extract_connected_garment(ctx, _garment_layer(ctx, "Outer"))
     for side, sign in (("L", 1), ("R", -1)):
-        _outer_panel(ctx, outer, side, sign)
+        _lapel(ctx, outer, side, sign)
         kind = ("three_quarter" if outer.style == "cardigan"
                 else outer.sleeve_style)  # v9 full/rolled
-        _sleeve(ctx, side, sign, kind, outer.sleeve_radius_top,
-                outer.sleeve_radius_elbow, outer.sleeve_radius_cuff,
-                outer.cuff_band_height, "top")
+        _sleeve_stitch(ctx, side, sign, kind)
 
     # --- v8 outer detail: front-edge seam strips, zipper teeth
     # (jacket), buttons (cardigan), chest pocket, drawstrings.
@@ -1590,12 +1600,13 @@ def step_08_bottom(ctx):
               f"hem_z={bottom.hem_z:.3f}")
         return
 
-    # Jeans/shorts pelvis EXTRACTED from torso skin (v11):
-    # faces crotch -> waistband top (incl. torso bottom cap =
-    # crotch closure), normal-offset BOTTOM_EASE, weights
-    # copied. Waistband/belt/pockets below are detail lofts.
-    _extract_garment(ctx, _extraction_piece(ctx, "Bottom"),
-                     "bottom")
+    # Jeans/shorts as ONE sewn mesh (v13): pelvis + legs
+    # extracted from skin faces, legholes cut in the pelvis
+    # cloth, thigh cap rings bridged to it, knee junctions
+    # bridged, seams smoothed. Waistband/belt/pockets below
+    # are detail lofts on top of the one-piece pants.
+    _extract_connected_garment(
+        ctx, _garment_layer(ctx, "Bottom"))
     _band(ctx, "Waistband", bottom.waistband_z,
           bottom.waistband_top_z - bottom.waistband_z,
           bottom.waist.half_width + 0.001,
@@ -1680,14 +1691,10 @@ def step_08_bottom(ctx):
                     _detail(ctx, rivet.name, rivet, "metal", "hips")
 
     for side, sign in (("L", 1), ("R", -1)):
-        # Pants/shorts leg EXTRACTED from thigh (+ shin) skin
-        # faces (v11): hip -> hem fraction, normal-offset ease
-        # (KNEE_LEG_EASE near the knee), weights copied from
-        # the leg skin -- cloth and skin are the same topology,
-        # so knee flexion cannot shear them apart (frame_0632).
-        _extract_garment(
-            ctx, _extraction_piece(ctx, f"BottomLeg.{side}"),
-            "bottom")
+        # Leg stitch detail on the one-piece pants (v13); leg
+        # cloth itself is sewn into the Bottom mesh above, with
+        # KNEE_LEG_EASE at the knee so flexion cannot shear
+        # cloth from skin (frame_0632).
         if ctx["features"]["stitch_rows"]:
             # Outseam stitch + hem stitch ring (detail lofts
             # sized from the leg stations, on the extracted leg).
@@ -2441,7 +2448,7 @@ def step_12_validate(ctx):
         # covered-skin mask, pose stress clearances.
         "garment_shell": garment_shell_audit(m),
         # v11 true extraction: plan audit + actual duplicated
-        # skin-face counts recorded by _extract_garment.
+        # skin-face counts recorded by _extract_connected_garment.
         "garment_extraction": garment_extraction_audit(m),
         # v12 reusable cloth: artist steps + silhouette audit,
         # per-piece finishing stats, covered-body shrink verts.
@@ -2499,13 +2506,19 @@ def step_12_validate(ctx):
     report["covered_skin_mask_ok"] = mask_ok
     extraction = report["garment_extraction"]
     extracted = report["extracted_garments"]
+    # v13: extracted pieces are sewn into one mesh per layer;
+    # every layer present, single connected component, seam
+    # bridges built (armhole/leghole/elbow/knee).
     report["garment_extraction_ok"] = (
         extraction["weight_copy_diff"] == 0.0
-        and set(extracted) == set(extraction["piece_names"])
+        and set(extracted) == set(extraction["layer_names"])
         and all(info["faces"] > 0 and info["verts"] > 0
+                and info.get("components") == 1
+                and info.get("bridge_faces", 0) > 0
                 for info in extracted.values()))
-    # v12 cloth gate: every piece smoothed + rim-bridged,
-    # covered body shrunk, no yoke/box-pocket loft dominance.
+    # v12/v13 cloth gate: every layer smoothed + rim-bridged,
+    # seam weights continuous, seam curvature reduced by seam
+    # smoothing, covered body shrunk, no yoke/box pockets.
     report["cloth_ok"] = (
         bool(extracted)
         and all(info.get("rim_verts", 0) > 0
@@ -2513,6 +2526,11 @@ def step_12_validate(ctx):
                 and info.get("smooth_iterations", 0) > 0
                 and info.get("curvature_after", 1e9)
                 <= info.get("curvature_before", 0.0) * 1.01
+                and info.get("weight_step_max", 1e9) <= 0.30
+                and all(seam["bridge_faces"] > 0
+                        and seam["seam_curvature_after"]
+                        < seam["seam_curvature_before"]
+                        for seam in info.get("seams", ()))
                 for info in extracted.values())
         and bool(report["cloth_shrink_verts"])
         and not any("ShoulderYoke" in name
