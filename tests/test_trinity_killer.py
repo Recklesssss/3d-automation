@@ -32,7 +32,7 @@ class ShotPlanTests(unittest.TestCase):
     def test_vo_exact_scene_coverage_and_words(self):
         self.assertEqual(set(sp.VOICE_OVER), set(range(1, 9)))
         total = sum(sp.vo_word_count(s) for s in range(1, 9))
-        self.assertEqual(total, 158)
+        self.assertEqual(total, 169)
         for scene in range(1, 9):
             words = sum(s["vo_words"] for s in sp.SHOTS
                         if s["scene"] == scene)
@@ -40,7 +40,7 @@ class ShotPlanTests(unittest.TestCase):
 
     def test_runtime_and_pacing(self):
         runtime = sp.total_runtime_s()
-        self.assertTrue(65 <= runtime <= 80, runtime)
+        self.assertTrue(60 <= runtime <= 65, runtime)
         self.assertTrue(24 <= len(sp.SHOTS) <= 30)
         # New view at least every ~4.5 s; average ~2.6 s.
         durations = [sp.shot_duration_s(s) for s in sp.SHOTS]
@@ -271,7 +271,7 @@ class EmptyRenderFixTests(unittest.TestCase):
 
     def test_readme_produce_video_steps(self):
         for needle in ("git pull", "--stills", "RENDER CHECK",
-                       "still_s1_0029.png", "still_s8_2069.png",
+                       "still_s1_0018.png", "still_s8_1721.png",
                        "CAMERA CHECK", "no spikes",
                        "Material Preview", "Ctrl+F12", "--render-anim",
                        "frame_%04d.png", "vo.wav", "libx264",
@@ -489,7 +489,7 @@ class RenderPresetTests(unittest.TestCase):
     def test_readme_preview_and_resume_workflow(self):
         self.assertIn("--preview", self.readme)
         self.assertIn("frames_preview", self.readme)
-        self.assertIn("-s 151 -e 2238 --render-anim", self.readme)
+        self.assertIn("-s 151 -e 1860 --render-anim", self.readme)
         self.assertIn("do not re-render done frames",
                       self.readme.lower())
 
@@ -615,8 +615,8 @@ class WalkClothFaceTests(unittest.TestCase):
             sp.VOICE_OVER[1].startswith(
                 "You have been marked, and you know it."), True)
         total = sum(sp.vo_word_count(s) for s in range(1, 9))
-        self.assertTrue(150 <= total <= 165)
-        self.assertTrue(65 <= sp.total_runtime_s() <= 80)
+        self.assertTrue(160 <= total <= 175)
+        self.assertTrue(60 <= sp.total_runtime_s() <= 65)
 
 
 class WalkAxisTests(unittest.TestCase):
@@ -1030,3 +1030,71 @@ class WalkFacingAuditTests(unittest.TestCase):
         self.assertIn("GAIT LOCKED", self.source)
         with open(os.path.join(TK, "PRODUCTION_BIBLE.md")) as fh:
             self.assertIn("GAIT LOCKED", fh.read())
+
+
+class ActualAudioTimingTests(unittest.TestCase):
+    """Re-fit to Bruk's 60.23 s VO take (VO_TIMING.md)."""
+
+    def test_total_is_audio_plus_tail(self):
+        self.assertAlmostEqual(sp.AUDIO_DURATION_S, 60.23)
+        self.assertAlmostEqual(sp.TOTAL_RUNTIME_S, 62.0)
+        self.assertEqual(sp.timeline()[-1]["end_frame"], 1860)
+        self.assertTrue(60 <= sp.total_runtime_s() <= 65)
+
+    def test_scene_starts_from_gaps(self):
+        self.assertEqual(sp.SCENE_START_S,
+                         {1: 0.00, 2: 2.84, 3: 9.08, 4: 20.74,
+                          5: 29.26, 6: 35.61, 7: 45.45, 8: 51.93})
+        tl = sp.timeline()
+        for scene in range(1, 9):
+            first = next(e for e in tl if e["scene"] == scene)
+            self.assertEqual(
+                first["start_frame"],
+                round(sp.SCENE_START_S[scene] * sp.FPS) + 1, scene)
+
+    def test_hook_timing(self):
+        # Hook is the first caption, starts at 0, done by 2.15 s;
+        # scene 2 begins at 2.84 s.
+        start, end, scene, text = sp.CAPTION_LINES[0]
+        self.assertEqual((start, scene), (0.00, 1))
+        self.assertAlmostEqual(end, 2.15)
+        self.assertEqual(text,
+                         "You have been marked, and you know it.")
+        self.assertLessEqual(sp.timeline()[0]["duration_s"], 2.5)
+
+    def test_captions_srt_exists_and_ordered(self):
+        path = os.path.join(TK, "captions.srt")
+        self.assertTrue(os.path.exists(path))
+        with open(path) as fh:
+            srt = fh.read()
+        blocks = [b for b in srt.strip().split("\n\n") if b]
+        self.assertEqual(len(blocks), len(sp.CAPTION_LINES))
+        starts = []
+        for i, block in enumerate(blocks, 1):
+            lines = block.splitlines()
+            self.assertEqual(int(lines[0]), i)
+            self.assertIn(" --> ", lines[1])
+            starts.append(lines[1].split(" --> ")[0])
+            self.assertIn(sp.CAPTION_LINES[i - 1][3], block)
+        self.assertEqual(starts, sorted(starts))
+        caps = sp.CAPTION_LINES
+        self.assertTrue(all(caps[i][1] <= caps[i + 1][0]
+                            for i in range(len(caps) - 1)))
+        self.assertLessEqual(caps[-1][1], sp.AUDIO_DURATION_S)
+
+    def test_walk_speeds_sane_at_new_timing(self):
+        # GAIT LOCKED: only verify speeds; blocking unchanged.
+        # (shot, distance m) from build_scenes apply_walk calls.
+        import math
+        tl = {e["index"]: e for e in sp.timeline()}
+        walks = [(5, math.hypot(1.4, 1.7)),
+                 (6, math.hypot(1.35, 1.45)),
+                 (8, math.hypot(2.25, 1.05)),
+                 (8, math.hypot(2.0, 1.95)),
+                 (9, math.hypot(3.5, 0.4)),
+                 (9, math.hypot(4.75, 1.2))]
+        for shot, dist in walks:
+            e = tl[shot]
+            dur = (e["end_frame"] - e["start_frame"]) / sp.FPS
+            speed = dist / dur
+            self.assertTrue(0.8 <= speed <= 1.6, (shot, speed))
