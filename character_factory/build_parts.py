@@ -455,61 +455,38 @@ def step_02_body(ctx):
 
 
 def _board_head_mesh(ctx):
-    """Bone-first board head (v19, character_factory/head.py).
+    """Board head v21: subdivided cube + proportional pulls.
 
-    Rings of named bone landmarks (temple flat, brow shelf,
-    recessed socket, cheekbone turn, muzzle barrel, masseter,
-    posterior jaw angle, chin box) -- NOT a superellipse section
-    loft. A section loft is a front silhouette extruded through
-    depth: one width/depth per height can never put the jaw
-    width at the back, recess the socket behind the brow, or
-    shave the temple flat while the cheekbone turns forward.
-    Front is -Y. Crown ring top sits exactly at z_crown.
+    Lague method, literal (character_factory/head.py): new
+    cube -> Catmull-Clark subdiv applied twice (98-vert cage)
+    -> front/side planes flattened -> mirrored proportional-
+    editing drags (jaw, chin, cheekbone, brow, socket,
+    forehead, muzzle) -> one more subdiv pass -> bounds
+    normalised to the measured head box. No rings/lofts:
+    v18-v20 ring heads read as stacked blocks in Bruk's
+    screenshots however many stations they had. Smooth-by-
+    angle shading (step 11 policy) softens the subdiv facets.
     """
     m = ctx["m"]
     plan = head_planes(m)
-    verts, faces, rings = [], [], []
-    for ring in plan["rings"]:
-        idx = []
-        for point in ring["points"]:
-            idx.append(len(verts))
-            verts.append(point)
-        rings.append(idx)
-    sides = len(rings[0])
-    for r in range(len(rings) - 1):
-        for i in range(sides):
-            j = (i + 1) % sides
-            faces.append((rings[r][i], rings[r][j],
-                          rings[r + 1][j], rings[r + 1][i]))
-    # Jaw underside cap: fan under the chin box, centre tucked
-    # back under the jaw so the underside plane reads from below.
-    c = len(verts)
-    verts.append((0, m.head_depth * 0.02,
-                  m.z_chin - m.head_height * 0.012))
-    for i in range(sides):
-        faces.append((c, rings[0][(i + 1) % sides], rings[0][i]))
-    obj = make_custom_mesh(ctx, "Head", verts, faces)
-    # Weights by bone ring: chin/jaw rings ride the jaw bone,
-    # muzzle blends, cranium/face planes ride the head bone.
-    jaw_weight = {"chin_box": 0.55, "chin_top": 0.52,
-                  "jaw_body": 0.46, "jaw_angle": 0.40,
-                  "muzzle_low": 0.26, "muzzle": 0.18,
-                  "cheek_hollow": 0.08}
-    weights = []
-    for ring in plan["rings"]:
-        w = jaw_weight.get(ring["name"], 0.0)
-        weights.append({"head": 1.0 - w, "jaw": w} if w
-                       else {"head": 1.0})
-    plan_weights(ctx, obj, ring_weights(rings, weights, len(verts)))
+    obj = make_custom_mesh(ctx, "Head", plan["verts"],
+                           plan["faces"])
+    weights = [{"head": 1.0 - w, "jaw": w} if w else {"head": 1.0}
+               for w in plan["jaw_weights"]]
+    plan_weights(ctx, obj, weights)
     ctx["material_of"]["Head"] = "skin"
+    print(f"    head: subdivided cube cage "
+          f"{plan['cage_vertex_count']}v -> "
+          f"{plan['vertex_count']}v/{plan['face_count']}f, "
+          f"pulls {','.join(plan['pulls'])}")
     return obj
 
 
 def _head_mesh(ctx):
     """Head with real planes (v4 G20): shaped superellipse sections.
 
-    Board mode delegates to the bone-first construction above
-    (v19); the section loft below is the smooth legacy head,
+    Board mode delegates to the subdivided-cube construction
+    above (v21); the section loft below is the smooth legacy head,
     unchanged. Each level: (z fraction above chin, half-width,
     half-depth, front y-shift). Widths come from measured
     cheek/jaw/head dims; the superellipse exponent flattens the
@@ -586,16 +563,16 @@ def _head_mesh(ctx):
     return obj
 
 
-def _face_front_y(m, z_frac):
-    """Face-plane y at a head-height fraction (front -Y).
+def _face_front_y(m, z_frac, x=0.0):
+    """Face-surface y at a head-height fraction (front -Y).
 
-    Board mode seats features on the BONE front profile (socket
-    recessed behind the brow shelf, muzzle barrel, chin box --
-    head.front_y_at), so eyes/brows/nose/mouth inherit the
-    skeleton. Smooth legacy keeps its section-loft profile.
+    Board mode SAMPLES the deformed subdiv-cube mesh at the
+    feature's own x (head.front_y_at ray cast), so eyes sit
+    in the socket dent and brows on the shelf the pulls made.
+    Smooth legacy keeps its section-loft profile.
     """
     if m.style_mode == "board":
-        return front_y_at(m, z_frac)
+        return front_y_at(m, z_frac, x)
     # Matches _head_mesh depth profile at the feature heights.
     depth_scale = 0.80 + 0.20 * min(1.0, z_frac / 0.63)
     return -m.head_depth / 2 * depth_scale
@@ -605,7 +582,7 @@ def step_03_head_face(ctx):
     m = ctx["m"]
     _head_mesh(ctx)
     hh = m.head_height
-    eye_front_y = _face_front_y(m, 0.53)
+    eye_front_y = _face_front_y(m, 0.53, m.eye_center_x)
     brow_raise = m.brow_height_offset * hh
 
     for side, sign in (("L", 1), ("R", -1)):
@@ -684,7 +661,7 @@ def step_03_head_face(ctx):
 
         # --- Brow (G29): thick tapered wedge close above the eye,
         # resting slope (inner high, outer low) + expression angle.
-        brow_y = _face_front_y(m, 0.605) - 0.002
+        brow_y = _face_front_y(m, 0.605, m.eye_center_x) - 0.002
         inner_dz = math.tan(math.radians(
             m.brow_angle_deg + m.brow_base_angle_deg)) * m.brow_width * 0.5
         brow, brow_rings = tapered_tube(ctx, f"Brow.{side}", [
@@ -708,9 +685,9 @@ def step_03_head_face(ctx):
         ctx["material_of"][brow.name] = "hair"
 
         # --- Ear (G33): smaller, tucked against skull, shaped.
-        # v19 board: ear seats on the TEMPLE PLANE (bone landmark),
-        # which is narrower than head_width/2 on oval/long faces;
-        # legacy x would float the ear off the shaved cranium side.
+        # v21 board: ear seats on the deformed mesh's temple
+        # landmark, narrower than head_width/2; legacy x would
+        # float the ear off the subdiv blob's side.
         if m.style_mode == "board":
             temple_x = head_planes(m)["landmarks"]["temple_mid"][0]
             ear_cx = temple_x - 0.004
