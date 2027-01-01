@@ -73,6 +73,16 @@ _HEAD_UNITS_STYLIZED = (
     (12.0, 6.25), (14.0, 6.55), (18.0, 6.8),
 )
 OUTER_SLEEVE_STYLES = ("full", "rolled")  # board jacket: rolled 3/4
+# v18 STYLE_PLAN (REFERENCE S1/S7): style_mode is THE style switch.
+# "board" = low segment counts + flat-shaded planes (the board
+# look); "smooth" = v8/v9 dense smooth-shaded legacy (default, so
+# Trinity/existing specs never change silently). Character presets
+# opt into board. Board proportions: head ~1/7 of height (adult).
+STYLE_MODES = ("smooth", "board")
+_HEAD_UNITS_BOARD = (
+    (4.0, 4.8), (6.0, 5.3), (8.0, 5.8), (10.0, 6.2),
+    (12.0, 6.5), (14.0, 6.8), (18.0, 7.0),
+)
 # Mobility module slot (Bruk lineup: wheelchair man, cane woman).
 # Pose + prop only (mobility.py); gait/hand geometry locked.
 MOBILITY_STYLES = ("none", "wheelchair", "cane")
@@ -352,6 +362,51 @@ def shading_policy(level: str) -> dict:
     return dict(SHADING_POLICY[level])
 
 
+# v18 S2: board density -- counted off the board silhouette
+# (shirt ~5-6 planes across, sleeves/legs ~6-8 around, hair
+# ~10-14 front facets). Overrides detail_level in board mode:
+# detail_level=high must NOT resurrect 32-side smooth tubes.
+BOARD_DENSITY = dict(
+    torso_sides=14, garment_sides=14, head_sides=12,
+    limb_sides=10, hair_sides=12, hair_rings=5,
+    panel_cols=7, tube_sides=6, ellipsoid_segments=10,
+    ellipsoid_rings=6, ring_subdiv=1, head_subdiv=1,
+    smooth_angle_deg=12.0, hair_grooves=0,
+    stitch_strips=0, lace_pairs=0, face_detail=0)
+
+
+def style_density(m) -> dict:
+    """Density for a measured character (style_mode wins)."""
+    if m.style_mode == "board":
+        return dict(BOARD_DENSITY)
+    return detail_density(m.detail_level)
+
+
+def style_shading_policy(m) -> dict:
+    """v18 S3: board = flat shading, value steps AT edges.
+
+    use_smooth False on every polygon and NO smooth-by-angle op
+    (the op would re-smooth the facets away). Smooth mode keeps
+    the v9 policy exactly.
+    """
+    if m.style_mode == "board":
+        return dict(use_smooth=False, weighted_normal=False,
+                    clear_custom_normals=True,
+                    smooth_by_angle_deg=None, box_flat=True,
+                    flat=True)
+    policy = shading_policy(m.detail_level)
+    policy["flat"] = False
+    return policy
+
+
+def cloth_smooth_iterations(m) -> dict:
+    """v18 S4: board cloth keeps its planes (piece 1, seam 2);
+    smooth legacy keeps artist smoothing (piece 3, seam 6)."""
+    if m.style_mode == "board":
+        return {"piece": 1, "seam": 2}
+    return {"piece": 3, "seam": 6}
+
+
 def rig_queue_action(has_armature: bool, already_pending: bool,
                      already_rigged: bool) -> str:
     """v9.1 deferred-rig decision (pure; builder applies it).
@@ -564,6 +619,7 @@ class Measurements:
     tucked_top: bool            # v7: tee ends inside waistband
     skirt_length: str           # v7: knee/midi/long (skirt only)
     detail_level: str           # v8: low/medium/high density+detail
+    style_mode: str             # v18: board (flat facets) / smooth
     proportion_style: str       # v9: realistic 7.5 / stylized 6.8 heads
     outer_sleeve: str           # v9: full / rolled (board jacket)
     mobility: str               # none / wheelchair / cane (module)
@@ -720,6 +776,7 @@ def measure(spec: dict) -> Measurements:
     bottom_style = _choice("bottom_style", "jeans", BOTTOM_STYLES)
     skirt_length = _choice("skirt_length", "midi", SKIRT_LENGTHS)
     detail_level = _choice("detail_level", "medium", DETAIL_LEVELS)
+    style_mode = _choice("style_mode", "smooth", STYLE_MODES)
     proportion_style = _choice("proportion_style", "realistic",
                                PROPORTION_STYLES)
     outer_sleeve = _choice("outer_sleeve", "full", OUTER_SLEEVE_STYLES)
@@ -753,7 +810,8 @@ def measure(spec: dict) -> Measurements:
 
     # --- Head: head-unit system. --------------------------------------
     head_units = _interp_table(
-        _HEAD_UNITS_STYLIZED if proportion_style == "stylized"
+        _HEAD_UNITS_BOARD if style_mode == "board"
+        else _HEAD_UNITS_STYLIZED if proportion_style == "stylized"
         else _HEAD_UNITS_TABLE, age)
     head_height = height / head_units * overrides.get("head_scale", 1.0)
     # Male heads are marginally wider relative to height.
@@ -886,7 +944,8 @@ def measure(spec: dict) -> Measurements:
         accessory=accessory, expression=expression,
         top_style=top_style, bottom_style=bottom_style,
         tucked_top=tucked_top, skirt_length=skirt_length,
-        detail_level=detail_level, proportion_style=proportion_style,
+        detail_level=detail_level, style_mode=style_mode,
+        proportion_style=proportion_style,
         outer_sleeve=outer_sleeve, mobility=mobility,
         face_type=face_type, nose_type=nose_type,
         brow_type=brow_type, eye_type=eye_type,
