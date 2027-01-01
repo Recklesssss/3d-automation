@@ -371,12 +371,14 @@ def shading_policy(level: str) -> dict:
 # with soft value steps: more sides everywhere (torso/garment
 # 18, head 18 stations, limbs 12, hair 18x7) and smooth-by-
 # angle ~55deg so planes read without hard Lego edges.
+# v22: hair drops to 12x5 -- v21 18x7 + smooth-by-angle read
+# as a smooth helmet; board hair is a few large flat facets.
 BOARD_DENSITY = dict(
     torso_sides=18, garment_sides=18, head_sides=18,
-    limb_sides=12, hair_sides=18, hair_rings=7,
+    limb_sides=12, hair_sides=12, hair_rings=5,
     panel_cols=9, tube_sides=8, ellipsoid_segments=14,
     ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
-    smooth_angle_deg=55.0, hair_grooves=3,
+    smooth_angle_deg=55.0, hair_grooves=2,
     stitch_strips=1, lace_pairs=2, face_detail=1)
 
 
@@ -398,14 +400,21 @@ def style_shading_policy(m) -> dict:
     Smooth mode keeps the v9 policy exactly.
     """
     if m.style_mode == "board":
+        # v22: head + hair FLAT-shaded only (board facets);
+        # body/cloth keep smooth-by-angle soft steps. v21
+        # smoothed everything and the head/hair read as a
+        # smooth blob/helmet in Bruk's screenshot.
         return dict(use_smooth=True, weighted_normal=False,
                     clear_custom_normals=True,
                     smooth_by_angle_deg=BOARD_DENSITY[
                         "smooth_angle_deg"],
-                    box_flat=True, flat=False, board=True)
+                    box_flat=True, flat=False, board=True,
+                    flat_objects=("Head", "Hair", "Bun",
+                                  "Ponytail", "FacialHair"))
     policy = shading_policy(m.detail_level)
     policy["flat"] = False
     policy["board"] = False
+    policy["flat_objects"] = ()
     return policy
 
 
@@ -898,9 +907,11 @@ def measure(spec: dict) -> Measurements:
     # smooth legacy/Trinity keep v9 numbers untouched.
     _board = style_mode == "board"
     _f_mouth = 0.93 if _board else 1.0    # ~0.40 x head width
-    _f_nose = 0.84 if _board else 1.0     # ~0.20 x head width
-    _f_brow_w = 0.86 if _board else 1.0
-    _f_brow_t = 0.72 if _board else 1.0
+    # v22: v21 nose read as a narrow wedge, brows thin --
+    # board nose base ~0.24x head, brows thick straight bars.
+    _f_nose = 1.02 if _board else 1.0     # ~0.24 x head width
+    _f_brow_w = 0.98 if _board else 1.0
+    _f_brow_t = 0.95 if _board else 1.0
     _f_eye_w = 0.90 if _board else 1.0
     _f_eye_h = 1.10 if _board else 1.0    # almond, not diamond
     _f_chin = 0.80 if _board else 1.0
