@@ -7,7 +7,7 @@ This bible is the research + judgment layer Bruk asked for: what
 makes this specific video work, and how every choice is executed.
 
 **Deliverable shape:** one `.blend`, one timeline, 27 shots,
-**74.6 s at 30 fps**, vertical **1080×1920** primary (Shorts /
+**62.0 s at 30 fps** (60.23 s actual VO + 1.77 s tail, VO_TIMING.md), vertical **1080×1920** primary (Shorts /
 Reels / TikTok), `--horizontal` rebuilds at 1920×1080 with the
 same shots. Render the timeline and the edit cuts itself
 (camera-bound markers).
@@ -46,12 +46,11 @@ hands. If he ever looks like a villain, the scene is broken.
   camera effectively never stops; no subscribe ask; music sits
   ~19 LU under the voice; 35–50 s performs best, longer works
   when every scene is a pattern interrupt.
-- Our VO is **158 words**. At a slightly slower, more unsettling
-  **2.6 wps** that is 58 s of speech; with deliberate holds the
-  plan lands at **74.6 s** — longer than the median, justified
-  because this is a story with 8 pattern interrupts, not a fact
-  video. Cutting words would break the script; rushing delivery
-  would break the tone. Holds are where dread lives.
+- Our VO is **169 words as spoken**; Bruk's actual take runs
+  **60.23 s** and picture timing is re-fit to it (62.0 s with
+  tail hold/fade, VO_TIMING.md) — longer than the median,
+  justified because this is a story with 8 pattern interrupts,
+  not a fact video. Holds are where dread lives.
 - Hook: shot 1 is an ECU face in darkness with the line "You
   have been marked" inside 2.3 s — subject + threat + second
   person, before any title card. No intro, no logo.
@@ -201,7 +200,7 @@ Eevee, 1080×1920 (or 1920×1080), 30 fps, AgX, DOF on,
 compositor glare/bloom, PNG sequence to `frames/frame_####`.
 Gate first: `--stills` renders ONE still per scene (8 stills,
 mid-shot frames 35/173/476/799/1074/1453/1634/1999) — all 8
-must pass before committing to 2,238 frames. Camera distances
+must pass before committing to 1,860 frames. Camera distances
 are derived from `shot_plan.FRAMING` (subject height + fill of
 frame height, vertical sensor fit: frame height = d·24/lens);
 f-stop ≥ 4 everywhere, focus on the subject target (eyes for
@@ -263,7 +262,7 @@ ECU/CU).
   colored side art. Foundation: Arthur silhouette at edge,
   dusk sky bands, grey noise concrete, rebar grid, props
   (wheelbarrow, mixer, planks, cones).
-- Script rewritten (SCRIPT.md): 158 words, 74.6 s, 2238 frames,
+- Script rewritten (SCRIPT.md): 169 words as spoken, 62.0 s, 1860 frames,
   hook verbatim, boy-first = Arthur reveal, loopable ending.
   Gate remains: 8 scene stills before full render. Note final
   frames rendered before this round (~150) are from the old
