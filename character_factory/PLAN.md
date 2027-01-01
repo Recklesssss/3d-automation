@@ -447,3 +447,11 @@ _solidify() one thickness, covered-skin Mask modifiers.
 clearance/weight/mask violations. 5. GarmentShellTests + docs.
 Exit: 164 tests pass; Bruk rebuilds and screenshots arms-down
 close-up + full body (mask/shell visual gate).
+
+## v10.1 — covered-skin mask inversion fix
+
+Entry: Bruk v10 screenshot — grey-cone forearms, missing
+shins. Mask modifier shows its vertex group by default; group
+= covered skin, so invert_vertex_group must be True.
+covered_skin_mask_audit pins keep-rings + exposed limb lengths;
+step 12 gates. Exit: 165 tests; Bruk rebuild full-body shot.
