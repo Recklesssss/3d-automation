@@ -276,3 +276,17 @@ Final VO is in `SCRIPT.md` (158 words, hook verbatim:
 Google AI Studio + voice direction are there. If Bruk sends an
 audio file instead, save it as `build_output/trinity_killer/vo.wav`
 and timing will be re-fit to its actual duration.
+
+## Walk fix (frame_0429)
+
+Bruk: smoothness/idea right, animation wrong (legs crossed,
+stiff arms, knee skin hole, glasses offset in profile). Causes:
+walk facing angles were sign-flipped vs travel direction
+(sideways walk), and gait pose-bone resets decomposed children
+against stale parent matrices. Fixed: facing derived from
+travel (`facing_deg_for_direction`, east = +90), pre-turns
+before exit walks, lateral-axis swing quaternion helpers with
+per-bone depsgraph updates, chest counter-yaw/roll + bent
+elbows, knee bend ease in pants stations, glasses temple arms
+angled out to the ears. Rebuild + preview; check a mid-walk
+frame from shot 6 (Arthur approach) before any final render.
