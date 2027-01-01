@@ -84,7 +84,7 @@ class BoneHeadTests(unittest.TestCase):
             rings = {r["name"]: r["points"]
                      for r in head_planes(m)["rings"]}
             for ring in ("socket", "brow_ridge"):
-                xs = [rings[ring][i][0] for i in (2, 3, 4)]
+                xs = [rings[ring][i][0] for i in (4, 5, 6)]
                 self.assertEqual(max(xs) - min(xs), 0.0,
                                  (face, ring))
 
@@ -144,17 +144,17 @@ class BoneHeadTests(unittest.TestCase):
             m = measure(load_preset(name)["spec"])
             plan = head_planes(m)
             rings = plan["rings"]
-            self.assertEqual(len(STATIONS), 12)
+            self.assertEqual(len(STATIONS), 18)
             zs = [r["z"] for r in rings]
             self.assertEqual(zs, sorted(zs), name)
             self.assertAlmostEqual(zs[0], m.z_chin, places=9)
             self.assertAlmostEqual(zs[-1], m.z_crown, places=9)
             for ring in rings:
-                self.assertEqual(len(ring["points"]), 12, name)
+                self.assertEqual(len(ring["points"]), 18, name)
                 # Symmetric skeleton: mirror stations match.
                 pts = ring["points"]
-                for a, b in ((1, 11), (2, 10), (3, 9), (4, 8),
-                             (5, 7)):
+                for a, b in ((1, 17), (2, 16), (3, 15), (4, 14),
+                             (5, 13), (6, 12), (7, 11), (8, 10)):
                     self.assertAlmostEqual(pts[a][0], -pts[b][0],
                                            places=12)
                     self.assertAlmostEqual(pts[a][1], pts[b][1],
@@ -180,6 +180,46 @@ class BoneHeadTests(unittest.TestCase):
         self.assertNotAlmostEqual(
             glasses_layout(smooth)["face_front_y"],
             lay["face_front_y"], places=3)
+
+    def test_v20_more_sides_diagonal_jaw_small_chin(self):
+        # Bruk screenshots: 12x11 + flat = Lego slab chin /
+        # vertical jaw wall / flat front wall.
+        m = _board("square")
+        plan = head_planes(m)
+        self.assertEqual(len(plan["rings"]), 15)
+        self.assertEqual(head_audit(m)["stations_per_ring"], 18)
+        rings = {r["name"]: r["points"] for r in plan["rings"]}
+        # Chin box narrow vs jaw angle (not a slab).
+        chin_w = max(abs(x) for x, _y, _z in rings["chin_box"]
+                     if abs(x) < m.head_width * 0.3)
+        self.assertLess(chin_w,
+                        head_audit(m)["jaw_angle_half_width"] * 0.75)
+        self.assertLess(m.chin_half_width,
+                        m.jaw_half_width * 0.62)
+        # Jaw diagonal: angle higher + wider + further back
+        # than chin; jaw_body sits between on the diagonal.
+        lm = plan["landmarks"]
+        self.assertGreater(lm["jaw_angle"][2], m.z_chin
+                           + m.head_height * 0.12)
+        body = rings["jaw_body"]
+        self.assertLess(max(x for x, _y, _z in body),
+                        lm["jaw_angle"][0])
+        # Front wall broken: front_inner/edge/oblique step back
+        # in stages at cheekbone height.
+        cheek = rings["cheekbone"]
+        self.assertLess(cheek[0][1], cheek[1][1])
+        self.assertLess(cheek[1][1], cheek[2][1])
+        self.assertLess(cheek[2][1], cheek[3][1])
+        # Board feature proportions: mouth ~40% face width,
+        # nose narrower, brows thinner than v9 bold ratios.
+        self.assertAlmostEqual(m.mouth_width / m.head_width,
+                               0.40, places=2)
+        self.assertLess(m.nose_width / m.head_width, 0.22)
+        self.assertLess(m.brow_thickness / m.head_height, 0.06)
+        # Side profile steps: lips forward of chin, forehead
+        # behind brow (slope), socket behind brow.
+        self.assertLess(lm["muzzle"][1], lm["chin"][1])
+        self.assertGreater(lm["forehead"][1], lm["brow_shelf"][1])
 
     def test_builder_wiring_and_smooth_legacy_kept(self):
         with open(os.path.join(ROOT, "character_factory",
