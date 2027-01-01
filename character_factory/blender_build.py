@@ -112,8 +112,9 @@ from character_factory.wardrobe import (  # noqa: E402
     CLOTH_THICKNESS, FOREARM_PROFILE, NOSTRIL_PROJECTION_RATIO,
     NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO, SHOULDER_CAP_OVERLAP,
     SHOULDER_CAP_RISE_RATIO, UPPER_ARM_PROFILE, belt_visible,
-    detail_features, hair_surface_points, outer_collar_points,
-    pocket_points, sleeve_stations, wardrobe_for)
+    detail_features, glasses_layout, hair_surface_points,
+    outer_collar_points, pants_leg_stations, pocket_points,
+    sleeve_stations, wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
 # v9 G57: a stray module-level _density(ctx) assignment here
@@ -1563,27 +1564,19 @@ def step_08_bottom(ctx):
                        {f"thigh.{side}": 1.0},
                        {f"thigh.{side}": 1.0},
                        {f"thigh.{side}": 1.0}]
-        else:  # jeans: taper thigh->knee->calf->cuff
-            hem = (ankle[0], ankle[1], bottom.hem_z)
-            cuff_top = (ankle[0], ankle[1],
-                        bottom.hem_z + bottom.cuff_height)
-            calf = lerp_point(knee, ankle, 0.28)
-            points = [(top, bottom.thigh_radius),
-                      (lerp_point(hip, knee, 0.42),
-                       bottom.thigh_radius),
-                      (lerp_point(hip, knee, 0.82),
-                       bottom.knee_radius * 1.12),
-                      (knee, bottom.knee_radius),
-                      (calf, bottom.calf_radius),
-                      (cuff_top, bottom.ankle_radius),
-                      (hem, bottom.cuff_radius)]
-            weights = [{f"thigh.{side}": 0.8, "hips": 0.2},
-                       {f"thigh.{side}": 1.0},
-                       {f"thigh.{side}": 1.0},
-                       {f"thigh.{side}": 0.5, f"shin.{side}": 0.5},
-                       {f"shin.{side}": 1.0},
-                       {f"shin.{side}": 1.0},
-                       {f"shin.{side}": 1.0}]
+        else:  # jeans: stations from wardrobe.pants_leg_stations
+            # (knee bend ease + gradual weight blend; frame_0429
+            # skin hole at the knee was plain LEG_EASE + an abrupt
+            # 0.5/0.5 weight step at the joint ring).
+            stations = pants_leg_stations(m, bottom)
+            bone_of = {"thigh": f"thigh.{side}",
+                       "shin": f"shin.{side}", "hips": "hips"}
+            points = [((sign * st["point"][0], st["point"][1],
+                        st["point"][2]), st["radius"])
+                      for st in stations]
+            weights = [{bone_of[k]: w
+                        for k, w in st["weights"].items()}
+                       for st in stations]
         obj, ring_idx = make_loft(ctx, f"BottomLeg.{side}",
                                   limb_sections(points),
                                   _density(ctx)["garment_sides"],
@@ -1869,27 +1862,39 @@ def _facial_hair(ctx):
 def _accessory(ctx):
     m = ctx["m"]
     if m.accessory == "glasses":
-        eye_y = _face_front_y(m, 0.53) - 0.016
+        # Layout from wardrobe.glasses_layout (frame_0429: temple
+        # arm ran inside the head silhouette and the frame floated
+        # 16mm off the face in profile). Temple is now an angled
+        # tube from lens outer edge out to the ear.
+        lay = glasses_layout(m)
+        eye_y = lay["eye_y"]
+        rw, rh, bar = (lay["lens_half_width"],
+                       lay["lens_half_height"], 0.005)
         for side, sign in (("L", 1), ("R", -1)):
             ex = sign * m.eye_center_x
-            rw, rh, bar = m.eye_width * 0.68, m.eye_height * 0.80, 0.005
             for label, center, size in (
                     ("Top", (ex, eye_y, m.eye_z + rh), (rw * 2, bar, bar)),
                     ("Bottom", (ex, eye_y, m.eye_z - rh), (rw * 2, bar, bar)),
                     ("Inner", (ex - sign * rw, eye_y, m.eye_z), (bar, bar, rh * 2)),
-                    ("Outer", (ex + sign * rw, eye_y, m.eye_z), (bar, bar, rh * 2)),
-                    # Temple arm back to the ear.
-                    ("Temple", (ex + sign * rw, eye_y + m.head_depth * 0.26,
-                                m.eye_z + rh * 0.55),
-                     (bar, m.head_depth * 0.52, bar))):
+                    ("Outer", (ex + sign * rw, eye_y, m.eye_z), (bar, bar, rh * 2))):
                 part = make_box(ctx, f"Glasses{label}.{side}", center, size)
                 plan_weights(ctx, part, uniform_weights(part, "head"))
                 apply_rig(ctx, part)
                 ctx["material_of"][part.name] = "glasses"
+            temple_pts = [((sign * x, y, z), bar * 0.55, bar * 0.55)
+                          for x, y, z in lay["temple_points"]]
+            temple, temple_rings = tapered_tube(
+                ctx, f"GlassesTemple.{side}", temple_pts,
+                Vector((1, 0, 0)), Vector((0, 0, 1)))
+            plan_weights(ctx, temple, ring_weights(
+                temple_rings, [{"head": 1.0}] * len(temple_pts),
+                len(temple.data.vertices)))
+            apply_rig(ctx, temple)
+            ctx["material_of"][temple.name] = "glasses"
         bridge = make_box(
             ctx, "GlassesBridge",
-            (0, eye_y, m.eye_z + m.eye_height * 0.55),
-            (m.eye_center_x * 0.9, 0.005, 0.005))
+            (0, eye_y, lay["bridge_z"]),
+            (lay["bridge_width"], 0.005, 0.005))
         plan_weights(ctx, bridge, uniform_weights(bridge, "head"))
         apply_rig(ctx, bridge)
         ctx["material_of"]["GlassesBridge"] = "glasses"
