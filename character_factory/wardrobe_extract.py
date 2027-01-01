@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from character_factory.measurements import (
-    Measurements, detail_density)
+    Measurements, style_density)
 from character_factory.wardrobe_core import *  # noqa: F401,F403
 from character_factory.wardrobe_garments import *  # noqa: F401,F403
 
@@ -823,7 +823,7 @@ def hair_spec(m: Measurements) -> HairSpec:
         sideburn_length=hh * max(0.0, side_z - burn_z),
         back_drop=hh * max(0.0, side_z - back_z),
         width_ratio=params["width"],
-        sides=detail_density(m.detail_level)["hair_sides"],
+        sides=style_density(m)["hair_sides"],  # v18 board hair
     )
 
 
