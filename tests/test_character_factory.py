@@ -1322,5 +1322,119 @@ class V91RigOrderTests(unittest.TestCase):
                       src)
 
 
+class ShoulderCoverageTests(unittest.TestCase):
+    """frame_0001: cap peaked + skin shoulder blades between
+    collar and sleeve in relaxed pose. Audit every top style x
+    adult/child/female: cap coverage of the shoulder landmark,
+    overlap, slope/height, clearance, yoke bridge, anchoring."""
+
+    BODIES = (
+        {"gender": 1.0, "age_years": 35, "height_m": 1.78},
+        {"gender": 1.0, "age_years": 10, "height_m": 1.38},
+        {"gender": 0.0, "age_years": 30, "height_m": 1.65},
+        {"gender": 0.0, "age_years": 10, "height_m": 1.35},
+        {"gender": 1.0, "age_years": 68, "height_m": 1.70},
+    )
+
+    def test_all_styles_all_bodies_coverage(self):
+        from character_factory import wardrobe as wd
+        for body in self.BODIES:
+            for style in TOP_STYLES:
+                m = measure({**body, "top_style": style})
+                w = wardrobe_for(m)
+                audit = wd.shoulder_coverage_audit(m)
+                label = (body, style)
+                # Overlap: >= 60mm and >= 1.5 arm radii, cap
+                # centre medial to the torso shoulder ring edge.
+                self.assertGreaterEqual(audit["cap_overlap_m"],
+                                        0.060, label)
+                self.assertGreaterEqual(
+                    audit["cap_overlap_arm_radii"], 1.50, label)
+                cap_centre_x = (m.joint_shoulder[0]
+                                - audit["cap_overlap_m"])
+                self.assertLess(
+                    cap_centre_x,
+                    m.shoulder_width * wd.SHOULDER_LINE_RATIO,
+                    label)
+                # Slope/height: gentle dome, never a peak.
+                self.assertLessEqual(audit["cap_slope"], 0.10,
+                                     label)
+                self.assertLessEqual(
+                    audit["cap_max_radius_step"], 0.015, label)
+                # Medial cap anchored to chest, not the arm.
+                self.assertGreaterEqual(
+                    audit["cap_medial_chest_weight"], 0.65, label)
+                self.assertLessEqual(
+                    audit["cap_medial_upper_weight"], 0.15, label)
+                # Yoke bridge: collar -> past joint, top clears
+                # skin line, cannot lift off with the arm.
+                self.assertLessEqual(audit["yoke_medial_x"],
+                                     m.neck_radius, label)
+                self.assertGreaterEqual(
+                    audit["yoke_lateral_past_joint_m"],
+                    audit["deltoid_radius_m"] * 0.55, label)
+                self.assertGreaterEqual(
+                    audit["yoke_min_top_clearance_m"],
+                    wd.SHOULDER_YOKE_EASE - 1e-9, label)
+                self.assertLessEqual(
+                    audit["yoke_max_upper_weight"], 0.60, label)
+                self.assertLessEqual(audit["yoke_top_slope_max"],
+                                     0.55, label)
+                # Actual sleeve radii for THIS style clear the
+                # deltoid by cap ease at every cap station.
+                if w.top.outer is not None:
+                    r_top = w.top.outer.sleeve_radius_top
+                    kind = ("three_quarter"
+                            if style == "cardigan" else "rolled")
+                else:
+                    r_top = w.top.inner.sleeve_radius_top
+                    kind = "short"
+                caps = [st for st in wd.sleeve_stations(
+                    m, kind, r_top, 0.06, 0.04, 0.03)
+                    if st["segment"] == "cap"]
+                self.assertGreaterEqual(len(caps), 7, label)
+                for st in caps:
+                    self.assertGreaterEqual(
+                        st["radius"] - st["skin_radius"],
+                        wd.SHOULDER_CAP_EASE - 1e-9, label)
+                    self.assertAlmostEqual(
+                        sum(st["weights"].values()), 1.0,
+                        places=6, msg=str(label))
+                # Yoke stations: weights sum, top over skin,
+                # outer layer strictly outside inner layer.
+                for layer in (0.0, wd.LAYER_OFFSET):
+                    yoke = wd.shoulder_yoke_stations(m, layer)
+                    for st in yoke:
+                        self.assertAlmostEqual(
+                            sum(st["weights"].values()), 1.0,
+                            places=6, msg=str(label))
+                        self.assertGreaterEqual(
+                            st["top_z"] - st["skin_top_z"],
+                            wd.SHOULDER_YOKE_EASE + layer - 1e-9,
+                            label)
+                # Torso slope ring meets the yoke: wider/deeper
+                # than the skin trapezius ring it covers.
+                slope = w.top.inner.rings[-3]
+                self.assertGreater(slope.half_width,
+                                   m.neck_radius * 1.9, label)
+                self.assertGreater(slope.half_depth,
+                                   m.neck_radius * 1.55, label)
+
+    def test_builder_builds_yoke_and_closed_cap(self):
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(os.path.join(root, "character_factory",
+                               "blender_build.py")) as fh:
+            src = fh.read()
+        self.assertIn("def _shoulder_yoke", src)
+        self.assertIn("InnerShoulderYoke", src)
+        self.assertIn("ShoulderYoke.", src)
+        self.assertIn("shoulder_cap_overlap(m)", src)
+        # Sleeve medial rim closed (no open cut edge).
+        sleeve = src[src.index("def _sleeve"):]
+        sleeve = sleeve[:sleeve.index("def _shoulder_yoke")]
+        self.assertIn("cap_start=True", sleeve)
+
+
 if __name__ == "__main__":
     unittest.main()
