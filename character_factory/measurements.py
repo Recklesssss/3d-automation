@@ -197,19 +197,98 @@ EAR_HEIGHT_RATIO = 0.26    # ear height / head height (v5: was 0.30)
 HAIR_VOLUME_RATIOS = {     # hair above crown / head height
     # v6 G40: board 0.14-0.18; v5 swept 0.20 read as a helmet.
     # v9: board quiff is substantial; swept to top of board range.
-    "swept": 0.18, "short": 0.08, "ponytail": 0.12, "bun": 0.13,
+    # v17 board Hair Types x7: swept/quiff/curly/wavy/
+    # side_part/slick/long (+ legacy short/ponytail/bun/bald).
+    "swept": 0.18, "quiff": 0.21, "curly": 0.19, "wavy": 0.16,
+    "side_part": 0.13, "slick": 0.09, "long": 0.12,
+    "short": 0.08, "ponytail": 0.12, "bun": 0.13,
     "bald": 0.0,
 }
 
 HAIR_STYLES = tuple(HAIR_VOLUME_RATIOS)
-FACIAL_HAIR_STYLES = ("none", "moustache", "beard", "goatee")
-ACCESSORIES = ("none", "glasses", "cap")
+# v17 board Facial Hair x8 (+ legacy "beard" = full_beard alias
+# kept so elder presets/Trinity specs never break).
+FACIAL_HAIR_STYLES = ("none", "stubble", "moustache", "goatee",
+                      "short_beard", "full_beard", "boxed_beard",
+                      "chinstrap", "beard")
+# v17 board Accessory Options x5 (+ none).
+ACCESSORIES = ("none", "glasses", "cap", "sunglasses",
+               "headphones", "beanie")
+
+# --- v17 Customization Board feature library -------------------
+# Face Types x4 (+ standard = pre-v17 default, unchanged).
+# Values are head-param scale factors (HEAD_SHAPE_BOUNDS);
+# explicit spec["head"] values override per-key.
+FACE_TYPES = {
+    "standard": {"jaw": 1.0, "chin": 1.0, "cheek": 1.0, "brow": 1.0},
+    "square":   {"jaw": 1.18, "chin": 1.15, "cheek": 1.02, "brow": 1.15},
+    "oval":     {"jaw": 0.95, "chin": 0.95, "cheek": 1.00, "brow": 0.95},
+    "round":    {"jaw": 0.82, "chin": 0.80, "cheek": 1.12, "brow": 0.85},
+    "long":     {"jaw": 0.90, "chin": 1.10, "cheek": 0.90, "brow": 1.00},
+}
+# Nose Types x6: width/projection scales + tip/base z shifts
+# (fractions of head height). Board row: straight, aquiline
+# (roman hump, tip down), button (small, tip up), broad,
+# narrow, upturned.
+NOSE_TYPES = {
+    "straight": {"width": 1.00, "projection": 1.00, "tip_dz": 0.000, "base_dz": 0.000},
+    "aquiline": {"width": 0.92, "projection": 1.18, "tip_dz": -0.018, "base_dz": -0.008},
+    "button":   {"width": 0.82, "projection": 0.78, "tip_dz": 0.020, "base_dz": 0.010},
+    "broad":    {"width": 1.22, "projection": 0.92, "tip_dz": -0.004, "base_dz": -0.004},
+    "narrow":   {"width": 0.78, "projection": 1.05, "tip_dz": 0.004, "base_dz": 0.002},
+    "upturned": {"width": 0.95, "projection": 0.88, "tip_dz": 0.028, "base_dz": 0.016},
+}
+# Eyebrow Types x4: thickness/width scales, resting angle add
+# (deg, + inner up), arch height (fraction of head height,
+# builder raises the brow mid-point by this).
+BROW_TYPES = {
+    "straight_thick": {"thickness": 1.00, "width": 1.00, "angle": 0.0, "arch": 0.000},  # = v9 board brow (default, unchanged)
+    "angled":         {"thickness": 1.00, "width": 1.00, "angle": -10.0, "arch": 0.004},
+    "arched":         {"thickness": 0.80, "width": 0.95, "angle": 4.0, "arch": 0.022},
+    "tapered":        {"thickness": 0.90, "width": 1.12, "angle": 0.0, "arch": 0.008},
+}
+# Eye Types x6: width/height/iris scales, inset add (m, +
+# deeper), eyelid openness multiplier.
+EYE_TYPES = {
+    "almond":   {"width": 1.00, "height": 1.00, "iris": 1.00, "inset": 0.000, "lid": 1.00},
+    "round":    {"width": 0.92, "height": 1.30, "iris": 1.08, "inset": -0.001, "lid": 1.05},
+    "narrow":   {"width": 1.05, "height": 0.68, "iris": 0.92, "inset": 0.001, "lid": 0.85},
+    "wide":     {"width": 1.18, "height": 1.05, "iris": 1.00, "inset": 0.000, "lid": 1.00},
+    "deep_set": {"width": 0.95, "height": 0.92, "iris": 0.95, "inset": 0.004, "lid": 0.92},
+    "hooded":   {"width": 1.00, "height": 0.85, "iris": 0.98, "inset": 0.002, "lid": 0.78},
+}
+# Body Types x4 (+ custom = explicit muscle/weight, legacy).
+# (muscle, weight) defaults, used only when the spec does not
+# set muscle/weight explicitly.
+BODY_TYPES = {
+    "custom": None,
+    "slim": (0.30, 0.22),
+    "average": (0.50, 0.45),
+    "athletic": (0.78, 0.38),
+    "heavy": (0.45, 0.85),
+}
+# Palette / material / lighting preset names (data in
+# library.py; names validated here so measure() stays the
+# single spec gate and library.py can import measurements
+# without a cycle).
+PALETTE_NAMES = ("none", "board_blue", "board_warm",
+                 "board_dark", "board_earth")
+MATERIAL_PRESETS = ("board_matte", "soft_fabric", "glossy",
+                    "metallic")
+LIGHTING_PRESETS = ("none", "warm_key", "blue_rim",
+                    "dramatic", "golden")
 
 # Outfit system (v7, REFERENCE.md G41-G48): board outfits are
 # layered — open jacket/hoodie/cardigan over a tee, belted jeans,
 # shorts, long skirt. Styles are validated enums; garment dims are
 # calculated in wardrobe.py from these selections + measurements.
-TOP_STYLES = ("tee", "jacket_tee", "hoodie", "cardigan")
+# v17 board Clothing Options x6 (open_shirt/hoodie/flannel/
+# suit/puffer/tee) + legacy jacket_tee/cardigan.
+TOP_STYLES = ("tee", "jacket_tee", "hoodie", "cardigan",
+              "open_shirt", "flannel", "suit", "puffer")
+# Outer-layer styles (everything except plain tee): connected
+# cloth panels + sleeves over the inner tee.
+OUTER_TOP_STYLES = tuple(t for t in TOP_STYLES if t != "tee")
 
 # Detail pass (v8, REFERENCE.md G49+): Bruk approved the base and
 # asked to "increase the poly and details, use the reference".
@@ -293,29 +372,49 @@ def estimated_loft_faces(sides: int, rings: int) -> int:
     """Quad faces in an open loft (caps excluded) — poly budgeting."""
     return sides * max(0, rings - 1)
 
-BOTTOM_STYLES = ("jeans", "shorts", "skirt")
+BOTTOM_STYLES = ("jeans", "trousers", "shorts", "skirt")  # v17 trousers = board black pants
 SKIRT_LENGTHS = ("knee", "midi", "long")
 
 # Expression presets: named construction-time parameters (shape keys
 # are a later phase). brow_angle_deg: + inner end up (sad), - inner
 # down (angry). mouth_curve: + corners up (smile), - corners down.
+# v17 board Expressions x8: neutral/angry/smile(grin)/
+# surprised/sad/fear/disgust/determined. teeth_show and
+# nose_wrinkle are 0..1 builder detail drivers.
 EXPRESSIONS = {
     "neutral":   {"brow_angle_deg": 0.0, "brow_height": 0.0,
                   # v9: slight corner lift, board neutral is not a slit
                   "eyelid_openness": 0.95, "mouth_curve": 0.18,
-                  "mouth_width_scale": 1.0, "mouth_open": 0.0},
+                  "mouth_width_scale": 1.0, "mouth_open": 0.0,
+                  "teeth_show": 0.0, "nose_wrinkle": 0.0},
     "smile":     {"brow_angle_deg": 4.0, "brow_height": 0.06,
                   "eyelid_openness": 0.82, "mouth_curve": 1.0,
-                  "mouth_width_scale": 1.18, "mouth_open": 0.25},
+                  "mouth_width_scale": 1.18, "mouth_open": 0.25,
+                  "teeth_show": 1.0, "nose_wrinkle": 0.0},
     "angry":     {"brow_angle_deg": -22.0, "brow_height": -0.10,
                   "eyelid_openness": 0.72, "mouth_curve": -0.45,
-                  "mouth_width_scale": 0.92, "mouth_open": 0.10},
+                  "mouth_width_scale": 0.92, "mouth_open": 0.10,
+                  "teeth_show": 0.0, "nose_wrinkle": 0.3},
     "sad":       {"brow_angle_deg": 20.0, "brow_height": 0.04,
                   "eyelid_openness": 0.78, "mouth_curve": -1.0,
-                  "mouth_width_scale": 0.90, "mouth_open": 0.0},
+                  "mouth_width_scale": 0.90, "mouth_open": 0.0,
+                  "teeth_show": 0.0, "nose_wrinkle": 0.0},
     "surprised": {"brow_angle_deg": 8.0, "brow_height": 0.16,
                   "eyelid_openness": 1.12, "mouth_curve": 0.0,
-                  "mouth_width_scale": 0.72, "mouth_open": 1.0},
+                  "mouth_width_scale": 0.72, "mouth_open": 1.0,
+                  "teeth_show": 0.0, "nose_wrinkle": 0.0},
+    "fear":      {"brow_angle_deg": 16.0, "brow_height": 0.10,
+                  "eyelid_openness": 1.15, "mouth_curve": -0.35,
+                  "mouth_width_scale": 1.05, "mouth_open": 0.55,
+                  "teeth_show": 0.4, "nose_wrinkle": 0.2},
+    "disgust":   {"brow_angle_deg": -12.0, "brow_height": -0.06,
+                  "eyelid_openness": 0.70, "mouth_curve": -0.70,
+                  "mouth_width_scale": 0.88, "mouth_open": 0.18,
+                  "teeth_show": 0.3, "nose_wrinkle": 1.0},
+    "determined": {"brow_angle_deg": -14.0, "brow_height": -0.05,
+                  "eyelid_openness": 0.85, "mouth_curve": -0.10,
+                  "mouth_width_scale": 0.95, "mouth_open": 0.0,
+                  "teeth_show": 0.0, "nose_wrinkle": 0.0},
 }
 
 # Valid input bounds. Outside these the model is not meaningful, so we
@@ -448,8 +547,20 @@ class Measurements:
     facial_hair: str
     accessory: str
     expression: str
-    top_style: str              # v7: tee/jacket_tee/hoodie/cardigan
-    bottom_style: str           # v7: jeans/shorts/skirt
+    top_style: str              # v7/v17 outfit system
+    bottom_style: str           # jeans/trousers/shorts/skirt
+    # v17 board library selections echoed (validated enums).
+    face_type: str
+    nose_type: str
+    brow_type: str
+    eye_type: str
+    body_type: str
+    palette: str
+    material_preset: str
+    lighting_preset: str
+    brow_arch: float            # brow mid-point raise (m)
+    teeth_show: float           # expression driver 0..1
+    nose_wrinkle: float         # expression driver 0..1
     tucked_top: bool            # v7: tee ends inside waistband
     skirt_length: str           # v7: knee/midi/long (skirt only)
     detail_level: str           # v8: low/medium/high density+detail
@@ -542,8 +653,16 @@ def measure(spec: dict) -> Measurements:
 
     gender = _check("gender", spec.get("gender", 0.5))
     age = _check("age_years", spec.get("age_years", 30.0))
-    muscle = _check("muscle", spec.get("muscle", 0.5))
-    weight = _check("weight", spec.get("weight", 0.5))
+    # v17 body_type: board slim/average/athletic/heavy derive
+    # muscle/weight defaults; explicit spec values always win.
+    body_type = spec.get("body_type", "custom")
+    if body_type not in BODY_TYPES:
+        raise ValueError(
+            f"body_type must be one of {', '.join(BODY_TYPES)}, "
+            f"got {body_type!r}")
+    _body_defaults = BODY_TYPES[body_type] or (0.5, 0.5)
+    muscle = _check("muscle", spec.get("muscle", _body_defaults[0]))
+    weight = _check("weight", spec.get("weight", _body_defaults[1]))
 
     overrides = dict(spec.get("overrides") or {})
     for name, value in overrides.items():
@@ -572,10 +691,18 @@ def measure(spec: dict) -> Measurements:
             raise ValueError(
                 f"head.{name} must be between {lo} and {hi}, "
                 f"got {value!r}")
-    jaw_scale = float(head_params.get("jaw", 1.0))
-    chin_scale = float(head_params.get("chin", 1.0))
-    cheek_scale = float(head_params.get("cheek", 1.0))
-    brow_scale = float(head_params.get("brow", 1.0))
+    # v17 face_type supplies the head-param defaults; explicit
+    # spec["head"] keys override per-key (preset numbers win).
+    face_type = spec.get("face_type", "standard")
+    if face_type not in FACE_TYPES:
+        raise ValueError(
+            f"face_type must be one of {', '.join(FACE_TYPES)}, "
+            f"got {face_type!r}")
+    _face_defaults = FACE_TYPES[face_type]
+    jaw_scale = float(head_params.get("jaw", _face_defaults["jaw"]))
+    chin_scale = float(head_params.get("chin", _face_defaults["chin"]))
+    cheek_scale = float(head_params.get("cheek", _face_defaults["cheek"]))
+    brow_scale = float(head_params.get("brow", _face_defaults["brow"]))
 
     # --- Style selections (v4): validated enums, loud on typos. -----
     def _choice(name, default, known):
@@ -597,6 +724,15 @@ def measure(spec: dict) -> Measurements:
                                PROPORTION_STYLES)
     outer_sleeve = _choice("outer_sleeve", "full", OUTER_SLEEVE_STYLES)
     mobility = _choice("mobility", "none", MOBILITY_STYLES)
+    nose_type = _choice("nose_type", "straight", tuple(NOSE_TYPES))
+    brow_type = _choice("brow_type", "straight_thick",
+                        tuple(BROW_TYPES))
+    eye_type = _choice("eye_type", "almond", tuple(EYE_TYPES))
+    palette = _choice("palette", "none", PALETTE_NAMES)
+    material_preset = _choice("material_preset", "board_matte",
+                              MATERIAL_PRESETS)
+    lighting_preset = _choice("lighting_preset", "none",
+                              LIGHTING_PRESETS)
     tucked_top = spec.get("tucked", False)
     if not isinstance(tucked_top, bool):
         raise ValueError(f"tucked must be true/false, got {tucked_top!r}")
@@ -687,8 +823,13 @@ def measure(spec: dict) -> Measurements:
     # mouth/nose. Males: wider jaw, thicker brows. Elderly: brow
     # sits lower, ears slightly larger (board age progression).
     elder = min(1.0, max(0.0, (age - 50.0) / 30.0))
-    eye_width = head_width * EYE_WIDTH_RATIO * _lerp(1.18, 1.0, adult)
-    eye_height = head_height * EYE_HEIGHT_RATIO * _lerp(1.25, 1.0, adult)
+    _eye = EYE_TYPES[eye_type]
+    _nose = NOSE_TYPES[nose_type]
+    _brow = BROW_TYPES[brow_type]
+    eye_width = head_width * EYE_WIDTH_RATIO * _lerp(1.18, 1.0, adult) \
+        * _eye["width"]
+    eye_height = head_height * EYE_HEIGHT_RATIO * _lerp(1.25, 1.0, adult) \
+        * _eye["height"]
     jaw_half = head_width / 2 * _lerp(0.66, 0.88, adult) \
         * _lerp(0.95, 1.03, gender) * jaw_scale  # v9 board jaw
     # Cap inside the head silhouette: a square jaw may approach
@@ -702,22 +843,27 @@ def measure(spec: dict) -> Measurements:
         eye_z=z_chin + head_height * FACE_EYE_Z,
         eye_width=eye_width,
         eye_height=eye_height,
-        eye_inset_depth=head_depth * EYE_INSET_RATIO,
+        eye_inset_depth=max(0.0, head_depth * EYE_INSET_RATIO
+                            + _eye["inset"]),
         eye_protrusion=EYE_PROTRUSION,
         brow_z=z_chin + head_height * (FACE_BROW_Z - 0.02 * elder),
-        brow_width=min(head_width * BROW_WIDTH_RATIO * brow_scale,
-                       head_width * 0.38),
+        brow_width=min(head_width * BROW_WIDTH_RATIO * brow_scale
+                       * _brow["width"], head_width * 0.38),
         brow_thickness=head_height * _lerp(0.046, 0.066, gender)
-        * brow_scale,  # v9 thick
-        iris_width=eye_width * IRIS_WIDTH_RATIO,
-        iris_height=eye_height * 0.84,
-        brow_base_angle_deg=_lerp(5.0, 9.0, gender) * adult,
+        * brow_scale * _brow["thickness"],  # v9 thick
+        iris_width=eye_width * IRIS_WIDTH_RATIO * _eye["iris"],
+        iris_height=eye_height * 0.84 * _eye["iris"],
+        brow_base_angle_deg=_lerp(5.0, 9.0, gender) * adult
+        + _brow["angle"],
         nose_bridge_z=z_chin + head_height * FACE_NOSE_BRIDGE_Z,
-        nose_tip_z=z_chin + head_height * FACE_NOSE_TIP_Z,
-        nose_base_z=z_chin + head_height * FACE_NOSE_BASE_Z,
-        nose_width=head_width * NOSE_WIDTH_RATIO * _lerp(0.85, 1.0, adult),
+        nose_tip_z=z_chin + head_height
+        * (FACE_NOSE_TIP_Z + _nose["tip_dz"]),
+        nose_base_z=z_chin + head_height
+        * (FACE_NOSE_BASE_Z + _nose["base_dz"]),
+        nose_width=head_width * NOSE_WIDTH_RATIO
+        * _lerp(0.85, 1.0, adult) * _nose["width"],
         nose_projection=head_depth * NOSE_PROJECTION_RATIO
-        * _lerp(0.75, 1.0, adult),
+        * _lerp(0.75, 1.0, adult) * _nose["projection"],
         mouth_z=z_chin + head_height * FACE_MOUTH_Z,
         mouth_width=head_width * MOUTH_WIDTH_RATIO * _lerp(0.88, 1.0, adult),
         mouth_height=head_height * _lerp(0.065, 0.075, 1.0 - gender),
@@ -742,9 +888,17 @@ def measure(spec: dict) -> Measurements:
         tucked_top=tucked_top, skirt_length=skirt_length,
         detail_level=detail_level, proportion_style=proportion_style,
         outer_sleeve=outer_sleeve, mobility=mobility,
+        face_type=face_type, nose_type=nose_type,
+        brow_type=brow_type, eye_type=eye_type,
+        body_type=body_type, palette=palette,
+        material_preset=material_preset,
+        lighting_preset=lighting_preset,
+        brow_arch=head_height * _brow["arch"],
+        teeth_show=expr["teeth_show"],
+        nose_wrinkle=expr["nose_wrinkle"],
         brow_angle_deg=expr["brow_angle_deg"],
         brow_height_offset=expr["brow_height"],
-        eyelid_openness=expr["eyelid_openness"],
+        eyelid_openness=expr["eyelid_openness"] * _eye["lid"],
         mouth_curve=expr["mouth_curve"],
         mouth_width_scale=expr["mouth_width_scale"],
         mouth_open=expr["mouth_open"],
