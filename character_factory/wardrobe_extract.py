@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+from character_factory.head import front_y_at
 from character_factory.measurements import (
     Measurements, style_density)
 from character_factory.wardrobe_core import *  # noqa: F401,F403
@@ -570,8 +571,15 @@ def glasses_layout(m: Measurements) -> dict:
     (x = head half-width - 4mm, ending over the ear), bridge spans
     the inner frame edges and sits on the nose line.
     """
-    depth_scale = 0.80 + 0.20 * min(1.0, 0.53 / 0.63)
-    face_front_y = -m.head_depth / 2 * depth_scale
+    if m.style_mode == "board":
+        # v19 bone head: frame sits proud of the RECESSED socket
+        # plane (head.front_y_at), under the brow shelf -- the
+        # legacy cylinder face plane would float it ~13mm forward
+        # of the eyes it is supposed to cover.
+        face_front_y = front_y_at(m, 0.53)
+    else:
+        depth_scale = 0.80 + 0.20 * min(1.0, 0.53 / 0.63)
+        face_front_y = -m.head_depth / 2 * depth_scale
     eye_y = face_front_y - GLASSES_FRONT_OFFSET
     rw = m.eye_width * 0.68
     rh = m.eye_height * 0.80
