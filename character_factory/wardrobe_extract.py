@@ -43,10 +43,16 @@ from character_factory.wardrobe_garments import *  # noqa: F401,F403
 # an artist also models separately on top of the extracted
 # garment; the shirt/pants bodies themselves are extracted.
 
-# Outer sleeve sits over the arm with no inner sleeve under it,
-# so it takes sleeve ease + a layer margin, not full jacket
+# Outer sleeve over inner sleeve (v22): Bruk's board_man
+# screenshot showed white inner-tee patches poking through
+# the blue outer shoulders. Root cause: inner ease 6.5mm vs
+# outer 10.0mm = 3.5mm layer gap, minus 3mm Solidify =
+# 0.5mm clearance, which cloth smoothing/bridge pinch ate.
+# Outer now +4.5mm and inner shrinks (below): gap 8.5mm,
+# clearance 5.5mm after Solidify. Still not full jacket
 # torso ease (17mm would balloon the arm).
-OUTER_SLEEVE_EASE = SLEEVE_EASE + 0.0015
+OUTER_SLEEVE_EASE = SLEEVE_EASE + 0.0045
+INNER_SLEEVE_EASE = SLEEVE_EASE - 0.0040  # under outer layer
 
 EXTRACTION_LOFT_LEFTOVERS = (
     "collar band", "shoulder yoke bridge", "lapel/front band",
@@ -256,7 +262,7 @@ def garment_extraction_plan(m: Measurements) -> tuple[dict, ...]:
         for side, sign in (("L", 1), ("R", -1)):
             pieces.append(sleeve_piece(
                 f"InnerSleeve.{side}", "short",
-                SLEEVE_EASE - 0.002, side, sign))
+                INNER_SLEEVE_EASE, side, sign))
     kind = covered_skin_mask(m)["sleeve_kind"]
     sleeve_ease = SLEEVE_EASE if outer is None else \
         OUTER_SLEEVE_EASE + max(0.0, outer.ease
@@ -425,6 +431,44 @@ def garment_extraction_audit(m: Measurements) -> dict:
         "cloth_thickness_m": CLOTH_THICKNESS,
         "loft_leftovers": EXTRACTION_LOFT_LEFTOVERS,
     }
+
+
+def layer_clearance_audit(m: Measurements) -> dict:
+    """Inner-vs-outer layer clearance (v22 shoulder patches).
+
+    Bruk's board_man screenshot: white inner tee poking
+    through blue outer shoulders. Clearance between layers
+    = ease difference - Solidify thickness (outer shell
+    grows inward). Must stay >= 3mm everywhere layers nest
+    (sleeve/deltoid and torso/shoulder), or cloth smoothing
+    and bridge pinch push the inner layer through.
+    """
+    pieces = {p["name"]: p for p in garment_extraction_plan(m)}
+    top = top_spec(m)
+    if top.outer is None:
+        return {"layered": False, "ok": True,
+                "min_clearance_m": None}
+    sleeve_gap = (pieces["Sleeve.L"]["ease"]
+                  - pieces["InnerSleeve.L"]["ease"])
+    torso_gap = pieces["OuterPanel.L"]["ease"] \
+        - pieces["Tee"]["ease"]
+    clearances = {
+        "sleeve_clearance_m": sleeve_gap - CLOTH_THICKNESS,
+        "torso_clearance_m": torso_gap - CLOTH_THICKNESS,
+        # Inner sleeve over skin, minus its own Solidify.
+        "inner_sleeve_skin_clearance_m":
+            pieces["InnerSleeve.L"]["ease"] - CLOTH_THICKNESS,
+    }
+    layer_min = min(clearances["sleeve_clearance_m"],
+                    clearances["torso_clearance_m"])
+    return {"layered": True, **clearances,
+            "min_clearance_m": layer_min,
+            # Inner sleeve skin is masked+shrunk under cloth,
+            # so 1.5mm there is safe; layer-vs-layer is the
+            # poke-through Bruk saw and needs the full 3mm.
+            "ok": layer_min >= 0.003 - 1e-9
+            and clearances["inner_sleeve_skin_clearance_m"] > 0}
+
 
 
 def garment_shell_audit(m: Measurements) -> dict:
@@ -902,4 +946,4 @@ def wardrobe_for(m: Measurements) -> Wardrobe:
     return Wardrobe(top=top_spec(m), bottom=bottom_spec(m),
                     shoes=shoe_spec(m), hair=hair_spec(m))
 
-__all__ = ['OUTER_SLEEVE_EASE', 'EXTRACTION_LOFT_LEFTOVERS', '_mirror_x', '_opening_half_width_at', 'face_centroid_in_region', 'limb_frac', 'leg_extraction_ease', 'extraction_ease_at', 'offset_along_normal', 'copy_vertex_weights', 'garment_extraction_plan', 'garment_layer_plan', 'garment_extraction_audit', 'garment_shell_audit', 'pose_stress_audit', 'glasses_layout', 'shoe_spec', '_HAIR_STYLES', '_HAIR_EDGE_CONTROLS', '_smoothstep', '_interp', 'hair_edge_profile', 'hair_surface_points', 'hair_spec', 'belt_visible', 'pocket_points', 'outer_collar_points', 'wardrobe_for']
+__all__ = ['OUTER_SLEEVE_EASE', 'INNER_SLEEVE_EASE', 'layer_clearance_audit', 'EXTRACTION_LOFT_LEFTOVERS', '_mirror_x', '_opening_half_width_at', 'face_centroid_in_region', 'limb_frac', 'leg_extraction_ease', 'extraction_ease_at', 'offset_along_normal', 'copy_vertex_weights', 'garment_extraction_plan', 'garment_layer_plan', 'garment_extraction_audit', 'garment_shell_audit', 'pose_stress_audit', 'glasses_layout', 'shoe_spec', '_HAIR_STYLES', '_HAIR_EDGE_CONTROLS', '_smoothstep', '_interp', 'hair_edge_profile', 'hair_surface_points', 'hair_spec', 'belt_visible', 'pocket_points', 'outer_collar_points', 'wardrobe_for']
