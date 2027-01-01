@@ -83,6 +83,15 @@ shoulder rings widened to the skin ratios; collarbone detail
 objects, philtrum ridges and eyelid crease REMOVED; nostrils
 small/flush/matte darkened-skin; eyelid slim skin-tone; grooves
 thinner/half-sunk/derived hair colour. Hands LOCKED, untouched.
+frame_0001 (boy close-up, red circles): shoulder/sleeve cloth
+bleeding -- cap rim peaked, skin shoulder blades between collar
+and sleeve in relaxed pose. Root cause: cap stations all weighted
+0.8 upper-arm, so the cap rotated off the torso slope arms-down;
+open medial rim cut through. Fix: torso-anchored shoulder yoke
+(collar -> past joint, every top style/layer), cap weights
+graduate chest -> arm, closed cap rim, overlap scaled with arm
+radius, cap ease 12 -> 16mm, slope ring widened. Gait/hands/
+timing untouched; Trinity render already scheduled, future only.
 """
 
 from __future__ import annotations
@@ -110,11 +119,11 @@ from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
 from character_factory.wardrobe import (  # noqa: E402
     CLOTH_THICKNESS, FOREARM_PROFILE, NOSTRIL_PROJECTION_RATIO,
-    NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO, SHOULDER_CAP_OVERLAP,
+    NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO,
     SHOULDER_CAP_RISE_RATIO, UPPER_ARM_PROFILE, belt_visible,
     detail_features, glasses_layout, hair_surface_points,
     leg_stations, outer_collar_points, pants_leg_stations,
-    pocket_points,
+    pocket_points, shoulder_cap_overlap, shoulder_yoke_stations,
     sleeve_stations, wardrobe_for)
 
 # Ring resolutions come from measurements.DETAIL_DENSITY (v8).
@@ -1067,10 +1076,12 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
     station -- so the sleeve transforms with the arm and cannot
     lag, taper below the skin, or detach at the shoulder when
     posed arms-down (all three showed in Bruk's screenshots).
-    The cap starts SHOULDER_CAP_OVERLAP medial to the joint and
-    raised over the deltoid, crossing the torso shoulder ring;
-    its weights are the deltoid skin weights (0.8 upper-arm /
-    0.2 clavicle), NOT chest-anchored. kind: 'short' mid-upper-
+    The cap starts shoulder_cap_overlap() medial to the joint
+    (scaled with arm radius) over the deltoid, crossing the torso
+    shoulder ring and the shoulder yoke; its medial rim is CLOSED
+    (cap_start) and its weights graduate chest -> upper-arm, so
+    in relaxed pose the medial cap stays anchored to the torso
+    instead of lifting/peaking off it (frame_0001). kind: 'short' mid-upper-
     arm, 'three_quarter' mid-forearm, 'rolled' below elbow,
     'full'/'long' at the wrist.
     """
@@ -1078,11 +1089,11 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
     sh = m.joint_shoulder if sign > 0 else mirror(m.joint_shoulder)
     el = m.joint_elbow if sign > 0 else mirror(m.joint_elbow)
     wr = m.joint_wrist if sign > 0 else mirror(m.joint_wrist)
-    cap = (sh[0] - sign * SHOULDER_CAP_OVERLAP, sh[1],
+    cap = (sh[0] - sign * shoulder_cap_overlap(m), sh[1],
            sh[2] + m.upper_arm_radius * SHOULDER_CAP_RISE_RATIO)
     bones = {"upper": f"upper_arm.{side}",
              "fore": f"forearm.{side}",
-             "clav": f"clavicle.{side}"}
+             "clav": f"clavicle.{side}", "chest": "chest"}
     points, weights = [], []
     for station in sleeve_stations(m, kind, r_top, r_elbow, r_end,
                                    band_h):
@@ -1104,7 +1115,7 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
     obj, ring_idx = make_loft(ctx, f"Sleeve.{side}",
                               limb_sections(points),
                               _density(ctx)["garment_sides"],
-                              cap_start=False, cap_end=False)
+                              cap_start=True, cap_end=False)
     obj.modifiers.new(name="Solidify",
                       type="SOLIDIFY").thickness = CLOTH_THICKNESS
     plan_weights(ctx, obj, ring_weights(ring_idx, weights,
@@ -1127,6 +1138,44 @@ def _sleeve(ctx, side, sign, kind, r_top, r_elbow, r_end, band_h,
         _detail(ctx, stitch.name, stitch, "stitch_light",
                 ring_weights(stitch_rings, [weights[-1]] * 2,
                              len(stitch.data.vertices)))
+    return obj
+
+
+def _shoulder_yoke(ctx, side, sign, layer_offset, material,
+                   name):
+    """Torso-anchored shoulder bridge (frame_0001 fix).
+
+    Loft along X from inside the collar/slope ring to past the
+    shoulder joint, overlapping torso slope medially and sleeve
+    cap laterally. Elliptical YZ sections from
+    wardrobe.shoulder_yoke_stations: top clears the skin
+    shoulder line by ease + layer offset at every station,
+    weights graduate chest/neck -> upper-arm (<= 0.60), so the
+    bridge covers the trapezius in A-pose AND relaxed pose --
+    no skin shoulder-blade gap, no peaked cap rim.
+    """
+    m = ctx["m"]
+    stations = shoulder_yoke_stations(m, layer_offset)
+    sections = []
+    weights = []
+    bones = {"upper": f"upper_arm.{side}",
+             "clav": f"clavicle.{side}",
+             "chest": "chest", "neck": "neck"}
+    for st in stations:
+        sections.append((Vector((sign * st["x"], 0, st["z"])),
+                         st["half_depth"], st["half_height"],
+                         Vector((0, 1, 0)), Vector((0, 0, 1))))
+        weights.append({bones[k]: w
+                        for k, w in st["weights"].items()})
+    obj, ring_idx = make_loft(ctx, name, sections,
+                              _density(ctx)["garment_sides"],
+                              cap_start=True, cap_end=True)
+    obj.modifiers.new(name="Solidify",
+                      type="SOLIDIFY").thickness = CLOTH_THICKNESS
+    plan_weights(ctx, obj, ring_weights(ring_idx, weights,
+                                        len(obj.data.vertices)))
+    apply_rig(ctx, obj)
+    ctx["material_of"][obj.name] = material
     return obj
 
 
@@ -1260,6 +1309,8 @@ def step_07_top(ctx):
 
     if top.outer is None:
         for side, sign in (("L", 1), ("R", -1)):
+            _shoulder_yoke(ctx, side, sign, 0.0, "top",
+                           f"ShoulderYoke.{side}")
             _sleeve(ctx, side, sign, "short", tee.sleeve_radius_top,
                     tee.sleeve_radius_hem, tee.sleeve_radius_hem,
                     tee.sleeve_hem_band, "top")
@@ -1268,7 +1319,11 @@ def step_07_top(ctx):
 
     outer = top.outer
     for side, sign in (("L", 1), ("R", -1)):
+        _shoulder_yoke(ctx, side, sign, 0.0, "inner_top",
+                       f"InnerShoulderYoke.{side}")
         _outer_panel(ctx, outer, side, sign)
+        _shoulder_yoke(ctx, side, sign, outer.layer_offset,
+                       "top", f"ShoulderYoke.{side}")
         kind = ("three_quarter" if outer.style == "cardigan"
                 else outer.sleeve_style)  # v9 full/rolled
         _sleeve(ctx, side, sign, kind, outer.sleeve_radius_top,
