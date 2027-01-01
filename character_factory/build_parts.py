@@ -35,6 +35,8 @@ from character_factory.measurements import (detail_density,  # noqa: E402
                                             rig_queue_action,
                                             style_density)
 from character_factory.mobility import mobility_plan  # noqa: E402
+from character_factory.procedure import (  # noqa: E402
+    shape_board_limb, shape_board_torso)
 from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
 from character_factory.wardrobe import (  # noqa: E402
@@ -251,6 +253,30 @@ def make_custom_mesh(ctx, name, verts, faces):
     return obj
 
 
+def _procedure_shape(ctx, obj, kind):
+    """v23: artist drags on board lofts (YOUTUBE_PROCEDURE.md).
+
+    Proportional pulls + shrink/fatten + edge-slide smooth
+    from procedure.py, applied to the measured loft verts --
+    the blocked form dragged to the reference. Board only;
+    smooth legacy/Trinity, cloth, rig, gait, hands untouched.
+    Vertex order/count unchanged, so ring weights still align.
+    """
+    m = ctx["m"]
+    if m.style_mode != "board":
+        return obj
+    verts = [tuple(v.co) for v in obj.data.vertices]
+    faces = [tuple(p.vertices) for p in obj.data.polygons]
+    if kind == "torso":
+        verts = shape_board_torso(verts, faces, m)
+    else:
+        verts = shape_board_limb(verts, faces, obj.name, m)
+    for vert, co in zip(obj.data.vertices, verts):
+        vert.co = co
+    obj.data.update()
+    return obj
+
+
 def tapered_tube(ctx, name, centers_radii, u, v, sides=None):
     """Loft along arbitrary centres with elliptical radii (u, v axes).
 
@@ -367,6 +393,7 @@ def step_02_body(ctx):
     rings, weights = _subdivide(rings, weights, d["ring_subdiv"])
     obj, ring_idx = make_loft(ctx, "Torso", vertical_sections(rings),
                               d["torso_sides"], cap_end=False)
+    _procedure_shape(ctx, obj, "torso")  # v23 artist drags
     plan_weights(ctx, obj, ring_weights(ring_idx, weights,
                                         len(obj.data.vertices)))
     ctx["material_of"]["Torso"] = "skin"
@@ -449,6 +476,7 @@ def step_02_body(ctx):
                 points, limb_weights, d["ring_subdiv"])
             obj, ring_idx = make_loft(ctx, name, limb_sections(points),
                                       d["limb_sides"])
+            _procedure_shape(ctx, obj, "limb")  # v23 artist drags
             plan_weights(ctx, obj, ring_weights(
                 ring_idx, limb_weights, len(obj.data.vertices)))
             ctx["material_of"][obj.name] = "skin"
