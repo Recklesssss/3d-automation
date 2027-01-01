@@ -100,7 +100,7 @@ circle (32.0 s), concrete match cut (50.7 s), family reveal
 | 06 | 10.7 | 3.7 | 3 APPROACH | 35 | OTS, Arthur approaches |
 | 07 | 14.4 | 3.0 | 3 | 85 | Close-up Arthur speaking |
 | 08 | 17.4 | 3.8 | 3 | 50 | Low angle boy looks up; gesture to exit |
-| 09 | 21.1 | 2.3 | 3 | 24 | Static wide, they leave; door closes |
+| 09 | 21.1 | 2.3 | 3 | 24 | Tracking wide to exit door; door closes |
 | 10 | 23.5 | 2.2 | 4 LOCKED ROOM | 85 | ECU eyes opening |
 | 11 | 25.7 | 1.8 | 4 | 35 | Pull back, room revealed |
 | 12 | 27.5 | 1.9 | 4 | 50 | Locked door; light slit |
@@ -268,3 +268,30 @@ ECU/CU).
   Gate remains: 8 scene stills before full render. Note final
   frames rendered before this round (~150) are from the old
   timing/look and should be re-rendered, not resumed.
+
+## Update 2027-01-01 (Bruk frames 0632/0597)
+
+- Knee skin holes STILL on both knees (frame_0632) despite knee
+  ease: pants and skin leg stations differed in fractions and
+  weights (pants .82/.94/knee/.10 unsubdivided, .75/.25 above,
+  .25/.75 below; skin .76/.92/1.0 subdivided, thigh 1.0 at .92,
+  .4/.6 at shin-start), so surfaces sheared under flexion and
+  the sparse pants chord cut the bend corner. Fix: shared
+  `leg_stations()` in wardrobe.py -- skin and pants lofted from
+  identical fractions/weights, dense knee rings (thigh
+  .86/.92/.96/1.0, shin 0/.04/.08/.16), pants subdivided like
+  skin, KNEE_LEG_EASE 0.014 -> 0.020 plus 8mm forward ring
+  offset at the joint (front clearance = ease + offset).
+  Bent-knee linear-blend simulation test asserts >= 4mm front
+  clearance at 0-60deg flexion.
+- Exit shot (frame_0632) was a static wide narrower (~1.9m)
+  than the 3.5m walk span, Arthur at the left edge in a black
+  void, magenta floor strip dominating. Fix: shot 9 camera
+  target tracks the pair toward the door (fill 0.50 -> 0.56),
+  exit door dressed (frame trim, push bar, porthole, EXIT
+  letter bars, brighter sign), cold exit practicals (path spot,
+  sign glow, door rim, fill), floor strips dimmed/thinned.
+- Boy fingers splayed stiff in walk (frame_0597): static
+  relaxed finger curl (10/14/16/20deg index->pinky) + adduction
+  in pose(), pose-bone rotation only, hand shape locked; gait
+  still never keys fingers.
