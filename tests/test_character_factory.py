@@ -1483,13 +1483,14 @@ class ShoulderCoverageTests(unittest.TestCase):
         self.assertNotIn('f"ShoulderYoke', src)
         self.assertNotIn("InnerShoulderYoke", src)
         self.assertNotIn("def _shoulder_yoke", src)
-        self.assertIn("build_cloth_piece", src)
+        self.assertIn("build_connected_cloth", src)
         self.assertIn("ClothShrink", src)
-        # Sleeve cloth from arm skin incl. shoulder cap faces
-        # (closed deltoid, no open cut edge).
-        sleeve = src[src.index("def _sleeve"):]
-        sleeve = sleeve[:sleeve.index("def _outer_panel")]
-        self.assertIn("_extract_garment", sleeve)
+        # v13: sleeve cloth is sewn into the torso cloth as
+        # one mesh (armhole bridge), not a separate tube; only
+        # the cuff stitch ring remains a detail loft.
+        sleeve = src[src.index("def _sleeve_stitch"):]
+        sleeve = sleeve[:sleeve.index("def _lapel")]
+        self.assertNotIn("_extract_garment", sleeve)
         self.assertIn("Sleeve.{side}", sleeve)
 
 
@@ -1708,9 +1709,10 @@ class GarmentShellTests(unittest.TestCase):
             src = f.read()
         # Garment bodies EXTRACTED from skin faces (v11), not
         # calculated shells: no loft-shell builders remain.
-        self.assertIn("def _extract_garment", src)
-        self.assertIn("build_cloth_piece", src)
+        self.assertIn("def _extract_connected_garment", src)
+        self.assertIn("build_connected_cloth", src)
         self.assertIn("garment_extraction_plan", src)
+        self.assertIn("garment_layer_plan", src)
         with open(os.path.join(
                 root, "character_factory", "cloth.py")) as f:
             cloth_src = f.read()
@@ -2050,8 +2052,8 @@ class GarmentExtractionTests(unittest.TestCase):
                 "blender_build.py")) as f:
             src = f.read()
         # Actual skin polygons handed to reusable cloth pipeline.
-        self.assertIn("def _extract_garment", src)
-        self.assertIn("build_cloth_piece(piece, skin_meshes", src)
+        self.assertIn("def _extract_connected_garment", src)
+        self.assertIn("build_connected_cloth(\n        layer, pieces, skin_meshes", src)
         self.assertIn("poly.vertices", src)
         self.assertIn("vertex.normal", src)
         self.assertIn("_skin_vertex_weights", src)
@@ -2061,16 +2063,15 @@ class GarmentExtractionTests(unittest.TestCase):
             cloth_src = f.read()
         self.assertIn("for face in skin[\"faces\"]", cloth_src)
         self.assertIn("face_centroid_in_region", cloth_src)
-        # Every garment body goes through extraction.
-        for name in ('_extraction_piece(ctx, "Tee")',
-                     '_extraction_piece(ctx, "Bottom")',
-                     'f"Sleeve.{side}"',
-                     'f"OuterPanel.{side}"',
-                     'f"BottomLeg.{side}"'):
+        # Every garment layer built as one sewn mesh; piece
+        # names live in the wardrobe layer/extraction plans.
+        for name in ('_garment_layer(ctx, "Tee")',
+                     '_garment_layer(ctx, "Outer")',
+                     '_garment_layer(ctx, "Bottom")'):
             self.assertIn(name, src)
         # Solidify + copied weights + loud empty selection.
-        extract = src[src.index("def _extract_garment"):]
-        extract = extract[:extract.index("def _extraction_piece")]
+        extract = src[src.index("def _extract_connected_garment"):]
+        extract = extract[:extract.index("def _garment_layer")]
         self.assertIn("_solidify(obj)", extract)
         self.assertIn("cloth[\"weights\"]", extract)
         self.assertIn("raise RuntimeError", cloth_src)
@@ -2234,7 +2235,7 @@ class ReusableClothTests(unittest.TestCase):
             src = f.read()
         # Builder delegates to reusable cloth, shrinks covered
         # body, gates cloth, and builds no yoke/box pockets.
-        for needle in ("build_cloth_piece(piece, skin_meshes",
+        for needle in ("build_connected_cloth(",
                        "shrink_covered_points",
                        'shape_key_add(name="ClothShrink")',
                        "cloth_audit(m)", '"cloth_ok"',
@@ -2243,3 +2244,313 @@ class ReusableClothTests(unittest.TestCase):
         self.assertNotIn('f"HoodiePocket', src)
         self.assertNotIn('ctx, "ChestPocket",', src)
         self.assertNotIn("def _shoulder_yoke", src)
+
+
+def _synthetic_skin(m):
+    """Torso/arm/leg skin lofts mirroring the builder's sections,
+    caps, normals and weights, so connected-cloth sewing can be
+    tested without Blender."""
+    from character_factory import wardrobe as wd
+
+    def frame(axis):
+        norm = math.sqrt(sum(x * x for x in axis))
+        ax = [a / norm for a in axis]
+        helper = (0, 1, 0) if abs(ax[1]) <= 0.9 else (1, 0, 0)
+        u = [ax[1] * helper[2] - ax[2] * helper[1],
+             ax[2] * helper[0] - ax[0] * helper[2],
+             ax[0] * helper[1] - ax[1] * helper[0]]
+        norm = math.sqrt(sum(x * x for x in u))
+        u = [x / norm for x in u]
+        v = [ax[1] * u[2] - ax[2] * u[1],
+             ax[2] * u[0] - ax[0] * u[2],
+             ax[0] * u[1] - ax[1] * u[0]]
+        return u, v
+
+    def loft(sections, sides, cap_start=True, cap_end=True):
+        verts, faces, rings = [], [], []
+        for centre, ru, rv, u, v in sections:
+            ring = []
+            for i in range(sides):
+                ang = 2 * math.pi * i / sides
+                ring.append(len(verts))
+                verts.append(tuple(
+                    centre[k] + u[k] * math.cos(ang) * ru
+                    + v[k] * math.sin(ang) * rv for k in range(3)))
+            rings.append(ring)
+        for r in range(len(rings) - 1):
+            for i in range(sides):
+                j = (i + 1) % sides
+                faces.append((rings[r][i], rings[r][j],
+                              rings[r + 1][j], rings[r + 1][i]))
+        if cap_start:
+            c = len(verts)
+            verts.append(tuple(sections[0][0]))
+            for i in range(sides):
+                faces.append((c, rings[0][(i + 1) % sides],
+                              rings[0][i]))
+        if cap_end:
+            c = len(verts)
+            verts.append(tuple(sections[-1][0]))
+            for i in range(sides):
+                faces.append((c, rings[-1][i],
+                              rings[-1][(i + 1) % sides]))
+        normals = []
+        for point in verts:
+            centre = min(
+                (s[0] for s in sections),
+                key=lambda c: sum((point[k] - c[k]) ** 2
+                                  for k in range(3)))
+            delta = tuple(point[k] - centre[k] for k in range(3))
+            norm = math.sqrt(sum(x * x for x in delta)) or 1.0
+            normals.append(tuple(x / norm for x in delta))
+        return verts, normals, faces, rings
+
+    def subdiv(rows, weights, n):
+        out, wout = [], []
+        for (a, b), (wa, wb) in zip(zip(rows, rows[1:]),
+                                    zip(weights, weights[1:])):
+            for k in range(n):
+                t = k / n
+                if isinstance(a[0], tuple):
+                    out.append((
+                        tuple(a[0][i] + (b[0][i] - a[0][i]) * t
+                              for i in range(3)),
+                        a[1] + (b[1] - a[1]) * t))
+                else:
+                    out.append(tuple(
+                        a[i] + (b[i] - a[i]) * t
+                        for i in range(len(a))))
+                wout.append({
+                    key: wa.get(key, 0) * (1 - t)
+                    + wb.get(key, 0) * t
+                    for key in set(wa) | set(wb)})
+        out.append(rows[-1])
+        wout.append(weights[-1])
+        return out, wout
+
+    density = detail_density(m.detail_level)
+    meshes = {}
+    rings = [(r.z, r.half_width, r.half_depth)
+             for r in wd.skin_torso_rings(m)]
+    weights = [st["weights"] for st in wd.skin_torso_stations(m)]
+    rings, weights = subdiv(rings, weights,
+                            density["ring_subdiv"])
+    sections = [((0, 0, z), hw, hd, (1, 0, 0), (0, 1, 0))
+                for z, hw, hd in rings]
+    verts, normals, faces, ring_idx = loft(
+        sections, density["torso_sides"], cap_end=False)
+    vert_weights = []
+    for ri, ring in enumerate(ring_idx):
+        vert_weights += [weights[ri]] * len(ring)
+    vert_weights.append(weights[0])
+    meshes["Torso"] = {"vertices": verts, "normals": normals,
+                       "faces": faces, "weights": vert_weights}
+    for side, sign in (("L", 1), ("R", -1)):
+        def mirror(point, sign=sign):
+            return (sign * point[0], point[1], point[2])
+
+        shoulder, elbow, wrist = (mirror(m.joint_shoulder),
+                                  mirror(m.joint_elbow),
+                                  mirror(m.joint_wrist))
+
+        def arm(profile, a, b, side=side):
+            bones = {"upper": f"upper_arm.{side}",
+                     "fore": f"forearm.{side}",
+                     "clav": f"clavicle.{side}"}
+            points = [(tuple(a[i] + (b[i] - a[i]) * frac
+                             for i in range(3)),
+                       getattr(m, attr) * factor)
+                      for frac, attr, factor, _ in profile]
+            ws = [{bones[k]: val for k, val in sw.items()}
+                  for _, _, _, sw in profile]
+            return points, ws
+
+        def leg(segment, side=side, sign=sign):
+            bones = {"thigh": f"thigh.{side}",
+                     "shin": f"shin.{side}", "hips": "hips"}
+            stations = [st for st in wd.leg_stations(m)
+                        if st["segment"] == segment]
+            points = [((sign * st["point"][0], st["point"][1],
+                        st["point"][2]), st["skin_radius"])
+                      for st in stations]
+            ws = [{bones[k]: val for k, val in st["weights"].items()}
+                  for st in stations]
+            return points, ws
+
+        for name, (points, ws) in (
+                (f"UpperArm.{side}",
+                 arm(wd.UPPER_ARM_PROFILE, shoulder, elbow)),
+                (f"Forearm.{side}",
+                 arm(wd.FOREARM_PROFILE, elbow, wrist)),
+                (f"Thigh.{side}", leg("thigh")),
+                (f"Shin.{side}", leg("shin"))):
+            points, ws = subdiv(points, ws,
+                                density["ring_subdiv"])
+            centres = [p for p, _ in points]
+            sections = []
+            for i, (point, radius) in enumerate(points):
+                axis = tuple(
+                    centres[min(i + 1, len(centres) - 1)][k]
+                    - centres[max(i - 1, 0)][k] for k in range(3))
+                u, v = frame(axis)
+                sections.append((point, radius, radius,
+                                 tuple(u), tuple(v)))
+            verts, normals, faces, ring_idx = loft(
+                sections, density["limb_sides"])
+            vert_weights = []
+            for ri, ring in enumerate(ring_idx):
+                vert_weights += [ws[ri]] * len(ring)
+            vert_weights += [ws[0], ws[-1]]
+            meshes[name] = {"vertices": verts, "normals": normals,
+                            "faces": faces,
+                            "weights": vert_weights}
+    return meshes
+
+
+class ConnectedClothTests(unittest.TestCase):
+    """v13: Bruk -- arm cloth separate from torso cloth, not
+    smoothly connected, unnatural. Every garment layer is now
+    ONE sewn mesh: armhole/leghole cut in the torso/pelvis
+    cloth, quad-strip bridge to the limb ring, verts welded,
+    Laplacian smoothing across the seam, weights blended
+    chest/clavicle -> upper arm across the bridge."""
+
+    SPECS = (
+        # Child hoodie/shorts, adult jacket/jeans (high).
+        {"gender": 0.5, "age_years": 7, "top_style": "hoodie",
+         "bottom_style": "shorts", "proportion_style": "stylized",
+         "detail_level": "high"},
+        {**ADULT, "top_style": "jacket_tee",
+         "bottom_style": "jeans", "detail_level": "high"},
+        # Low detail: armhole ellipse grazes neckline/front
+        # corner (female + adult male regressions).
+        {"gender": 0.5, "age_years": 7, "top_style": "tee",
+         "bottom_style": "jeans", "detail_level": "low"},
+        {"gender": 0.0, "age_years": 30, "top_style": "hoodie",
+         "bottom_style": "jeans", "detail_level": "low"},
+        {**ADULT, "top_style": "hoodie", "bottom_style": "jeans",
+         "detail_level": "low"},
+        # Elder cardigan + adult hoodie (medium).
+        {"gender": 0.0, "age_years": 72, "top_style": "cardigan",
+         "bottom_style": "jeans", "detail_level": "medium"},
+        {**ADULT, "top_style": "hoodie", "bottom_style": "jeans",
+         "detail_level": "medium"},
+    )
+
+    def test_layer_plan_covers_every_piece_once(self):
+        from character_factory import wardrobe as wd
+        for top in TOP_STYLES:
+            for bottom in BOTTOM_STYLES:
+                m = measure({**ADULT, "top_style": top,
+                             "bottom_style": bottom})
+                pieces = {p["name"] for p in
+                          wd.garment_extraction_plan(m)}
+                layers = wd.garment_layer_plan(m)
+                grouped = [name for layer in layers
+                           for name in layer["pieces"]]
+                # Every extraction piece in exactly one layer;
+                # skirt has no Bottom layer (loft, no bridge).
+                self.assertEqual(sorted(grouped), sorted(pieces),
+                                 (top, bottom))
+                self.assertEqual(
+                    [layer["name"] for layer in layers],
+                    ["Tee"] + (["Outer"] if top != "tee" else [])
+                    + ([] if bottom == "skirt" else ["Bottom"]))
+                for layer in layers:
+                    for seam in layer["seams"]:
+                        self.assertIn(seam["torso_piece"],
+                                      layer["pieces"])
+                        self.assertIn(seam["limb_piece"],
+                                      layer["pieces"])
+                # Inner tee keeps its own short sleeves only
+                # under an outer layer.
+                self.assertEqual(
+                    "InnerSleeve.L" in pieces, top != "tee")
+
+    def test_layers_are_single_sewn_meshes(self):
+        from character_factory import cloth, wardrobe as wd
+        for spec in self.SPECS:
+            m = measure(spec)
+            meshes = _synthetic_skin(m)
+            pieces = {p["name"]: p for p in
+                      wd.garment_extraction_plan(m)}
+            for layer in wd.garment_layer_plan(m):
+                label = (spec["top_style"], spec["bottom_style"],
+                         spec["detail_level"], layer["name"])
+                out = cloth.build_connected_cloth(
+                    layer, pieces, meshes, m)
+                stats = out["stats"]
+                # ONE continuous mesh per layer, verified from
+                # the faces themselves, not just the stats.
+                self.assertEqual(stats["components"], 1, label)
+                self.assertEqual(
+                    len(cloth.connected_components(
+                        out["vertices"], out["faces"])), 1, label)
+                # Seam bridges exist, mostly quads, no gap/step:
+                # bridge edges bounded, weights continuous,
+                # seam curvature reduced by seam smoothing.
+                self.assertGreater(stats["bridge_faces"], 0, label)
+                self.assertLessEqual(stats["weight_step_max"],
+                                     0.30, label)
+                seam_kinds = {(s["kind"], s["side"])
+                              for s in stats["seams"]}
+                for seam in layer["seams"]:
+                    self.assertIn((seam["kind"], seam["side"]),
+                                  seam_kinds, label)
+                for seam in stats["seams"]:
+                    self.assertGreater(seam["bridge_faces"], 0,
+                                       label)
+                    self.assertGreater(
+                        seam["bridge_quad_faces"], 0, label)
+                    self.assertLessEqual(
+                        seam["max_bridge_edge_m"], 0.075, label)
+                    self.assertLess(
+                        seam["seam_curvature_after"],
+                        seam["seam_curvature_before"], label)
+                    self.assertLessEqual(
+                        seam["weight_step_max"], 0.30, label)
+                if layer["name"] == "Outer":
+                    # Panels welded at shared back-centre verts.
+                    self.assertGreater(stats["welded_verts"], 0,
+                                       label)
+                # Weights sane everywhere: inherited/blended
+                # weights sum to ~1; brim retargets are the
+                # artist tweak hips 1.0 + leg/spine 0.25
+                # (Blender normalizes on deform).
+                for weights in out["weights"]:
+                    self.assertTrue(
+                        0.98 <= sum(weights.values()) <= 1.51,
+                        (label, weights))
+
+    def test_builder_and_inspect_show_one_piece_shirt(self):
+        root = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        with open(os.path.join(root, "character_factory",
+                               "blender_build.py")) as fh:
+            src = fh.read()
+        # One builder object per layer (Tee/Outer/Bottom), so
+        # --inspect-garments copies a one-piece shirt/pants.
+        self.assertIn("make_custom_mesh(ctx, layer[\"name\"]",
+                      src)
+        self.assertIn('"_garment_layer(ctx, \\"Tee\\")"', src) \
+            if False else self.assertIn(
+                '_garment_layer(ctx, "Tee")', src)
+        self.assertIn('_garment_layer(ctx, "Outer")', src)
+        self.assertIn('_garment_layer(ctx, "Bottom")', src)
+        self.assertNotIn("def _extract_garment", src)
+        self.assertNotIn("def _outer_panel", src)
+        # Step 12 gates the sewing, not just extraction.
+        self.assertIn('info.get("components") == 1', src)
+        self.assertIn('info.get("bridge_faces", 0) > 0', src)
+        self.assertIn('info.get("weight_step_max", 1e9) <= 0.30',
+                      src)
+        self.assertIn('"07_top": "top"', src)
+        self.assertIn('"08_bottom": "bottom"', src)
+        with open(os.path.join(root, "character_factory",
+                               "cloth.py")) as fh:
+            cloth_src = fh.read()
+        for needle in ("def build_connected_cloth",
+                       "def connected_components",
+                       "SEAM_BRIDGE_RINGS",
+                       "_bridge_strip", "_smooth_seam"):
+            self.assertIn(needle, cloth_src)
