@@ -120,7 +120,8 @@ from character_factory.weights import (fill_unweighted,  # noqa: E402
 from character_factory.wardrobe import (  # noqa: E402
     CLOTH_THICKNESS, FOREARM_PROFILE, NOSTRIL_PROJECTION_RATIO,
     NOSTRIL_WIDTH_RATIO, NOSTRIL_X_RATIO,
-    SHOULDER_CAP_RISE_RATIO, UPPER_ARM_PROFILE, belt_visible,
+    SHOULDER_CAP_RISE_RATIO, SHOULDER_YOKE_LAYER_OFFSET,
+    UPPER_ARM_PROFILE, belt_visible,
     detail_features, glasses_layout, hair_surface_points,
     leg_stations, outer_collar_points, pants_leg_stations,
     pocket_points, shoulder_cap_overlap, shoulder_yoke_stations,
@@ -1322,7 +1323,8 @@ def step_07_top(ctx):
         _shoulder_yoke(ctx, side, sign, 0.0, "inner_top",
                        f"InnerShoulderYoke.{side}")
         _outer_panel(ctx, outer, side, sign)
-        _shoulder_yoke(ctx, side, sign, outer.layer_offset,
+        _shoulder_yoke(ctx, side, sign,
+                       SHOULDER_YOKE_LAYER_OFFSET,
                        "top", f"ShoulderYoke.{side}")
         kind = ("three_quarter" if outer.style == "cardigan"
                 else outer.sleeve_style)  # v9 full/rolled
