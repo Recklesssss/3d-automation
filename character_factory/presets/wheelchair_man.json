@@ -6,7 +6,8 @@
     "hair": "hair/short",
     "top": "top/jacket_tee",
     "bottom": "bottom/jeans",
-    "mobility": "mobility/wheelchair"
+    "mobility": "mobility/wheelchair",
+    "style": "style/board"
   },
   "spec": {
     "name": "wheelchair_man",
@@ -35,6 +36,12 @@
     },
     "detail_level": "high",
     "proportion_style": "stylized",
-    "head": {"jaw": 1.05, "chin": 1.0, "cheek": 1.0, "brow": 1.05}
+    "head": {
+      "jaw": 1.05,
+      "chin": 1.0,
+      "cheek": 1.0,
+      "brow": 1.05
+    },
+    "style_mode": "board"
   }
 }
