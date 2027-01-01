@@ -7,7 +7,7 @@ Usage (repo root):
     ... add --horizontal for 1920x1080 instead of 1080x1920.
     --stills also renders ONE still per scene (8 stills, mid-shot
     frame each, shot_plan.scene_still_frames) to stills/ so all
-    scenes are gated at once before the 2156-frame render.
+    scenes are gated at once before the 2238-frame render.
 
 Design: ONE .blend, ONE timeline. The 8 sets are built side by
 side along +X (40 m apart, local lights only — no sun, so sets do
@@ -47,6 +47,18 @@ from character_factory import blender_build as cf  # noqa: E402
 POSE_ELBOW_BEND_DEG = 12.0
 POSE_HAND_RELAX_DEG = 8.0
 POSE_ARM_DOWN_DEG = 44.0
+
+# Walk cycle (Bruk 2027-01-01: characters float/glide, no walking
+# animation). Bones the gait drives, parents first. Hands/fingers
+# are LOCKED and never keyed by the gait (wrist only via the
+# play->stand arm blend, same as pose()).
+GAIT_BONES = ("hips", "thigh.L", "thigh.R", "shin.L", "shin.R",
+              "foot.L", "foot.R", "upper_arm.L", "upper_arm.R",
+              "forearm.L", "forearm.R")
+# Cadence clamp: 0.55-1.15 full cycles/s = 66-138 steps/min.
+GAIT_MIN_CYCLE_HZ = 0.55
+GAIT_MAX_CYCLE_HZ = 1.15
+GAIT_KEY_STEP_FRAMES = 3
 
 TIMELINE = sp.timeline()
 SHOT = {e["index"]: e for e in TIMELINE}
@@ -135,6 +147,15 @@ def mat(name, hex_color, roughness=0.85, emission=None, emission_strength=0.0):
     return m
 
 
+def _shade(hex_color, factor):
+    """Darken/lighten a #rrggbb colour (pure; for side-panel art
+    gradients and tinted bases derived from a cabinet hue)."""
+    h = hex_color.lstrip("#")
+    rgb = [max(0, min(255, round(int(h[i:i + 2], 16) * factor)))
+           for i in (0, 2, 4)]
+    return "#%02x%02x%02x" % tuple(rgb)
+
+
 def _link(obj, collection):
     for coll in list(obj.users_collection):
         coll.objects.unlink(obj)
@@ -159,6 +180,21 @@ def cyl(collection, name, loc, radius, depth, material, rot=(0, 0, 0),
         vertices=12):
     bpy.ops.mesh.primitive_cylinder_add(
         vertices=vertices, radius=radius, depth=depth, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.rotation_euler = Euler(rot)
+    if material:
+        obj.data.materials.append(material)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    return _link(obj, collection)
+
+
+def cone(collection, name, loc, radius1, radius2, depth, material,
+         rot=(0, 0, 0), vertices=16):
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=vertices, radius1=radius1, radius2=radius2,
+        depth=depth, location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.rotation_euler = Euler(rot)
@@ -572,14 +608,21 @@ def pose(char, kind, seat_h=0.45):
         rotate_pose_bone(char, "upper_arm.R", "X", -32)
         rotate_pose_bone(char, "forearm.R", "X", -12)
     char.setdefault("seat_drop", 0.0)
-    # Capture base pose for breathing/head keyframes.
+    # Capture base pose for breathing/head/gait keyframes. The
+    # gait resets to these armature-space matrices before applying
+    # each key's rotations, so it always layers on the posed base
+    # (stand/gesture/play arms) instead of the rest pose.
     arm = char["armature"]
+    bpy.context.view_layer.update()
     char["base_pose"] = {}
-    for bone_name in ("chest", "head", "neck"):
+    char["base_matrix"] = {}
+    for bone_name in ("chest", "head", "neck") + GAIT_BONES + (
+            "hand.L", "hand.R"):
         pb = arm.pose.bones.get(bone_name)
         if pb:
             pb.rotation_mode = "QUATERNION"
             char["base_pose"][bone_name] = pb.rotation_quaternion.copy()
+            char["base_matrix"][bone_name] = pb.matrix.copy()
 
 
 def place(char, loc, rot_z_deg=0.0):
@@ -622,6 +665,267 @@ def head_key(char, frame, pitch_deg=0.0, yaw_deg=0.0):
 
 
 # ---------------------------------------------------------------------------
+# Walk cycle: pure-python gait math + Blender keyframing.
+# Sign conventions match pose(): rotation about armature +X with a
+# NEGATIVE angle swings a limb forward (sit thigh -82, play
+# forearm -38); knee bend is POSITIVE (sit shin +82).
+# ---------------------------------------------------------------------------
+def gait_phase(phase, amplitude=1.0, thigh_amp_deg=22.0,
+               knee_amp_deg=38.0, arm_amp_deg=16.0, bob_amp_m=0.022,
+               sway_amp_deg=3.0):
+    """One gait sample. Pure python (no bpy) so parent tests can
+    audit it. phase 0 = left heel strike / right toe-off, 0.5 =
+    right heel strike; legs are half a cycle apart, arms swing
+    opposite their same-side leg. amplitude 0..1 is the blend
+    envelope (0 = exact base pose, so walk start/end never pop).
+
+    Returns degrees (bob_m in metres, <= 0: pelvis dips at double
+    support and returns to base height mid-stance, never lifting
+    the planted foot above its base-pose height -- no IK here).
+    """
+    p = phase % 1.0
+    amp = max(0.0, min(1.0, amplitude))
+
+    def knee(q):
+        # q: this leg's local phase, 0 heel strike, 0-0.5 stance,
+        # 0.5-1.0 swing. Knee bends mainly in swing (peak q=0.75,
+        # foot clearance) plus a small stance-absorption bend.
+        swing = max(0.0, math.sin(2 * math.pi * (q - 0.5))) ** 1.5
+        stance = 0.16 * max(0.0, math.sin(2 * math.pi * q)) ** 2 \
+            if q < 0.5 else 0.0
+        return knee_amp_deg * (swing + stance)
+
+    def ankle(q, thigh_deg, knee_deg):
+        # Keep the foot roughly level against thigh+knee, plus a
+        # toe-off push (plantarflexion) just before swing, q~0.45.
+        d = min(abs(q - 0.45), 1.0 - abs(q - 0.45))
+        push = 16.0 * math.exp(-((d / 0.07) ** 2))
+        return -0.45 * (thigh_deg + knee_deg) + push
+
+    thigh_l = -thigh_amp_deg * math.cos(2 * math.pi * p)
+    thigh_r = -thigh_amp_deg * math.cos(2 * math.pi * (p + 0.5))
+    knee_l = knee(p)
+    knee_r = knee((p + 0.5) % 1.0)
+    # Arms opposite same-side leg; elbow bends a little more as
+    # that arm swings forward.
+    arm_l = -arm_amp_deg * math.cos(2 * math.pi * (p + 0.5))
+    arm_r = -arm_amp_deg * math.cos(2 * math.pi * p)
+    fore_l = -(4.0 + 7.0 * max(0.0, -arm_l / max(arm_amp_deg, 1e-6)))
+    fore_r = -(4.0 + 7.0 * max(0.0, -arm_r / max(arm_amp_deg, 1e-6)))
+    return {
+        "thigh_l": thigh_l * amp, "thigh_r": thigh_r * amp,
+        "knee_l": knee_l * amp, "knee_r": knee_r * amp,
+        "ankle_l": ankle(p, thigh_l, knee_l) * amp,
+        "ankle_r": ankle((p + 0.5) % 1.0, thigh_r, knee_r) * amp,
+        "arm_l": arm_l * amp, "arm_r": arm_r * amp,
+        "forearm_l": fore_l * amp, "forearm_r": fore_r * amp,
+        # Bob at 2x stride frequency: dip at each double support
+        # (p 0 and 0.5), base height at each mid-stance.
+        "bob_m": -bob_amp_m * amp * (0.5 + 0.5 * math.cos(4 * math.pi * p)),
+        # Hip roll toward the stance leg + slight hip/shoulder
+        # counter-yaw. Subtle: controlled, never cartoonish.
+        "sway_deg": sway_amp_deg * amp * math.sin(2 * math.pi * p),
+        "hip_yaw_deg": 4.0 * amp * math.sin(2 * math.pi * p),
+    }
+
+
+def walk_cycle_params(distance_m, duration_s, leg_length_m):
+    """Stride/cadence matched to the actual translation. Pure.
+
+    speed = distance / duration
+    natural stride (full cycle, both steps) ~= 1.35 * leg length
+    cycle_time = stride_length / speed, cadence then clamped to
+      GAIT_MIN/MAX_CYCLE_HZ so steps never look frantic or frozen
+    actual stride_length = speed * cycle_time  (re-derived after
+      the clamp, so foot travel still matches ground travel)
+    per-leg step = stride_length / 2
+    thigh swing amplitude from step geometry: the foot travels
+      2 * leg_length * sin(thigh_amp) relative to the hip over a
+      step, so thigh_amp = asin(step / (2 * leg_length)).
+    Slow moves therefore get small, creeping steps at a sane
+    cadence instead of full strides sliding over the floor.
+    """
+    duration_s = max(duration_s, 1e-6)
+    leg = max(leg_length_m, 0.2)
+    speed = distance_m / duration_s
+    natural_stride = max(0.6, min(1.6, 1.35 * leg))
+    if speed > 1e-6:
+        cycle_time = natural_stride / speed
+    else:
+        cycle_time = 1.0 / GAIT_MIN_CYCLE_HZ
+    cycle_time = max(1.0 / GAIT_MAX_CYCLE_HZ,
+                     min(1.0 / GAIT_MIN_CYCLE_HZ, cycle_time))
+    stride = speed * cycle_time
+    step = stride / 2.0
+    thigh_amp = math.degrees(math.asin(
+        max(0.0, min(0.85, step / (2.0 * leg)))))
+    thigh_amp = max(5.0, min(30.0, thigh_amp))
+    return {
+        "speed_m_s": speed, "cycle_time_s": cycle_time,
+        "cadence_steps_min": 120.0 / cycle_time,
+        "stride_length_m": stride, "step_length_m": step,
+        "cycles": duration_s / cycle_time,
+        "thigh_amp_deg": thigh_amp,
+        "knee_amp_deg": max(14.0, min(46.0, 1.7 * thigh_amp)),
+        "arm_amp_deg": max(6.0, min(20.0, 0.7 * thigh_amp)),
+        "bob_amp_m": max(0.010, min(0.030, 0.0009 * thigh_amp)),
+    }
+
+
+def _rot_pb(arm, bone_name, axis, deg):
+    """Rotate pose bone about an armature-space axis through its
+    CURRENT head (FK-correct: parents must be rotated first, with
+    a view-layer update between levels). No update here -- the
+    caller batches levels to keep build time sane."""
+    pb = arm.pose.bones.get(bone_name)
+    if pb is None or abs(deg) < 1e-9:
+        return
+    head = Vector(pb.head)
+    rot = Matrix.Rotation(math.radians(deg), 4, axis)
+    pb.matrix = (Matrix.Translation(head) @ rot
+                 @ Matrix.Translation(-head) @ pb.matrix)
+
+
+def _smoothstep(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3.0 - 2.0 * x)
+
+
+def apply_walk(char, frame_from, frame_to, loc_from, loc_to,
+               rot_from_deg, rot_to_deg, arm_scale=1.0,
+               arm_scale_r=None, phase0=0.0, label=""):
+    """Keyframe a translating move WITH gait: armature location/
+    facing (linear, bob on Z) + pose-bone rotations sampled from
+    gait_phase every GAIT_KEY_STEP_FRAMES. Amplitude envelope
+    eases in/out over ~0.3 s so the first/last keys are the exact
+    base pose (no pop, no frozen glide). Caller adds hold keys
+    before/after if the character must wait in place."""
+    arm = char["armature"]
+    if arm_scale_r is None:
+        arm_scale_r = arm_scale
+    distance = math.hypot(loc_to[0] - loc_from[0],
+                          loc_to[1] - loc_from[1])
+    duration_s = (frame_to - frame_from) / float(sp.FPS)
+    m = char["m"]
+    leg = max(0.35, m.z_hip - getattr(m, "z_ankle", 0.08))
+    par = walk_cycle_params(distance, duration_s, leg)
+    # Shortest facing turn (180 -> -100 is +80, not -280).
+    rot_delta = (rot_to_deg - rot_from_deg + 180.0) % 360.0 - 180.0
+    ramp = min(0.35 * sp.FPS, max(4.0, 0.18 * (frame_to - frame_from)))
+    frames = list(range(frame_from, frame_to + 1, GAIT_KEY_STEP_FRAMES))
+    if frames[-1] != frame_to:
+        frames.append(frame_to)
+    base = char["base_matrix"]
+    for frame in frames:
+        u = (frame - frame_from) / max(1, frame_to - frame_from)
+        env = _smoothstep(min((frame - frame_from) / ramp,
+                              (frame_to - frame) / ramp, 1.0))
+        phase = phase0 + (frame - frame_from) / float(sp.FPS) \
+            / par["cycle_time_s"]
+        g = gait_phase(phase, amplitude=env,
+                       thigh_amp_deg=par["thigh_amp_deg"],
+                       knee_amp_deg=par["knee_amp_deg"],
+                       arm_amp_deg=par["arm_amp_deg"],
+                       bob_amp_m=par["bob_amp_m"])
+        # Reset to posed base, then FK levels: hips, thighs/arms,
+        # shins/forearms, feet (update between levels so child
+        # heads follow their parents).
+        for bone_name in GAIT_BONES:
+            pb = arm.pose.bones.get(bone_name)
+            if pb is not None and bone_name in base:
+                pb.matrix = base[bone_name].copy()
+        bpy.context.view_layer.update()
+        _rot_pb(arm, "hips", "Y", g["sway_deg"])
+        _rot_pb(arm, "hips", "Z", g["hip_yaw_deg"])
+        bpy.context.view_layer.update()
+        _rot_pb(arm, "thigh.L", "X", g["thigh_l"])
+        _rot_pb(arm, "thigh.R", "X", g["thigh_r"])
+        _rot_pb(arm, "upper_arm.L", "X", g["arm_l"] * arm_scale)
+        _rot_pb(arm, "upper_arm.R", "X", g["arm_r"] * arm_scale_r)
+        bpy.context.view_layer.update()
+        _rot_pb(arm, "shin.L", "X", g["knee_l"])
+        _rot_pb(arm, "shin.R", "X", g["knee_r"])
+        _rot_pb(arm, "forearm.L", "X", g["forearm_l"] * arm_scale)
+        _rot_pb(arm, "forearm.R", "X", g["forearm_r"] * arm_scale_r)
+        bpy.context.view_layer.update()
+        _rot_pb(arm, "foot.L", "X", g["ankle_l"])
+        _rot_pb(arm, "foot.R", "X", g["ankle_r"])
+        bpy.context.view_layer.update()
+        for bone_name in GAIT_BONES:
+            pb = arm.pose.bones.get(bone_name)
+            if pb is not None:
+                pb.keyframe_insert("rotation_quaternion", frame=frame)
+                pb.keyframe_insert("location", frame=frame)
+        arm.location = (
+            loc_from[0] + (loc_to[0] - loc_from[0]) * u,
+            loc_from[1] + (loc_to[1] - loc_from[1]) * u,
+            loc_from[2] + (loc_to[2] - loc_from[2]) * u + g["bob_m"])
+        arm.rotation_euler = Euler(
+            (0, 0, math.radians(rot_from_deg + rot_delta * u)))
+        arm.keyframe_insert("location", frame=frame)
+        arm.keyframe_insert("rotation_euler", frame=frame)
+    # Leave the rig at the destination in base pose for whatever
+    # the builder does next (keys already hold the animation).
+    for bone_name in GAIT_BONES:
+        pb = arm.pose.bones.get(bone_name)
+        if pb is not None and bone_name in base:
+            pb.matrix = base[bone_name].copy()
+    arm.location = loc_to
+    arm.rotation_euler = Euler((0, 0, math.radians(rot_to_deg)))
+    bpy.context.view_layer.update()
+    print(f"    WALK {label or char['prefix']} frames "
+          f"{frame_from}-{frame_to} dist={distance:.2f}m "
+          f"speed={par['speed_m_s']:.2f}m/s "
+          f"cadence={par['cadence_steps_min']:.0f}spm "
+          f"step={par['step_length_m']:.2f}m "
+          f"thigh_amp={par['thigh_amp_deg']:.0f}deg")
+    return par
+
+
+def blend_arms_to_stand(char, frame_from, frame_to):
+    """Play pose -> stand arms over a few frames (boy leaving the
+    cabinet): undo play's upper-arm -18 / forearm -38 down to the
+    stand elbow bend, add the relaxed wrist. Updates the captured
+    base so a following apply_walk swings from stand, not from
+    zombie-forward play arms. Hand shape untouched (wrist only)."""
+    arm = char["armature"]
+    deltas = {"upper_arm.L": 18.0, "upper_arm.R": 18.0,
+              "forearm.L": 38.0 - POSE_ELBOW_BEND_DEG,
+              "forearm.R": 38.0 - POSE_ELBOW_BEND_DEG,
+              "hand.L": -POSE_HAND_RELAX_DEG,
+              "hand.R": -POSE_HAND_RELAX_DEG}
+    bones = tuple(deltas)
+    for bone_name in bones:  # key play base, then build target
+        pb = arm.pose.bones.get(bone_name)
+        if pb is not None:
+            pb.matrix = char["base_matrix"][bone_name].copy()
+    bpy.context.view_layer.update()
+    for bone_name in bones:
+        pb = arm.pose.bones.get(bone_name)
+        if pb is not None:
+            pb.keyframe_insert("rotation_quaternion", frame=frame_from)
+            pb.keyframe_insert("location", frame=frame_from)
+    for bone_name in ("upper_arm.L", "upper_arm.R"):
+        _rot_pb(arm, bone_name, "X", deltas[bone_name])
+    bpy.context.view_layer.update()
+    for bone_name in ("forearm.L", "forearm.R"):
+        _rot_pb(arm, bone_name, "X", deltas[bone_name])
+    bpy.context.view_layer.update()
+    for bone_name in ("hand.L", "hand.R"):
+        _rot_pb(arm, bone_name, "X", deltas[bone_name])
+    bpy.context.view_layer.update()
+    for bone_name in bones:
+        pb = arm.pose.bones.get(bone_name)
+        if pb is not None:
+            pb.keyframe_insert("rotation_quaternion", frame=frame_to)
+            pb.keyframe_insert("location", frame=frame_to)
+            char["base_matrix"][bone_name] = pb.matrix.copy()
+            char["base_pose"][bone_name] = \
+                pb.rotation_quaternion.copy()
+    bpy.context.view_layer.update()
+
+
+# ---------------------------------------------------------------------------
 # Sets
 # ---------------------------------------------------------------------------
 def room_shell(coll, ox, w, d, h, wall_hex, floor_hex, name):
@@ -634,37 +938,151 @@ def room_shell(coll, ox, w, d, h, wall_hex, floor_hex, name):
     box(coll, f"{name}_Ceiling", (ox, 0, h), (w, d, 0.15), wall)
 
 
-def arcade_machine(coll, name, loc, rot_z, screen_hex, body_hex="#2e3040"):
-    # still_0172: plain dark boxes, small dim screens, no glow.
-    # Bigger emissive screen+marquee, coloured side strips, deck
-    # glow strip; emission strong enough to bloom (glare thresh
-    # 0.85) and to light the player's hands/face via practicals.
+def arcade_machine(coll, name, loc, rot_z, screen_hex, body_hex="#2e3040",
+                   variant=0):
+    # Screenshot 2027-01-01 103358: screens blown white blank,
+    # side panel a white slab, coin door white. Cause: screen
+    # emission 6.0 + inner trim 3.2 (both near-white after AgX +
+    # glare) and full-height emissive side panels. Fix: dark
+    # playfield at low emission with actual game content (sprites/
+    # platforms/stars in varied hues), bezel + scanlines, side art
+    # as shaded stacked bands + diagonal stripes + disc logo, and
+    # a dark metal coin door. Emission stays <= ~1.6 so colour
+    # survives tonemapping; per-cabinet practicals do the lighting.
     body = mat("arcade_body", body_hex, 0.55)
-    screen = mat(f"screen_{screen_hex}", "#101014", 0.25,
-                 emission=screen_hex, emission_strength=6.0)
-    trim = mat(f"trim_{screen_hex}", screen_hex, 0.4,
-               emission=screen_hex, emission_strength=3.2)
+    bezel_m = mat("arcade_bezel", "#0c0d12", 0.4)
+    screen = mat(f"screen_{screen_hex}", _shade(screen_hex, 0.16), 0.25,
+                 emission=screen_hex, emission_strength=1.15)
+    trim = mat(f"trim_{screen_hex}", _shade(screen_hex, 0.5), 0.4,
+               emission=screen_hex, emission_strength=1.0)
+    marquee = mat(f"marquee_{screen_hex}", _shade(screen_hex, 0.3), 0.4,
+                  emission=screen_hex, emission_strength=1.35)
     grp = empty(coll, name, loc)
     grp.rotation_euler.z = rot_z
     parts = [
         box(coll, f"{name}_Body", (0, 0, 0.925), (0.74, 0.82, 1.85), body),
-        box(coll, f"{name}_Screen", (0, -0.38, 1.26), (0.62, 0.06, 0.74),
+        # Bezel frame proud of the body, screen recessed inside it.
+        box(coll, f"{name}_Bezel", (0, -0.395, 1.26), (0.68, 0.07, 0.82),
+            bezel_m, rot=(math.radians(-10), 0, 0)),
+        box(coll, f"{name}_Screen", (0, -0.415, 1.26), (0.56, 0.04, 0.66),
             screen, rot=(math.radians(-10), 0, 0)),
-        box(coll, f"{name}_ScreenInner", (0, -0.415, 1.26),
-            (0.46, 0.03, 0.52), trim, rot=(math.radians(-10), 0, 0)),
         box(coll, f"{name}_Marquee", (0, -0.37, 1.74), (0.70, 0.07, 0.28),
-            trim),
+            marquee),
         box(coll, f"{name}_Deck", (0, -0.52, 0.84), (0.70, 0.34, 0.07), body,
             rot=(math.radians(10), 0, 0)),
         box(coll, f"{name}_DeckGlow", (0, -0.66, 0.80), (0.62, 0.04, 0.05),
             trim),
-        box(coll, f"{name}_SideL", (-0.385, -0.1, 1.05), (0.03, 0.55, 1.5),
-            trim),
-        box(coll, f"{name}_SideR", (0.385, -0.1, 1.05), (0.03, 0.55, 1.5),
-            trim),
-        box(coll, f"{name}_CoinGlow", (0, -0.43, 0.45), (0.3, 0.04, 0.18),
-            screen),
     ]
+    # Marquee letter-bars: dark gaps read as title text at distance.
+    for i, dx in enumerate((-0.22, -0.07, 0.09, 0.23)):
+        parts.append(box(coll, f"{name}_MarqueeBar{i}",
+                         (dx, -0.415, 1.74), (0.09, 0.02, 0.15), bezel_m))
+    # --- Screen content, placed on the tilted screen plane. ---
+    # Screen centre C, tilt -10 deg about X: right=(1,0,0),
+    # up=(0,sin10,cos10), front normal=(0,-cos10,sin10).
+    tilt = math.radians(-10)
+    up = (0.0, -math.sin(tilt), math.cos(tilt))
+    normal = (0.0, -math.cos(tilt), -math.sin(tilt))
+    centre = (0.0, -0.415, 1.26)
+
+    def on_screen(dx, dz, lift=0.032):
+        return (centre[0] + dx,
+                centre[1] + up[1] * dz + normal[1] * lift,
+                centre[2] + up[2] * dz + normal[2] * lift)
+
+    sprite_hexes = ["#fbbf24", "#fb7185", "#34d399", "#22d3ee",
+                    "#e879f9", "#f8fafc"]
+    sprite_mats = [mat(f"sprite_{h}", _shade(h, 0.55), 0.4,
+                       emission=h, emission_strength=1.25)
+                   for h in sprite_hexes]
+    # Deterministic per-cabinet layout (variant seed): cabinets
+    # show different games, build stays reproducible.
+    seed = variant * 37 + 11
+
+    def rnd(n):
+        return ((seed * (n + 3) * 2654435761) % 1000) / 1000.0
+
+    # Ground/platform strips + score dots along the top.
+    for i, (dz, w) in enumerate(((-0.27, 0.52), (-0.10, 0.30),
+                                 (0.08, 0.36))):
+        parts.append(box(
+            coll, f"{name}_Platform{i}",
+            on_screen((rnd(i) - 0.5) * 0.14, dz), (w, 0.015, 0.035),
+            sprite_mats[(variant + i) % len(sprite_mats)],
+            rot=(tilt, 0, 0)))
+    for i in range(5):
+        parts.append(box(coll, f"{name}_ScoreDot{i}",
+                         on_screen(-0.20 + i * 0.10, 0.28),
+                         (0.045, 0.015, 0.045),
+                         sprite_mats[(variant + 2) % len(sprite_mats)],
+                         rot=(tilt, 0, 0)))
+    # Player sprite: body + head blocks on the ground strip.
+    px = -0.16 + rnd(7) * 0.30
+    parts.append(box(coll, f"{name}_Player", on_screen(px, -0.19),
+                     (0.07, 0.02, 0.11),
+                     sprite_mats[(variant + 1) % len(sprite_mats)],
+                     rot=(tilt, 0, 0)))
+    parts.append(box(coll, f"{name}_PlayerHead", on_screen(px, -0.105),
+                     (0.055, 0.02, 0.055), sprite_mats[5], rot=(tilt, 0, 0)))
+    # Enemy discs + star dots scattered in the playfield.
+    for i in range(3):
+        parts.append(cyl(
+            coll, f"{name}_Enemy{i}",
+            on_screen(-0.20 + rnd(10 + i) * 0.40,
+                      -0.02 + rnd(20 + i) * 0.22),
+            0.035, 0.018, sprite_mats[(variant + 3 + i) % len(sprite_mats)],
+            rot=(math.radians(80), 0, 0), vertices=12))
+    for i in range(6):
+        parts.append(box(
+            coll, f"{name}_Star{i}",
+            on_screen(-0.24 + rnd(30 + i) * 0.48,
+                      -0.24 + rnd(40 + i) * 0.50, lift=0.028),
+            (0.018, 0.012, 0.018), sprite_mats[5], rot=(tilt, 0, 0)))
+    # Scanlines: thin dark strips over the content.
+    for i in range(5):
+        parts.append(box(coll, f"{name}_Scanline{i}",
+                         on_screen(0, -0.24 + i * 0.12, lift=0.045),
+                         (0.54, 0.008, 0.014), bezel_m, rot=(tilt, 0, 0)))
+    # --- Side art: shaded gradient bands + diagonal stripes. ---
+    for side, sx in (("L", -0.385), ("R", 0.385)):
+        for i, (zc, factor) in enumerate(((0.42, 0.22), (0.92, 0.42),
+                                          (1.42, 0.68))):
+            band = mat(f"sideart_{screen_hex}_{i}",
+                       _shade(screen_hex, factor), 0.55,
+                       emission=screen_hex,
+                       emission_strength=0.10 + 0.10 * i)
+            parts.append(box(coll, f"{name}_Side{side}Band{i}",
+                             (sx, -0.08, zc), (0.03, 0.58, 0.50), band))
+        for i, zc in enumerate((0.62, 1.02, 1.42)):
+            parts.append(box(coll, f"{name}_Side{side}Stripe{i}",
+                             (sx, -0.08, zc), (0.035, 0.72, 0.11),
+                             trim if i % 2 == 0 else bezel_m,
+                             rot=(math.radians(26), 0, 0)))
+        parts.append(cyl(coll, f"{name}_Side{side}Logo",
+                         (sx, -0.08, 1.58), 0.15, 0.04, trim,
+                         rot=(0, math.radians(90), 0), vertices=20))
+    # --- Coin door: dark metal, amber slots, dark return. ---
+    coin_m = mat("coin_door", "#23242c", 0.45)
+    slot_m = mat("coin_slot", "#3a2408", 0.4, emission="#fbbf24",
+                 emission_strength=1.1)
+    parts.append(box(coll, f"{name}_CoinDoor", (0, -0.425, 0.42),
+                     (0.34, 0.04, 0.44), coin_m))
+    for i, dx in enumerate((-0.08, 0.08)):
+        parts.append(box(coll, f"{name}_CoinSlot{i}", (dx, -0.45, 0.52),
+                         (0.05, 0.02, 0.10), slot_m))
+    parts.append(box(coll, f"{name}_CoinReturn", (0, -0.45, 0.30),
+                     (0.16, 0.02, 0.09), bezel_m))
+    # --- Controls: joystick + coloured buttons on the deck. ---
+    parts.append(cyl(coll, f"{name}_Stick", (-0.16, -0.56, 0.93),
+                     0.012, 0.11, bezel_m, rot=(math.radians(10), 0, 0),
+                     vertices=8))
+    parts.append(cyl(coll, f"{name}_StickBall", (-0.16, -0.57, 1.00),
+                     0.032, 0.06, sprite_mats[1], vertices=12))
+    for i, dx in enumerate((0.02, 0.13, 0.24)):
+        parts.append(cyl(coll, f"{name}_Button{i}", (dx, -0.57, 0.885),
+                         0.028, 0.025,
+                         sprite_mats[(variant + i) % len(sprite_mats)],
+                         rot=(math.radians(10), 0, 0), vertices=12))
     for part in parts:
         part.parent = grp
     return screen
@@ -678,29 +1096,31 @@ def build_arcade(coll, ox, cold=False):
     for i, x in enumerate((-4.8, -3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6)):
         hex_col = palette[i % len(palette)]
         screens.append(arcade_machine(
-            coll, f"Cabinet{i}", (ox + x, 3.4, 0), 0, hex_col))
+            coll, f"Cabinet{i}", (ox + x, 3.4, 0), 0, hex_col,
+            variant=i))
         # Coloured practical per machine: screen glow on the
         # player's hands/face/deck (still_0172 had none).
         light(coll, f"CabinetGlow{i}", "POINT",
-              (ox + x, 2.78, 1.32), 16,
+              (ox + x, 2.78, 1.32), 9,
               cf._hex_to_linear(hex_col)[:3])
     for i, y in enumerate((1.6, 0.2, -1.2)):
         screens.append(arcade_machine(
             coll, f"CabinetSide{i}", (ox - 5.6, y, 0),
-            math.radians(90), palette[(i + 2) % len(palette)]))
+            math.radians(90), palette[(i + 2) % len(palette)],
+            variant=i + 3))
     # Exit door on the right wall + sign.
     door_mat = mat("exit_door", "#2e3138", 0.8)
     door = box(coll, "ExitDoor", (ox + 6.35, -0.6, 1.05),
                (0.1, 1.05, 2.1), door_mat)
     sign = mat("exit_sign", "#101014", 0.4, emission="#34d399",
-               emission_strength=2.0)
+               emission_strength=1.3)
     box(coll, "ExitSign", (ox + 6.3, -0.6, 2.32), (0.08, 0.7, 0.22), sign)
     # Neon wall strips + floor guide strips: colour depth so the
     # wide shot is not a dark band between empty floor/ceiling.
     neon_m = mat("neon_magenta", "#140812", 0.4, emission="#e879f9",
-                 emission_strength=3.0)
+                 emission_strength=1.7)
     neon_c = mat("neon_cyan", "#081214", 0.4, emission="#22d3ee",
-                 emission_strength=3.0)
+                 emission_strength=1.7)
     box(coll, "NeonBackTop", (ox, 4.4, 2.85), (8.4, 0.06, 0.16), neon_m)
     box(coll, "NeonBackLow", (ox, 4.4, 2.55), (8.4, 0.06, 0.08), neon_c)
     box(coll, "FloorStripA", (ox, 1.85, 0.015), (9.5, 0.07, 0.03), neon_c)
@@ -737,7 +1157,7 @@ def flicker(screen_mats, frame_from, frame_to):
         sock = bsdf.inputs["Emission Strength"]
         frame = frame_from + (i % 7)
         while frame <= frame_to:
-            sock.default_value = 4.6 + 2.2 * ((frame // 9 + i) % 3) / 2
+            sock.default_value = 1.0 + 0.5 * ((frame // 9 + i) % 3) / 2
             sock.keyframe_insert("default_value", frame=frame)
             frame += 9
 
@@ -850,10 +1270,61 @@ def build_table_room(coll, ox, staged=False):
     return train
 
 
+def concrete_material():
+    """Darker grey concrete with procedural noise (screenshot
+    2027-01-01 103933: slab read flat white). Node wiring is
+    guarded -- any API surprise falls back to the flat material,
+    never a crashed build."""
+    m = mat("concrete", "#6f7276", 0.95)
+    try:
+        tree = m.node_tree
+        bsdf = next(n for n in tree.nodes
+                    if n.type == "BSDF_PRINCIPLED")
+        noise = tree.nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = 5.0
+        noise.inputs["Detail"].default_value = 4.0
+        noise.inputs["Roughness"].default_value = 0.8
+        ramp = tree.nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].position = 0.25
+        ramp.color_ramp.elements[0].color = (0.16, 0.165, 0.175, 1.0)
+        ramp.color_ramp.elements[1].position = 0.8
+        ramp.color_ramp.elements[1].color = (0.34, 0.35, 0.37, 1.0)
+        tree.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+        tree.links.new(ramp.outputs["Color"],
+                       bsdf.inputs["Base Color"])
+        bump = tree.nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = 0.25
+        bump.inputs["Distance"].default_value = 0.02
+        tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+        tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    except Exception as exc:
+        print(f"  concrete noise skipped ({exc}); flat material")
+    return m
+
+
 def build_foundation(coll, ox):
-    ground = mat("site_ground", "#6e6258", 1.0)
-    plane(coll, "SiteGround", (ox, 0, 0), (26, 20), ground)
-    concrete = mat("concrete", "#9a9da0", 0.95)
+    # Screenshot 103933: empty slab, black sky, white concrete,
+    # floating rebar sticks. Fix: dusk backdrop bands (world stays
+    # near-black for the interiors, so the sky is a local set
+    # piece), darker noise concrete, a proper rebar grid lying in
+    # a trench strip + tied starter bars, site props for scale,
+    # and a low warm key for long shadows. Arthur himself is
+    # spawned in build() at the slab edge (same spec as elsewhere).
+    ground = mat("site_ground", "#554a40", 1.0)
+    plane(coll, "SiteGround", (ox, 0, 0), (30, 22), ground)
+    # Dusk sky: stacked emissive bands, orange horizon to deep
+    # blue. Low emission so it reads as sky, not a lightbox.
+    sky_bands = (("#e8834a", 0.85, 1.1), ("#c65f4e", 0.65, 2.6),
+                 ("#7a5570", 0.5, 4.4), ("#3d4a6e", 0.42, 6.6),
+                 ("#232c47", 0.38, 9.6))
+    z0 = 0.0
+    for i, (hex_col, strength, z1) in enumerate(sky_bands):
+        band = mat(f"dusk_sky_{i}", _shade(hex_col, 0.6), 1.0,
+                   emission=hex_col, emission_strength=strength)
+        box(coll, f"DuskSky{i}", (ox, 11.0, (z0 + z1) / 2),
+            (36, 0.2, z1 - z0), band)
+        z0 = z1
+    concrete = concrete_material()
     wood = mat("formwork", "#8a6e4a", 0.9)
     # Foundation slab + formwork + dark space beneath the edge.
     box(coll, "FoundationSlab", (ox, 0.6, 0.55), (7.5, 5.5, 0.35), concrete)
@@ -862,30 +1333,109 @@ def build_foundation(coll, ox):
     for x in (-3.75, 3.75):
         box(coll, "FormworkSide", (ox + x, 0.6, 0.45), (0.12, 5.6, 0.9), wood)
     box(coll, "FormworkFront", (ox, -2.2, 0.45), (7.6, 0.12, 0.9), wood)
+    # Rebar grid in a dark trench strip on the slab (right of
+    # Arthur's spot at the left edge): longitudinal bars under
+    # cross bars, all lying flat -- no floating sticks.
     rebar = mat("rebar", "#5a4a42", 0.55)
-    for i in range(9):
-        cyl(coll, f"Rebar{i}", (ox - 3.2 + i * 0.8, -1.9, 0.75), 0.018,
-            1.1, rebar, vertices=8)
-    # House frame skeleton behind.
+    box(coll, "RebarTrench", (ox + 1.15, -1.55, 0.735), (4.7, 1.05, 0.03),
+        mat("trench_dark", "#2e2a26", 1.0))
+    for i in range(5):
+        cyl(coll, f"RebarLong{i}", (ox + 1.15, -1.95 + i * 0.2, 0.765),
+            0.016, 4.55, rebar, rot=(0, math.radians(90), 0), vertices=8)
+    for i in range(12):
+        cyl(coll, f"RebarCross{i}", (ox - 0.95 + i * 0.39, -1.55, 0.79),
+            0.016, 0.95, rebar, rot=(math.radians(90), 0, 0), vertices=8)
+    # Wall starter bars along the back edge, bases in the slab,
+    # tied by a horizontal bar so they read as construction.
+    for i in range(7):
+        cyl(coll, f"StarterBar{i}", (ox - 3.0 + i * 1.0, 2.95, 1.0),
+            0.016, 0.56, rebar, vertices=8)
+    cyl(coll, "StarterTie", (ox, 2.95, 1.24), 0.014, 6.2, rebar,
+        rot=(0, math.radians(90), 0), vertices=8)
+    # House frame skeleton behind + side return + diagonal brace.
     stud = mat("stud_wood", "#a8845c", 0.9)
     for i in range(7):
         box(coll, f"Stud{i}", (ox - 3.3 + i * 1.1, 3.1, 1.9),
             (0.09, 0.09, 2.6), stud)
     box(coll, "TopPlate", (ox, 3.1, 3.22), (7.0, 0.1, 0.12), stud)
-    box(coll, "GravelPile", (ox - 5.4, -1.5, 0.4), (1.8, 1.6, 0.8),
-        mat("gravel", "#7d7a74", 1.0))
-    box(coll, "MixerDrum", (ox + 5.2, -0.8, 0.75), (1.1, 1.1, 1.2),
-        mat("mixer", "#b56a2f", 0.7))
+    box(coll, "BottomPlate", (ox, 3.1, 0.78), (7.0, 0.1, 0.12), stud)
+    for i in range(4):
+        box(coll, f"SideStud{i}", (ox - 3.3, 0.9 + i * 0.73, 1.9),
+            (0.09, 0.09, 2.6), stud)
+    box(coll, "SideTopPlate", (ox - 3.3, 2.0, 3.22), (0.1, 2.4, 0.12), stud)
+    box(coll, "DiagonalBrace", (ox - 2.2, 3.1, 1.9), (0.07, 0.07, 3.1),
+        stud, rot=(0, math.radians(38), 0))
+    # --- Props for scale/story ---
+    cone(coll, "GravelPile", (ox - 5.2, -1.6, 0.38), 1.15, 0.08, 0.76,
+         mat("gravel", "#6e6a64", 1.0), vertices=20)
+    cone(coll, "SandPile", (ox + 5.6, 1.8, 0.3), 0.95, 0.06, 0.6,
+         mat("sand", "#a08a68", 1.0), vertices=20)
+    # Cement mixer silhouette: tilted drum + mouth + frame + wheels.
+    mixer_m = mat("mixer", "#9a5a28", 0.65)
+    dark_m = mat("site_dark_metal", "#2c2c30", 0.6)
+    cyl(coll, "MixerDrum", (ox + 4.9, -1.1, 0.95), 0.44, 0.85, mixer_m,
+        rot=(math.radians(48), 0, 0), vertices=18)
+    cyl(coll, "MixerMouth", (ox + 4.9, -1.48, 1.32), 0.26, 0.3, dark_m,
+        rot=(math.radians(48), 0, 0), vertices=18)
+    for dx in (-0.38, 0.38):
+        box(coll, "MixerLeg", (ox + 4.9 + dx, -0.95, 0.35),
+            (0.07, 0.07, 0.7), dark_m)
+        cyl(coll, "MixerWheel", (ox + 4.9 + dx, -1.35, 0.24), 0.24, 0.09,
+            dark_m, rot=(0, math.radians(90), 0), vertices=16)
+    box(coll, "MixerFrame", (ox + 4.9, -1.1, 0.55), (0.9, 0.7, 0.08),
+        dark_m)
+    # Wheelbarrow: tray, wheel, legs, handles, load of gravel.
+    barrow_m = mat("wheelbarrow", "#4a5a52", 0.6)
+    bx, by = ox - 4.35, -2.75
+    box(coll, "BarrowTray", (bx, by, 0.52), (0.62, 1.05, 0.3), barrow_m,
+        rot=(math.radians(-6), 0, math.radians(18)))
+    cone(coll, "BarrowLoad", (bx, by, 0.66), 0.34, 0.05, 0.24,
+         mat("gravel", "#6e6a64", 1.0), vertices=14)
+    cyl(coll, "BarrowWheel", (bx + 0.16, by - 0.52, 0.19), 0.19, 0.08,
+        dark_m, rot=(0, math.radians(90), math.radians(18)), vertices=16)
+    for dx in (-0.22, 0.22):
+        box(coll, "BarrowLeg", (bx + dx, by + 0.38, 0.2),
+            (0.05, 0.05, 0.4), dark_m)
+        cyl(coll, "BarrowHandle", (bx + dx, by + 0.62, 0.48), 0.022,
+            0.55, wood, rot=(math.radians(78), 0, 0), vertices=8)
+    # Planks stack + leaning planks against the formwork.
+    for i in range(5):
+        box(coll, f"Plank{i}", (ox + 4.55 + (i % 2) * 0.05,
+                                0.55 + (i % 3) * 0.03, 0.09 + i * 0.055),
+            (0.28, 2.6, 0.045), stud, rot=(0, 0, math.radians(i * 1.5)))
+    for i in range(3):
+        box(coll, f"LeanPlank{i}", (ox + 2.9 + i * 0.34, -2.55, 0.55),
+            (0.26, 0.045, 1.5), stud, rot=(math.radians(24), 0, 0))
+    # Traffic cones with white bands.
+    cone_m = mat("traffic_cone", "#c65a28", 0.7)
+    band_m = mat("cone_band", "#d8d5cc", 0.7)
+    for i, (cx, cy) in enumerate(((-3.4, -3.3), (3.6, -3.15),
+                                  (5.9, -2.4))):
+        cone(coll, f"TrafficCone{i}", (ox + cx, cy, 0.27), 0.17, 0.035,
+             0.54, cone_m, vertices=16)
+        cone(coll, f"TrafficConeBand{i}", (ox + cx, cy, 0.30), 0.115,
+             0.09, 0.11, band_m, vertices=16)
+        box(coll, f"TrafficConeBase{i}", (ox + cx, cy, 0.02),
+            (0.36, 0.36, 0.04), cone_m)
+    # Buckets + shovel stuck in the gravel.
+    for i, (cx, cy) in enumerate(((-4.7, -3.4), (-4.35, -3.55))):
+        cyl(coll, f"Bucket{i}", (ox + cx, cy, 0.17), 0.16, 0.34, dark_m,
+            vertices=14)
+    cyl(coll, "ShovelHandle", (ox - 5.0, -1.85, 0.75), 0.02, 0.95, wood,
+        rot=(math.radians(28), 0, math.radians(10)), vertices=8)
+    box(coll, "ShovelBlade", (ox - 5.12, -2.05, 0.32), (0.2, 0.03, 0.3),
+        dark_m, rot=(math.radians(28), 0, math.radians(10)))
     # Wet cement plane that rises to cover (shot 22).
     cement = box(coll, "WetCement", (ox, -2.6, 0.12), (8.2, 1.6, 0.24),
-                 mat("wet_cement", "#7e8288", 0.45))
-    # Desaturated daylight: big soft area key + weak sky fill.
-    light(coll, "SiteKey", "AREA", (ox - 7, -6, 9), 2600,
-          (0.92, 0.94, 0.98), target=(ox, 0.6, 0.4), size=9)
-    light(coll, "SiteFill", "AREA", (ox + 8, -4, 6), 500,
-          (0.75, 0.82, 0.95), target=(ox, 0, 0.5), size=8)
-    light(coll, "SiteRim", "SPOT", (ox + 4, 7, 6), 1400,
-          (1.0, 0.9, 0.75), target=(ox, 0.6, 0.6), spot_deg=55)
+                 mat("wet_cement", "#5f646a", 0.45))
+    # Dusk: low warm key (long shadows toward camera), cool fill,
+    # orange back/rim so Arthur + frame silhouette against sky.
+    light(coll, "SiteKey", "AREA", (ox - 9, -2.5, 4.2), 1900,
+          (1.0, 0.80, 0.58), target=(ox, 0.6, 0.4), size=7)
+    light(coll, "SiteFill", "AREA", (ox + 8, -4, 6), 380,
+          (0.62, 0.72, 0.95), target=(ox, 0, 0.5), size=8)
+    light(coll, "SiteRim", "SPOT", (ox - 4.5, 7.5, 5.0), 1600,
+          (1.0, 0.55, 0.30), target=(ox - 1.2, -0.8, 0.8), spot_deg=55)
     return cement
 
 
@@ -1156,10 +1706,16 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
         breathe(bg, SHOT[3]["start_frame"], SHOT[5]["end_frame"],
                 amp_deg=1.1)
     ox2 = sp.SET_ORIGINS[2]
+    # Arthur waits in the background (shots 3-4), then walks in
+    # during shot 5 (blocking: "Arthur enters bg, watches") --
+    # previously one linear glide across all three shots.
     key_loc_rot(arth2["armature"], SHOT[3]["start_frame"],
                 (ox2 + 3.6, -1.6, 0), math.radians(-35))
-    key_loc_rot(arth2["armature"], SHOT[5]["end_frame"],
-                (ox2 + 2.2, 0.1, 0), math.radians(-18))
+    key_loc_rot(arth2["armature"], SHOT[5]["start_frame"],
+                (ox2 + 3.6, -1.6, 0), math.radians(-35))
+    apply_walk(arth2, SHOT[5]["start_frame"], SHOT[5]["end_frame"],
+               (ox2 + 3.6, -1.6, 0), (ox2 + 2.2, 0.1, 0), -35, -18,
+               label="S2Arthur enter shot5")
     set_linear(arth2["armature"])
     breathe(boy2, SHOT[3]["start_frame"], SHOT[5]["end_frame"], 0.8)
 
@@ -1171,24 +1727,36 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
     boy3 = spawn("S3Boy", "boy_arcade", 3, "play", (-1.2, 2.55, 0), 180)
     arth3 = spawn("S3Arthur", "arthur", 3, "gesture", (0.6, 0.6, 0), 125)
     ox3 = sp.SET_ORIGINS[3]
-    # Arthur approaches, speaks, gestures; boy stands and follows.
-    key_loc_rot(arth3["armature"], SHOT[6]["start_frame"],
-                (ox3 + 1.5, -0.6, 0), math.radians(140))
-    key_loc_rot(arth3["armature"], SHOT[6]["end_frame"],
+    # Arthur approaches (shot 6), HOLDS through his speaking CU
+    # (shot 7 -- previously he glided through it), gestures/walks
+    # to the exit (shot 8), exits (shot 9). Gesture arm swings at
+    # 35% so the open-hand gesture survives the walk.
+    apply_walk(arth3, SHOT[6]["start_frame"], SHOT[6]["end_frame"],
+               (ox3 + 1.5, -0.6, 0), (ox3 + 0.15, 0.85, 0), 140, 155,
+               arm_scale_r=0.35, label="S3Arthur approach shot6")
+    key_loc_rot(arth3["armature"], SHOT[8]["start_frame"],
                 (ox3 + 0.15, 0.85, 0), math.radians(155))
-    key_loc_rot(arth3["armature"], SHOT[8]["end_frame"],
-                (ox3 + 2.4, -0.2, 0), math.radians(-105))
-    key_loc_rot(arth3["armature"], SHOT[9]["end_frame"],
-                (ox3 + 5.9, -0.6, 0), math.radians(-90))
+    apply_walk(arth3, SHOT[8]["start_frame"], SHOT[8]["end_frame"],
+               (ox3 + 0.15, 0.85, 0), (ox3 + 2.4, -0.2, 0), 155, -105,
+               arm_scale_r=0.35, label="S3Arthur to-exit shot8")
+    apply_walk(arth3, SHOT[9]["start_frame"], SHOT[9]["end_frame"],
+               (ox3 + 2.4, -0.2, 0), (ox3 + 5.9, -0.6, 0), -105, -90,
+               arm_scale_r=0.35, label="S3Arthur exit shot9")
     set_linear(arth3["armature"])
+    # Boy plays through shots 6-7, arms drop to stand just before
+    # shot 8, then follows Arthur out (shots 8-9).
     key_loc_rot(boy3["armature"], SHOT[6]["start_frame"],
                 (ox3 - 1.2, 2.55, 0), math.radians(180))
     key_loc_rot(boy3["armature"], SHOT[8]["start_frame"],
-                (ox3 - 1.2, 2.35, 0), math.radians(150))
-    key_loc_rot(boy3["armature"], SHOT[9]["start_frame"],
-                (ox3 + 0.8, 0.6, 0), math.radians(-100))
-    key_loc_rot(boy3["armature"], SHOT[9]["end_frame"],
-                (ox3 + 5.55, -0.6, 0), math.radians(-90))
+                (ox3 - 1.2, 2.55, 0), math.radians(180))
+    blend_arms_to_stand(boy3, SHOT[8]["start_frame"] - 18,
+                        SHOT[8]["start_frame"])
+    apply_walk(boy3, SHOT[8]["start_frame"], SHOT[8]["end_frame"],
+               (ox3 - 1.2, 2.55, 0), (ox3 + 0.8, 0.6, 0), 180, -100,
+               label="S3Boy follow shot8")
+    apply_walk(boy3, SHOT[9]["start_frame"], SHOT[9]["end_frame"],
+               (ox3 + 0.8, 0.6, 0), (ox3 + 5.55, -0.6, 0), -100, -90,
+               label="S3Boy exit shot9")
     set_linear(boy3["armature"])
     head_key(boy3, SHOT[8]["start_frame"], pitch_deg=-14)  # looks up
     head_key(boy3, SHOT[8]["end_frame"], pitch_deg=-6)
@@ -1247,6 +1815,15 @@ def build(out_dir, horizontal=False, stills=False, preset="final"):
     # -- Scene 7: THE FOUNDATION --------------------------------------
     print("SET 7 THE FOUNDATION")
     cement = build_foundation(collections[7], sp.SET_ORIGINS[7])
+    # Arthur silhouette at the slab's front-left edge (slab top
+    # z=0.725), back to camera, looking over the foundation --
+    # scale/story for the wide; dusk rim in build_foundation
+    # backlights him. Same "arthur" spec as every other set.
+    arth7 = spawn("S7Arthur", "arthur", 7, "stand",
+                  (-2.05, -1.70, 0.725), 168)
+    breathe(arth7, SHOT[20]["start_frame"], SHOT[21]["end_frame"], 0.4)
+    head_key(arth7, SHOT[20]["start_frame"], pitch_deg=10)
+    head_key(arth7, SHOT[21]["end_frame"], pitch_deg=14)
     cement.location.z = 0.12
     cement.keyframe_insert("location", frame=SHOT[22]["start_frame"])
     cement.location.z = 0.62
