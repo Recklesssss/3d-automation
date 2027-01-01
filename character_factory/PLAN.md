@@ -455,3 +455,29 @@ shins. Mask modifier shows its vertex group by default; group
 = covered skin, so invert_vertex_group must be True.
 covered_skin_mask_audit pins keep-rings + exposed limb lengths;
 step 12 gates. Exit: 165 tests; Bruk rebuild full-body shot.
+
+## v11 — true artist extraction (duplicate skin faces)
+
+Entry: Bruk inspected shirt/pants beside the character
+(--inspect-garments) and said they were not made how Blender
+artists make clothes. Correct: v10 shells were calculated
+lofts mimicking the numbers. Gaps G71-G76 in REFERENCE.md.
+Gait/hands/timing locked; object names unchanged so
+inspect-garments/materials/Trinity keep working.
+
+Ordered build: 1. Pure extraction contract in wardrobe.py:
+garment_extraction_plan (pieces/sources/regions/ease),
+face_centroid_in_region (torso z-band + side + front-opening
+wedge; limb joint fraction), offset_along_normal,
+copy_vertex_weights, leg_extraction_ease (knee profile),
+garment_extraction_audit. 2. Builder _extract_garment:
+select skin polygons by centroid region, duplicate into new
+object, offset verts along skin normals by ease, Solidify
+3mm, copy skin vertex groups verbatim, loud failure on
+empty selection. 3. Tee/OuterPanel/Sleeve/Bottom/BottomLeg
+all extracted; collar/yoke/lapel/waistband/belt/pockets/
+stitch/hood/skirt remain measured detail lofts (honest
+leftovers). 4. Step 12 reports + gates extraction face
+counts; GarmentExtractionTests + docs.
+Exit: 175 tests pass; Bruk rebuilds --inspect-garments and
+screenshots shirt/pants beside character (visual gate).
