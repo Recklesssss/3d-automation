@@ -572,11 +572,10 @@ def glasses_layout(m: Measurements) -> dict:
     the inner frame edges and sits on the nose line.
     """
     if m.style_mode == "board":
-        # v19 bone head: frame sits proud of the RECESSED socket
-        # plane (head.front_y_at), under the brow shelf -- the
-        # legacy cylinder face plane would float it ~13mm forward
-        # of the eyes it is supposed to cover.
-        face_front_y = front_y_at(m, 0.53)
+        # v21 subdiv-cube head: frame sits proud of the socket
+        # surface sampled at the eye's own x (head.front_y_at
+        # ray cast into the deformed mesh), under the brow shelf.
+        face_front_y = front_y_at(m, 0.53, m.eye_center_x)
     else:
         depth_scale = 0.80 + 0.20 * min(1.0, 0.53 / 0.63)
         face_front_y = -m.head_depth / 2 * depth_scale
