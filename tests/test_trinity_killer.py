@@ -25,6 +25,21 @@ from character_factory.weights import (fill_unweighted,  # noqa: E402
                                        ring_weights)
 
 
+
+def _builder_source(root):
+    """Whole builder source: blender_build.py + build_parts.py
+    (split for push size). Source-audit tests cover both;
+    build_parts' __future__ import is dropped so the
+    concatenation still parses as one module for AST audits."""
+    parts = []
+    for name in ("blender_build.py", "build_parts.py"):
+        with open(os.path.join(root, "character_factory", name)) as fh:
+            parts.append(fh.read())
+    parts[1] = parts[1].replace(
+        "from __future__ import annotations\n", "", 1)
+    return "\n".join(parts)
+
+
 class ShotPlanTests(unittest.TestCase):
     def test_plan_valid(self):
         self.assertEqual(sp.validate(), [])
@@ -289,9 +304,7 @@ class StillGateFixTests(unittest.TestCase):
         with open(os.path.join(TK, "build_scenes.py")) as f:
             cls.source = f.read()
         cls.tree = ast.parse(cls.source)
-        with open(os.path.join(ROOT, "character_factory",
-                               "blender_build.py")) as f:
-            cls.factory = f.read()
+        cls.factory = _builder_source(ROOT)
 
     # -- hand spikes: cap-centre weights -------------------------
     def test_ring_weights_weights_cap_centres(self):
@@ -528,9 +541,7 @@ class WalkClothFaceTests(unittest.TestCase):
         cls.gait = _load_gait()
         with open(os.path.join(TK, "build_scenes.py")) as fh:
             cls.source = fh.read()
-        with open(os.path.join(ROOT, "character_factory",
-                               "blender_build.py")) as fh:
-            cls.factory = fh.read()
+        cls.factory = _builder_source(ROOT)
         with open(os.path.join(TK, "SCRIPT.md")) as fh:
             cls.script = fh.read()
 
@@ -790,9 +801,7 @@ class Frame632597Tests(unittest.TestCase):
     def setUpClass(cls):
         with open(os.path.join(TK, "build_scenes.py")) as fh:
             cls.source = fh.read()
-        with open(os.path.join(
-                ROOT, "character_factory", "blender_build.py")) as fh:
-            cls.factory = fh.read()
+        cls.factory = _builder_source(ROOT)
 
     def test_pants_stations_match_skin_stations(self):
         from character_factory import wardrobe as wd
@@ -1109,6 +1118,8 @@ class PreviewPolishTests(unittest.TestCase):
     """Bruk 62s preview polish list (gait/hands/timing locked)."""
 
     def _src(self, *parts):
+        if parts[-1] == "blender_build.py":
+            return _builder_source(ROOT)
         with open(os.path.join(ROOT, *parts)) as f:
             return f.read()
 
