@@ -491,8 +491,10 @@ def _board_head_mesh(ctx):
     obj = make_custom_mesh(ctx, "Head", verts, faces)
     # Weights by bone ring: chin/jaw rings ride the jaw bone,
     # muzzle blends, cranium/face planes ride the head bone.
-    jaw_weight = {"chin_box": 0.55, "chin_top": 0.50,
-                  "jaw_angle": 0.40, "muzzle": 0.18}
+    jaw_weight = {"chin_box": 0.55, "chin_top": 0.52,
+                  "jaw_body": 0.46, "jaw_angle": 0.40,
+                  "muzzle_low": 0.26, "muzzle": 0.18,
+                  "cheek_hollow": 0.08}
     weights = []
     for ring in plan["rings"]:
         w = jaw_weight.get(ring["name"], 0.0)
@@ -612,8 +614,11 @@ def step_03_head_face(ctx):
         # the face plane, pointed corners like the board; big iris
         # only eye_protrusion proud. v4 ellipsoid read small/droopy.
         ew, eh = m.eye_width / 2, m.eye_height / 2 * m.eyelid_openness
-        almond = [(-1.0, 0.05), (-0.55, 0.78), (0.15, 1.0),
-                  (1.0, 0.28), (0.55, -0.72), (-0.25, -1.0)]
+        # v20 almond: 8 points, curved lid lines, corners
+        # only slightly pointed (6-point version read diamond).
+        almond = [(-1.0, 0.02), (-0.72, 0.55), (-0.25, 0.88),
+                  (0.35, 0.92), (0.85, 0.45), (1.0, 0.05),
+                  (0.60, -0.62), (0.0, -0.92), (-0.60, -0.68)]
         verts, faces = [], []
         for y in (eye_front_y - 0.001, eye_front_y + m.eye_inset_depth):
             for fx, fz in almond:
@@ -685,17 +690,17 @@ def step_03_head_face(ctx):
         brow, brow_rings = tapered_tube(ctx, f"Brow.{side}", [
             ((ex - sign * m.brow_width * 0.48, brow_y,
               m.brow_z + brow_raise + inner_dz),
-             m.brow_thickness * 0.58, 0.007),
+             m.brow_thickness * 0.44, 0.005),
             ((ex - sign * m.brow_width * 0.10, brow_y - 0.002,
               m.brow_z + brow_raise + inner_dz * 0.35
               + m.brow_arch * 0.7),
-             m.brow_thickness * 0.56, 0.008),
+             m.brow_thickness * 0.42, 0.0055),
             ((ex + sign * m.brow_width * 0.34, brow_y + 0.002,
               m.brow_z + brow_raise - hh * 0.014 + m.brow_arch),
-             m.brow_thickness * 0.40, 0.006),
+             m.brow_thickness * 0.30, 0.004),
             ((ex + sign * m.brow_width * 0.52, brow_y + 0.007,
               m.brow_z + brow_raise - hh * 0.036),
-             m.brow_thickness * 0.20, 0.003),
+             m.brow_thickness * 0.13, 0.002),
         ], Vector((0, 0, 1)), Vector((0, 1, 0)))
         plan_weights(ctx, brow, ring_weights(
             brow_rings, [{"head": 1.0}] * len(brow_rings),
@@ -747,11 +752,11 @@ def step_03_head_face(ctx):
     # v5 G30: bridge starts lower with a break (low projection),
     # tip/base wide — v4 was a long narrow straight wedge.
     for z, w_scale, proj_scale in (
-            (m.nose_bridge_z, 0.36, 0.16),
-            ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.52, 0.58),
-            (m.nose_tip_z, 0.72, 1.00),  # v9 refined tip
+            (m.nose_bridge_z, 0.30, 0.16),
+            ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.44, 0.58),
+            (m.nose_tip_z, 0.62, 1.00),  # v20 narrower tip
             (m.nose_base_z, 1.00, 0.60),
-            (m.nose_base_z - hh * 0.022, 0.90, 0.28)):
+            (m.nose_base_z - hh * 0.022, 0.82, 0.28)):
         front = _face_front_y(m, (z - m.z_chin) / hh)
         depth = m.nose_projection * proj_scale + 0.012  # sunk root
         nose_sections.append((
@@ -800,8 +805,8 @@ def step_03_head_face(ctx):
             x = t * mouth_w / 2
             # Corner lift/drop from expression curve; centre fuller.
             z = z_base + m.mouth_curve * hh * 0.028 * t * t
-            y = _face_front_y(m, 0.21) + abs(t) * 0.012 - 0.001
-            r = radius * (1.0 - 0.32 * abs(t))  # v5 G31 fuller corners
+            y = _face_front_y(m, 0.21) + abs(t) ** 1.5 * 0.022 - 0.001
+            r = radius * (1.0 - 0.45 * abs(t))  # v20 tapered corners
             sections.append(((x, y, z), r, r * 0.72))
         obj, rings = tapered_tube(ctx, name, sections,
                                   Vector((0, 0, 1)), Vector((0, 1, 0)))
@@ -809,10 +814,10 @@ def step_03_head_face(ctx):
             rings, [{"jaw": 1.0}] * len(rings), len(obj.data.vertices)))
         ctx["material_of"][name] = material
 
-    lip("UpperLip", m.mouth_z + m.mouth_height * 0.26,
-        m.mouth_height * 0.34, "lips")
-    lip("LowerLip", m.mouth_z - m.mouth_height * 0.28 - open_drop,
-        m.mouth_height * 0.42, "lips")
+    lip("UpperLip", m.mouth_z + m.mouth_height * 0.24,
+        m.mouth_height * 0.27, "lips")
+    lip("LowerLip", m.mouth_z - m.mouth_height * 0.26 - open_drop,
+        m.mouth_height * 0.33, "lips")
     lip("MouthLine", m.mouth_z - open_drop * 0.35,
         m.mouth_height * 0.10, "eyes")
     # v17 expression detail: board grin shows a teeth band;
