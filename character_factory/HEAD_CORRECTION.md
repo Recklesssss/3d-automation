@@ -1,4 +1,4 @@
-# Head model correction (v24)
+# Head model correction (v24 volumes, v25 shape taper)
 
 Reference: Low-Poly Character Customization Board (head close-up,
 face/nose/brow/eye panels). Failure: Bruk's Blender screenshot —
@@ -92,3 +92,43 @@ thirds brow/nose-base/chin, near-square head depth in profile.
   shape keys; age/skin detail unchanged.
 - Do not claim the head matches the board until profile and
   three-quarter views have been reviewed by Bruk.
+
+## v25 shape taper (Bruk review PNGs, 2027-01-02)
+
+v24 renders reviewed: front jaw/chin slab, pink mouth slab,
+nose cone, iris at outer corners, brow slabs, brown cap hair,
+washed pale skin; profile flat side wall, horizontal jaw
+underside, floating ear oval, skin gap at back of hair.
+One visual gate, head SHAPE only (body/rig/gait/hands/smooth
+legacy untouched):
+
+- Jaw taper: chin half-width 38.9->29.0mm, jaw capped at
+  0.92x cheekbone (was 0.99x), lower rings narrowed
+  (side-mid widths chin 58.6 < jaw body 83.4 < jaw angle
+  94.8 < cheekbone 96.2 < forehead 98.3mm); jaw angle raised
+  z-frac 0.130->0.185 so the underside slopes up to the ear
+  (diagonal rise 18->32mm); back column rounds in below the
+  occiput (lower occiput y 91.7 vs occiput 115.2mm) instead
+  of a vertical wall; ear seated into the tapered side wall.
+- Hair: near-black brown (#191008, was #241610), edge lowered
+  at sides/back and back radius proud of the occiput
+  (`_board_hair_edge`) so no back skin gap; front hairline
+  unchanged.
+- Eyes: iris seats on the forward socket surface at its
+  inner edge (socket curvature buried the inner half, reading
+  as outer-corner gaze), slightly smaller; brows 0.62x
+  thickness with stronger inner-high/outer-low angle.
+- Mouth ~31% head width (was ~35%), lips 0.82x radius,
+  darker lips (#8a4a42); nose tip section 0.72->0.58 and
+  wings 1.00->0.88 (narrower tip, wings still widest).
+- Skin: board tan deepened (#bf855c); review script lights
+  260+180W -> 95+65W, world 1.0->0.55, AgX Medium High
+  Contrast, exposure -0.35 (v24 washout was exposure, the
+  palette skin was already tan).
+
+Remaining differences to judge from the next renders: facet
+placement still procedural; socket/lids, nostril grooves and
+hair sweep as listed above; chin/jaw taper strength and hair
+side height are the v25 variables if it still reads slab/cap.
+Board match remains UNVERIFIED until Bruk reviews the new
+front/profile/three-quarter renders.
