@@ -801,11 +801,13 @@ _BOARD_HAIR_EDGE = (
     (15.0,  0.798, 1.014),   # front hairline
     (30.0,  0.828, 1.012),   # rising into temple recess
     (45.0,  0.858, 1.012),   # temple recessed (highest)
-    (60.0,  0.700, 1.016),   # diagonal down temple corner
-    (75.0,  0.560, 1.022),   # narrow sideburn point
-    (90.0,  0.640, 1.006),   # arch above ear
-    (105.0, 0.520, 1.040),   # behind ear
-    (120.0, 0.480, 1.060),   # side-back
+    # v31 sideburn softened (v30 still a triangle point):
+    # shallower dip, flush radius, cleaner arch.
+    (60.0,  0.710, 1.014),   # diagonal down temple corner
+    (75.0,  0.585, 1.012),   # narrow sideburn point
+    (90.0,  0.650, 1.006),   # arch above ear
+    (105.0, 0.540, 1.036),   # behind ear
+    (120.0, 0.500, 1.056),   # side-back
     (135.0, 0.440, 1.075),   # back
     (180.0, 0.400, 1.080),   # nape taper
 )
