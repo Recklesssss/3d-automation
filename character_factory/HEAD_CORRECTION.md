@@ -332,3 +332,28 @@ Cheek plane / upper / eyes / nose / mouth kept.
   0.148 HH. Coverage audit zero outside, all presets.
 
 Board/guide match UNVERIFIED until Bruk reviews renders.
+
+## v32 underside band + back wedge (Bruk v31 red marks)
+
+v31 profile: jaw underside visible as a separate strip
+below the jawline, pointed wedge behind the jaw. Guide:
+clean silhouette diagonal chin->angle under ear,
+underside/throat hidden behind, neck back vertical
+inset from jaw angle, no wedge. Cheek plane / upper /
+eyes / nose / mouth / ear kept.
+
+- Underside tuck: chin-box side column 0.80 -> 0.62 x
+  jaw width (tuck 19 -> 37mm), underside 0.48x, back
+  stations recessed (throat recess 15.7mm), lower ring
+  tilts raised so band height 31 -> 22mm and the throat
+  sits behind the jawline diagonal.
+- Back wedge: jawline back column tapered to neck
+  (nape y 74.9 -> 62.6mm, inset 5.9mm from neck back,
+  taper from occiput 52.6mm), back tilt raised so the
+  nape junction (z-frac 0.384) sits just under the hair
+  nape edge (0.40), throat back z-frac 0.213.
+- Jaw angle corner under ear + one cheek plane kept;
+  plane break across jawline 59deg. Hair coverage
+  audit still zero outside.
+
+Board/guide match UNVERIFIED until Bruk reviews renders.
