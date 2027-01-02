@@ -456,14 +456,78 @@ class V26JawlineHairTests(unittest.TestCase):
                   encoding="utf-8") as f:
             src = f.read()
         self.assertIn("_BOARD_HAIR_EDGE", src)
-        self.assertIn("tuck_scale, tuck_drop = 0.93, 0.028",
+        self.assertIn("tuck_scale, tuck_drop = 0.95, 0.020",
                       src)  # thin edge, no wig rim band
         self.assertIn("abs(sx) ** 0.72", src)  # superellipse
         with open(os.path.join(ROOT, "character_factory",
                                "measurements.py"),
                   encoding="utf-8") as f:
-            self.assertIn("hair_sides=18, hair_rings=7",
+            self.assertIn("hair_sides=24, hair_rings=7",
                           f.read())
+
+    def test_review_clears_stale_pngs_and_reports_fresh(self):
+        # Bruk: Blender looked stuck on the previous photo
+        # because fresh renders reuse the same filenames.
+        with open(os.path.join(ROOT, "character_factory",
+                               "review_head.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("_clear_old_pngs(out_dir)", src)
+        self.assertIn('glob.glob(os.path.join(out_dir, "*.png"))',
+                      src)
+        self.assertIn("use_file_extension = True", src)
+        self.assertIn('target = os.path.join(out_dir, name + ".png")',
+                      src)
+        self.assertIn("size={stat.st_size} bytes", src)
+        self.assertIn("modified={stamp}", src)
+        self.assertIn("_report_fresh(target)", src)
+
+
+class V27DiagonalJawlineHairTests(unittest.TestCase):
+    """Bruk v26: still not satisfied -- jawline was only
+    an underside shadow stripe, hairline a straight cap
+    edge, hair a wig volume sitting on the head."""
+
+    def test_jawline_diagonal_silhouette_edge(self):
+        for face in FACE_BONE_PARAMS:
+            a = head_audit(_board(face))
+            # Crease edge rises ear-ward (diagonal line,
+            # not a horizontal band) ...
+            self.assertGreater(a["jawline_rise_m"], 0.018,
+                               face)
+            self.assertGreater(a["jaw_crease_side_z_frac"],
+                               a["jaw_crease_front_z_frac"]
+                               + 0.06, face)
+            # ... stands proud of the masseter above it
+            # (silhouette edge front+profile) ...
+            self.assertGreater(a["jawline_silhouette_m"],
+                               0.008, face)
+            # ... with a deep tucked underside below, so
+            # facet tone breaks across the line.
+            self.assertGreater(a["jaw_underside_tuck_m"],
+                               0.015, face)
+            self.assertGreater(a["jaw_plane_break_deg"],
+                               90.0, face)
+
+    def test_hairline_real_shape_sampled(self):
+        a = hair_coverage_audit(_board("square"))
+        # Centre low, temple recessed well above it,
+        # sideburn point well below the above-ear side.
+        self.assertGreater(a["edge_temple_z"],
+                           a["edge_front_z"] + 0.05)
+        self.assertLess(a["edge_sideburn_z"],
+                        a["edge_side_z"] - 0.07)
+        self.assertLess(a["edge_front_z"], 0.81)
+        # 24 sides: 45/75deg controls are real vertices.
+        self.assertEqual(a["hair_sides"], 24)
+
+    def test_hair_hugs_skull_not_wig(self):
+        a = hair_coverage_audit(_board("square"))
+        # Side shell close to skull (v26 bulge ~1.08),
+        # coverage still zero outside.
+        self.assertLess(a["side_max_radius"], 1.055)
+        self.assertEqual(a["outside"], 0)
+        self.assertGreater(a["min_clearance_m"], 0.001)
 
 
 if __name__ == "__main__":
