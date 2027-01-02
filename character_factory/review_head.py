@@ -59,8 +59,14 @@ def main(argv):
     dist = m.head_height * 2.6
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" \
-        if hasattr(scene, "eevee") else "BLENDER_EEVEE"
+    # Blender 5.1 enum is BLENDER_EEVEE; 4.2-5.0 used
+    # BLENDER_EEVEE_NEXT. Try both, never assume.
+    for engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
+        try:
+            scene.render.engine = engine
+            break
+        except TypeError:
+            continue
     scene.render.resolution_x = 720
     scene.render.resolution_y = 720
     scene.render.resolution_percentage = 100
