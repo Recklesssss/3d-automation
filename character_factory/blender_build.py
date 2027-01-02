@@ -1690,10 +1690,10 @@ def _add_inspect_garments(ctx):
 def step_13_save(ctx):
     out = ctx["out_dir"]
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "measurements.json"), "w") as f:
+    with open(os.path.join(out, "measurements.json"), "w", encoding="utf-8") as f:
         json.dump({"measurements": ctx["m"].to_dict(),
                    "wardrobe": ctx["wardrobe"].to_dict()}, f, indent=2)
-    with open(os.path.join(out, "build_report.json"), "w") as f:
+    with open(os.path.join(out, "build_report.json"), "w", encoding="utf-8") as f:
         json.dump(ctx["report"], f, indent=2)
     blend_path = os.path.join(out, "character.blend")
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(blend_path))
@@ -1729,7 +1729,7 @@ def main(argv):
     # overrides; --spec alone is the legacy full-spec path.
     overrides = {}
     if args.spec:
-        with open(args.spec) as f:
+        with open(args.spec, encoding="utf-8") as f:
             overrides = json.load(f)
     if args.preset:
         spec = compose_spec(args.preset, overrides)
