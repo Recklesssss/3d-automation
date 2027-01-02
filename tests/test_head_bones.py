@@ -125,11 +125,13 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
                            oval["jaw_angle_half_width"] * 1.10)
         self.assertGreater(round_["cheekbone_half_width"],
                            round_["jaw_angle_half_width"] * 1.25)
-        # Square jaw approaches cheek width (rectangular read
-        # emerges from the drag, not an outline).
-        # Cage landmark row (z~0.12) vs cheek row: 0.846.
+        # v25: square jaw approaches but stays INSIDE cheek
+        # width (v24 jaw~=cheek read as a front slab); taper
+        # chin<jaw<cheek is the rectangular read.
         self.assertGreater(square["jaw_angle_half_width"],
-                           square["cheekbone_half_width"] * 0.95)
+                           square["cheekbone_half_width"] * 0.88)
+        self.assertLess(square["jaw_angle_half_width"],
+                        square["cheekbone_half_width"] * 0.95)
 
     def test_side_profile_landmarks(self):
         m = _board("square")
@@ -334,6 +336,61 @@ class V22FacetAndLayerTests(unittest.TestCase):
                 audit["torso_clearance_m"], 0.003 - 1e-9, top)
         tee = _board("square", top_style="tee")
         self.assertTrue(layer_clearance_audit(tee)["ok"])
+
+
+class V25ShapeTaperTests(unittest.TestCase):
+    """Bruk v24 review PNGs: jaw/chin slab, flat side wall,
+    horizontal jaw underside, cap hair + back skin gap, iris
+    at outer corners, brow slabs, pink mouth slab, nose cone,
+    washed pale skin."""
+
+    def test_jaw_taper_front_and_profile(self):
+        for face in FACE_BONE_PARAMS:
+            a = head_audit(_board(face))
+            self.assertLess(a["chin_jaw_ratio"], 0.40, face)
+            self.assertLess(a["jaw_cheek_ratio"], 0.95, face)
+            self.assertGreater(a["jaw_diagonal_rise_m"], 0.025, face)
+            self.assertGreater(a["underside_slope"], 0.18, face)
+            w = a["side_mid_widths"]
+            self.assertLess(w["chin_box"], w["jaw_body"], face)
+            self.assertLess(w["jaw_body"], w["jaw_angle"], face)
+            self.assertLess(w["cheek_hollow"], w["cheekbone"], face)
+            self.assertLess(w["jaw_angle"], w["forehead"], face)
+            # Lower occiput rounds in, not a vertical back wall.
+            self.assertLess(a["lower_occiput_y"],
+                            a["occiput_y"] - 0.015, face)
+
+    def test_feature_fixes_wired(self):
+        with open(os.path.join(ROOT, "character_factory",
+                               "build_parts.py"), encoding="utf-8") as f:
+            parts = f.read()
+        # Iris seats on forward inner-edge surface (centred).
+        self.assertIn("ex - sign * m.iris_width / 2", parts)
+        self.assertIn("_bt = 0.62", parts)          # thinner brows
+        self.assertIn("mouth_w *= 0.78", parts)     # narrower mouth
+        self.assertIn("ear_cx = min(temple_x", parts)
+        with open(os.path.join(ROOT, "character_factory",
+                               "wardrobe_extract.py"), encoding="utf-8") as f:
+            self.assertIn("_board_hair_edge", f.read())
+        with open(os.path.join(ROOT, "character_factory",
+                               "review_head.py"), encoding="utf-8") as f:
+            review = f.read()
+        self.assertIn('"AgX"', review)
+        self.assertIn("exposure = -0.35", review)
+
+    def test_board_colours_dark_hair_tan_skin(self):
+        from character_factory.library import palette_colors
+        blue = palette_colors("board_blue")
+        self.assertEqual(blue["hair"], "#191008")
+        self.assertEqual(blue["skin"], "#bf855c")
+        self.assertEqual(blue["lips"], "#8a4a42")
+
+    def test_nose_tip_narrower_than_wings(self):
+        from character_factory.head import nose_mesh
+        nose = nose_mesh(_board("square"))
+        tip_half = max(abs(p[0]) for p in nose["verts"]
+                       if abs(p[2] - nose["landmarks"]["tip"][2]) < 1e-9)
+        self.assertLess(tip_half, nose["landmarks"]["wing"][0] * 0.75)
 
 
 if __name__ == "__main__":
