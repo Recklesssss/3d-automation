@@ -58,7 +58,7 @@ class StyleModeTests(unittest.TestCase):
         # hairline controls. v33 topology guide: only 5
         # ring levels = 4 large triangulated bands, and
         # groove strips off (facet flow, not drawn strands).
-        self.assertEqual(d["hair_sides"], 24)
+        self.assertEqual(d["hair_sides"], 20)  # v35 back grid
         self.assertEqual(d["hair_rings"], 5)
         self.assertEqual(d["ring_subdiv"], 1)
         self.assertEqual(d["head_subdiv"], 1)
