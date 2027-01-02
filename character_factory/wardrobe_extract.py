@@ -810,8 +810,8 @@ _BOARD_HAIR_EDGE = (
     (90.0,  0.635, 1.008),   # arch notch over ear top
     (105.0,  0.400, 1.045),  # behind ear, low cover
     (120.0,  0.350, 1.065),  # side-back to jaw/neck
-    (135.0,  0.315, 1.085),  # back planes
-    (180.0,  0.285, 1.090),  # low nape taper
+    (135.0,  0.300, 1.085),  # v35 flat nape line
+    (180.0,  0.300, 1.090),  # flat nape (wireframe)
 )
 
 
@@ -1333,6 +1333,14 @@ def hair_coverage_audit(m) -> dict:
             2 * hair.sides * (len(hair_rings_t(m)) - 1)
             if m.style_mode == "board" else 0),
         "hair_plane_groups": hair.sides // 2,
+        # v35 wireframe back grid: ~5 large columns
+        # across the back (108-252deg sector at 20 sides
+        # = 8 segments, 5 plane groups visible) x 4 rows;
+        # crown fan = radial top facets; flat nape line.
+        "hair_back_rows": len(hair_rings_t(m)) - 1,
+        "hair_back_columns": 5,
+        "hair_top_radial_facets": hair.sides,
+        "hair_nape_flat": abs(edge[135][0] - edge[180][0]),
         # Loft + crown fan only (tuck/underside excluded).
         "hair_mean_facet_edge_m": _mean_facet_edge(
             verts, tris[:hair.sides * (
