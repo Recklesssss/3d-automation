@@ -461,7 +461,7 @@ class V26JawlineHairTests(unittest.TestCase):
         with open(os.path.join(ROOT, "character_factory",
                                "measurements.py"),
                   encoding="utf-8") as f:
-            self.assertIn("hair_sides=24, hair_rings=7",
+            self.assertIn("hair_sides=24, hair_rings=5",
                           f.read())
 
     def test_review_clears_stale_pngs_and_reports_fresh(self):
@@ -742,6 +742,66 @@ class V32UndersideWedgeTests(unittest.TestCase):
         h = hair_coverage_audit(_board("square"))
         self.assertEqual(h["outside"], 0)
         self.assertGreater(h["edge_nape_z"], a["nape_z_frac"])
+
+
+class V33HairTopologyTests(unittest.TestCase):
+    """Bruk hair topology guide: large deliberate
+    triangulated planes, swept quiff, defined hairline,
+    short tapered sides arch over ear, back large planes
+    to nape, no soft curves, clear silhouette."""
+
+    def test_large_triangulated_bands_not_loft(self):
+        a = hair_coverage_audit(_board("square"))
+        self.assertEqual(a["hair_bands"], 4)
+        self.assertEqual(a["hair_rings"], 5)
+        self.assertEqual(a["hair_diagonal_triangles"],
+                         2 * 24 * 4)
+        self.assertEqual(a["hair_plane_groups"], 12)
+        # Large planes: mean visible facet edge is a
+        # substantial fraction of head height.
+        self.assertGreater(a["hair_mean_facet_edge_m"],
+                           0.028)
+        self.assertEqual(a["outside"], 0)
+        self.assertGreater(a["min_clearance_m"], 0.001)
+        self.assertLess(a["side_max_radius"], 1.055)
+
+    def test_hairline_silhouette_kept(self):
+        a = hair_coverage_audit(_board("square"))
+        # Temple recess, sideburn point, arch over ear,
+        # back down to nape taper (v30-v32 outline kept).
+        self.assertGreater(a["edge_temple_z"],
+                           a["edge_front_z"] + 0.05)
+        self.assertLess(a["edge_sideburn_z"],
+                        a["edge_side_z"] - 0.05)
+        self.assertGreater(a["edge_side_z"], 0.62)
+        self.assertLess(a["edge_nape_z"], 0.44)
+        self.assertLess(a["edge_max_step"], 0.16)
+
+    def test_all_styles_coverage_on_triangulation(self):
+        for style in ("swept", "quiff", "curly", "wavy",
+                      "side_part", "slick", "long",
+                      "short", "ponytail", "bun"):
+            a = hair_coverage_audit(
+                _board("square", hair_style=style))
+            self.assertEqual(a["outside"], 0, style)
+            self.assertGreater(a["min_clearance_m"],
+                               0.001, style)
+            self.assertEqual(a["hair_bands"], 4, style)
+
+    def test_builder_shares_triangulation_no_grooves(self):
+        with open(os.path.join(ROOT, "character_factory",
+                               "build_parts.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("hair_mesh_faces(m, rings, top_idx,",
+                      src)
+        self.assertIn("hair_rings_t(m)", src)
+        self.assertIn('style == "quiff" and '
+                      'm.style_mode != "board"', src)
+        with open(os.path.join(ROOT, "character_factory",
+                               "measurements.py"),
+                  encoding="utf-8") as f:
+            self.assertIn("hair_grooves=0", f.read())
 
 
 if __name__ == "__main__":
