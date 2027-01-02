@@ -23,7 +23,8 @@ from character_factory.head import (
 from character_factory.measurements import measure
 from character_factory.presets import list_presets, load_preset
 from character_factory.wardrobe import (
-    glasses_layout, layer_clearance_audit)
+    glasses_layout, hair_coverage_audit,
+    layer_clearance_audit)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -43,11 +44,11 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         cage_v, cage_f = cube_cage(m)
         self.assertEqual((len(cage_v), len(cage_f)), (98, 96))
         plan = head_mesh(m)
-        # 20 stations x 18 rings + 2 cap centres; quads + cap fans.
-        self.assertEqual(plan["vertex_count"], 362)
-        self.assertEqual(plan["face_count"], 380)
+        # 20 stations x 19 rings (v26 jaw crease) + 2 caps.
+        self.assertEqual(plan["vertex_count"], 382)
+        self.assertEqual(plan["face_count"], 400)
         self.assertEqual(len(plan["stations"]), 11)
-        self.assertEqual(len(plan["ring_names"]), 18)
+        self.assertEqual(len(plan["ring_names"]), 19)
         v, f = catmull_clark_subdivide(cage_v, cage_f)
         self.assertEqual((len(v), len(f)), (386, 384))
 
@@ -203,7 +204,7 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         for name in list_presets():
             m = measure(load_preset(name)["spec"])
             plan = head_planes(m)  # compatibility entry point
-            self.assertEqual(plan["vertex_count"], 362, name)
+            self.assertEqual(plan["vertex_count"], 382, name)
             audit = head_audit(m)
             self.assertLess(audit["chin_half_width"],
                             audit["cheekbone_half_width"], name)
@@ -391,6 +392,78 @@ class V25ShapeTaperTests(unittest.TestCase):
         tip_half = max(abs(p[0]) for p in nose["verts"]
                        if abs(p[2] - nose["landmarks"]["tip"][2]) < 1e-9)
         self.assertLess(tip_half, nose["landmarks"]["wing"][0] * 0.75)
+
+
+class V26JawlineHairTests(unittest.TestCase):
+    """Bruk v25: almost there -- jaw line not defined,
+    hair line isn't normal, skin patch through hair at
+    back-top, hair looks like a ridiculous wig."""
+
+    def test_jawline_crease_plane_break(self):
+        for face in FACE_BONE_PARAMS:
+            a = head_audit(_board(face))
+            w = a["side_mid_widths"]
+            # Crease proud, underside tucked below it,
+            # masseter tucked above the angle corner.
+            self.assertGreater(a["jaw_underside_tuck_m"],
+                               0.008, face)
+            self.assertGreater(a["jaw_corner_drop_m"],
+                               0.003, face)
+            self.assertLess(w["jaw_body"], w["jaw_crease"],
+                            face)
+            self.assertLess(w["mouth_muzzle"],
+                            w["jaw_angle"], face)
+            self.assertLess(w["chin_box"], w["jaw_body"],
+                            face)
+            # Hard facet break across the crease, not one
+            # smooth side wall.
+            self.assertGreater(a["jaw_plane_break_deg"],
+                               45.0, face)
+
+    def test_hairline_shaped_not_cap_edge(self):
+        a = hair_coverage_audit(_board("square"))
+        # Temple recessed above the front hairline,
+        # sideburn point below the above-ear side, nape
+        # lowest; front edge close to the skull (thin).
+        self.assertGreater(a["edge_temple_z"],
+                           a["edge_front_z"] + 0.01)
+        self.assertLess(a["edge_sideburn_z"],
+                        a["edge_side_z"] - 0.02)
+        self.assertLess(a["edge_nape_z"],
+                        a["edge_sideburn_z"])
+        self.assertLess(a["edge_front_z"], 0.84)
+
+    def test_no_skin_through_hair_any_preset_or_style(self):
+        for name in list_presets():
+            m = measure(load_preset(name)["spec"])
+            a = hair_coverage_audit(m)
+            self.assertTrue(a["ok"], (name, a))
+            self.assertEqual(a["outside"], 0, name)
+            self.assertGreater(a["min_clearance_m"], 0.001,
+                               name)
+        for style in ("swept", "quiff", "curly", "wavy",
+                      "side_part", "slick", "long", "short",
+                      "ponytail", "bun"):
+            a = hair_coverage_audit(
+                _board("square", hair_style=style))
+            self.assertTrue(a["ok"], (style, a))
+            self.assertGreater(a["min_clearance_m"], 0.001,
+                               style)
+
+    def test_hair_not_wig_wiring(self):
+        with open(os.path.join(ROOT, "character_factory",
+                               "wardrobe_extract.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("_BOARD_HAIR_EDGE", src)
+        self.assertIn("tuck_scale, tuck_drop = 0.93, 0.028",
+                      src)  # thin edge, no wig rim band
+        self.assertIn("abs(sx) ** 0.72", src)  # superellipse
+        with open(os.path.join(ROOT, "character_factory",
+                               "measurements.py"),
+                  encoding="utf-8") as f:
+            self.assertIn("hair_sides=18, hair_rings=7",
+                          f.read())
 
 
 if __name__ == "__main__":
