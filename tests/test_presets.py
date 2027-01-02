@@ -22,7 +22,7 @@ def _builder_source(root):
     concatenation still parses as one module for AST audits."""
     parts = []
     for name in ("blender_build.py", "build_parts.py"):
-        with open(os.path.join(root, "character_factory", name)) as fh:
+        with open(os.path.join(root, "character_factory", name), encoding="utf-8") as fh:
             parts.append(fh.read())
     parts[1] = parts[1].replace(
         "from __future__ import annotations\n", "", 1)
@@ -107,7 +107,7 @@ class CompositionTests(unittest.TestCase):
                               "head": {"jaw": 1.2}}}
             for doc in (parent, child):
                 with open(os.path.join(
-                        tmp, doc["name"] + ".json"), "w") as f:
+                        tmp, doc["name"] + ".json"), "w", encoding="utf-8") as f:
                     json.dump(doc, f)
             spec = compose_spec("angry_man", preset_dir=tmp)
             self.assertEqual(spec["head"], {"jaw": 1.2, "brow": 1.2})
