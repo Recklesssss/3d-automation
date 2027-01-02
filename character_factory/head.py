@@ -1,4 +1,4 @@
-"""Board head v30 (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
+"""Board head v31 (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -152,9 +152,12 @@ def _rings(m, b):
     hw = m.head_width / 2
     cheek_x = m.cheek_half_width / hw
     # v25: jaw clearly inside cheekbone (v24 slab: jaw~=cheek)
-    jaw_x = min(m.jaw_half_width, m.cheek_half_width * 0.92) / hw
-    chin_x = min(m.chin_half_width, hw * 0.30) / hw \
-        * (0.84 + 0.08 * b["chin_box_x"])  # v25 narrower chin
+    # v31 squarer jaw angle (guide), still inside cheek
+    jaw_x = min(m.jaw_half_width, m.cheek_half_width * 0.935) / hw
+    # v31 wider/flatter chin (v30 pointed, jaw diagonal
+    # too steep in front view); v25 cap overshot narrow.
+    chin_x = min(m.chin_half_width, hw * 0.335) / hw \
+        * (0.90 + 0.06 * b["chin_box_x"])
     socket_y = -0.79 - 0.02 * (b["socket_recess"] - 1.0)
     brow_y = -0.93 - 0.02 * (b["brow_shelf"] - 1.0)
     cheek_y = -0.50 + 0.10 * b["cheek_turn_y"]
@@ -202,24 +205,28 @@ def _rings(m, b):
         # running up-back under the jawline.
         ("chin_box", 0.035, 0.68, 0.60, 0.00, chin_y,
          {"front_inner": (chin_x, chin_y + 0.02),
-          "eye_socket": (0.44, -0.66),
-          "infraorbital": (0.56, -0.50),
-          "cheekbone": (0.64, -0.32),
-          "temple_front": (0.68, -0.08),
-          "side_mid": (jaw_x * 0.78, 0.20),
-          **back(0.66, 0.38, 0.56, 0.48, 0.34, 0.54, 0.56)}),
+          "eye_socket": (0.48, -0.66),
+          "infraorbital": (0.60, -0.50),
+          "cheekbone": (0.67, -0.32),
+          "temple_front": (0.70, -0.08),
+          "side_mid": (jaw_x * 0.80, 0.18),
+          **back(0.64, 0.34, 0.54, 0.43, 0.32, 0.48, 0.50)}),
         # Jawline ring = the red outline: front under the
         # chin, side = jaw angle under the ear (z-frac
         # ~0.35, ear bottom 0.36), back = nape junction
         # (z-frac ~0.38) where neck back goes vertical.
         ("jaw_crease", jawline_z, 0.88, 0.80, 0.00, -0.88,
-         {"front_inner": (0.30, -0.86),
-          "eye_socket": (0.52, -0.60),
-          "infraorbital": (0.68, -0.46),
+         {"front_inner": (0.34, -0.81),
+          # mouth corners wrap back round the muzzle
+          "eye_socket": (0.55, -0.47),
+          "infraorbital": (0.70, -0.40),
           "cheekbone": (0.82, -0.38),
           "temple_front": (0.88, -0.10),
-          "side_mid": (jaw_x * 0.99, 0.38),
-          **back(0.84, 0.52, 0.72, 0.66, 0.42, 0.74, 0.76)}),
+          # v31 jaw angle under the ear (y 0.38 pointed
+          # back behind the ear = profile spike), nape
+          # tapered in/down toward the neck back.
+          "side_mid": (jaw_x, 0.29),
+          **back(0.78, 0.45, 0.64, 0.57, 0.36, 0.65, 0.67)}),
         # Cheekbone projection + infraorbital rim.
         ("cheekbone", 0.440, 1.00, 0.99, 0.00, -0.81,
          {"front_inner": (0.32, -0.80),
@@ -227,7 +234,7 @@ def _rings(m, b):
           "infraorbital": (0.70, -0.76),
           "cheekbone": (cheek_x, cheek_y),
           "temple_front": (temple_x, -0.16),
-          "side_mid": (0.90, 0.02)}),  # v30 masseter tuck
+          "side_mid": (0.925, 0.02)}),  # v31 flush w/ square jaw
         ("lower_socket", 0.500, 0.98, 1.00, 0.00, -0.85,
          {"eye_socket": (0.47, socket_y - 0.03),
           "infraorbital": (0.68, -0.74),
@@ -295,13 +302,15 @@ _STATION_TILT = {
     "front_center": 0.00, "front_inner": 0.12,
     "eye_socket": 0.34, "infraorbital": 0.55,
     "cheekbone": 0.76, "temple_front": 0.92,
-    "side_mid": 1.00, "side_back": 1.04,
-    "back_oblique": 1.08, "back_edge": 1.10,
-    "back_center": 1.10,
+    # v31 back tilt eases: nape rounds down to the neck
+    # instead of ending in a pointed wedge behind the ear.
+    "side_mid": 1.00, "side_back": 0.98,
+    "back_oblique": 1.00, "back_edge": 1.02,
+    "back_center": 1.02,
 }
 _RING_TILT = {
     "chin_underside": 0.140, "chin_box": 0.170,
-    "jaw_crease": 0.260,
+    "jaw_crease": 0.235,  # v31 less steep diagonal
 }
 
 
@@ -636,6 +645,12 @@ def head_audit(m) -> dict:
             (plan["grid"][("chin_underside",
                            "back_center")][2] - m.z_chin) / hh,
         "cheek_plane_bands": 1,  # jawline->cheekbone only
+        # v31: nape taper (occiput -> nape junction) and
+        # chin width; profile spike was nape y close to
+        # occiput at jaw height, behind the neck back.
+        "nape_taper_m": lm["occiput"][1]
+        - plan["grid"][("jaw_crease", "back_center")][1],
+        "chin_width_m": 2 * lm["chin_box_side"][0],
         "occiput_y": lm["occiput"][1],
         "underside_slope": (lm["jaw_angle"][2] - lm["chin"][2])
         / max(lm["jaw_angle"][1] - lm["chin"][1], 1e-9),
