@@ -789,18 +789,25 @@ def hair_edge_profile(style: str, theta: float) -> tuple[float, float]:
 # below it. Ear centre is 0.49 HH, ear top ~0.62, jaw
 # angle ~0.21: sideburn 0.32, arch 0.60 (over ear
 # top), behind-ear 0.34, nape 0.29.
+# v30 green outline (Bruk v29: sideburn was a huge
+# triangle spike -- edge dropped 0.72->0.48 in one 15deg
+# step, then jumped back to the 0.66 arch). Guide edge is
+# a gradual diagonal: temple recess, down to a NARROW
+# sideburn point just in front of the ear top-third
+# (ear 0.36-0.62 HH, point 0.56), arch over the ear,
+# down behind the ear to the nape. No step >0.16 HH.
 _BOARD_HAIR_EDGE = (
     (0.0,   0.788, 1.014),   # front centre (lowest, dip)
     (15.0,  0.798, 1.014),   # front hairline
-    (30.0,  0.838, 1.012),   # rising into temple recess
-    (45.0,  0.882, 1.012),   # temple recessed (highest)
-    (60.0,  0.720, 1.016),   # temple corner turning down
-    (75.0,  0.480, 1.030),   # v29 guide sideburn point
-    (90.0,  0.660, 1.006),   # v29 arch above ear
-    (105.0, 0.500, 1.040),   # v29 behind ear
-    (120.0, 0.460, 1.060),   # v29 side-back
-    (135.0, 0.420, 1.075),   # v29 back
-    (180.0, 0.400, 1.080),   # v29 nape taper
+    (30.0,  0.828, 1.012),   # rising into temple recess
+    (45.0,  0.858, 1.012),   # temple recessed (highest)
+    (60.0,  0.700, 1.016),   # diagonal down temple corner
+    (75.0,  0.560, 1.022),   # narrow sideburn point
+    (90.0,  0.640, 1.006),   # arch above ear
+    (105.0, 0.520, 1.040),   # behind ear
+    (120.0, 0.480, 1.060),   # side-back
+    (135.0, 0.440, 1.075),   # back
+    (180.0, 0.400, 1.080),   # nape taper
 )
 
 
@@ -1210,6 +1217,11 @@ def hair_coverage_audit(m) -> dict:
         "side_max_radius": side_max_r,
         "edge_nape_z": edge[180][0],
         "edge_max_radius": max(r for _z, r in edge.values()),
+        # v30 no triangle spike: largest edge-z step
+        # between adjacent sampled (15deg) controls.
+        "edge_max_step": max(
+            abs(b[1] - a[1]) for a, b in zip(
+                _BOARD_HAIR_EDGE, _BOARD_HAIR_EDGE[1:])),
         "hair_sides": hair.sides,
         "hair_rings": style_density(m)["hair_rings"],
     }
