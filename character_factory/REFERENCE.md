@@ -1229,3 +1229,33 @@ hair, white shoulder patches, weak jaw.
   outer 10mm = 0.5mm clearance after Solidify. Inner 4.5mm,
   outer 13mm; layer_clearance_audit gates >=3mm layer
   clearance in step 12 (sleeve 5.5mm, torso >=3mm).
+
+## v33 — Hair topology guide (large triangulated planes)
+
+Bruk guide: front/three-quarter/side/back + hair top and
+side close-ups, hair types/features/variations panels.
+Geometry tips on the guide: use large planes, keep clear
+silhouette, define hairline, avoid soft curves, maintain
+style. Current board hair (24 sides x 7 smoothstep rings,
+quad loft + 2 groove strips) is exactly the soft shell
+the guide rejects.
+
+Plan (full text in HEAD_CORRECTION.md v33): 4 deliberate
+bands instead of 7 smooth rings, consistent diagonal
+triangulation following the sweep, angular vertex drift
+above a fixed hairline edge (temple recess/sideburn/arch
+over ear/nape kept from v30-v32), proud-only sector
+plane offsets for flat-shaded plane separation, quiff
+front volume, board groove strips removed. Coverage
+audit must stay zero-outside on the exact triangulated
+mesh for every preset and hair style; smooth legacy
+hair untouched. Swept (board_man) is the guide match;
+other styles keep working on the same topology.
+
+v33 executed: board hair 4 large triangulated bands
+(24 edge vertices, diagonal sweep flow, angular drift
+above fixed hairline, proud-only sector plane offsets,
+quiff front volume, grooves off). Coverage audit zero
+outside all presets/styles on the shared builder
+triangulation; 304 tests. Guide match UNVERIFIED
+pending Bruk renders. Detail in HEAD_CORRECTION.md.
