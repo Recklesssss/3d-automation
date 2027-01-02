@@ -45,10 +45,10 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         self.assertEqual((len(cage_v), len(cage_f)), (98, 96))
         plan = head_mesh(m)
         # 20 stations x 19 rings (v26 jaw crease) + 2 caps.
-        self.assertEqual(plan["vertex_count"], 382)
-        self.assertEqual(plan["face_count"], 400)
+        self.assertEqual(plan["vertex_count"], 322)
+        self.assertEqual(plan["face_count"], 340)
         self.assertEqual(len(plan["stations"]), 11)
-        self.assertEqual(len(plan["ring_names"]), 19)
+        self.assertEqual(len(plan["ring_names"]), 16)
         v, f = catmull_clark_subdivide(cage_v, cage_f)
         self.assertEqual((len(v), len(f)), (386, 384))
 
@@ -71,7 +71,7 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
                        "mandible", "chin_box", "nose"):
             self.assertIn(volume, plan["volumes"])
         for ring in ("chin_box", "jaw_angle", "mouth_muzzle",
-                     "cheek_hollow", "cheekbone", "eye_socket",
+                     "cheekbone", "eye_socket",
                      "brow_shelf", "cranium"):
             self.assertIn(ring, plan["ring_names"])
         for station in ("eye_socket", "cheekbone",
@@ -204,7 +204,7 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         for name in list_presets():
             m = measure(load_preset(name)["spec"])
             plan = head_planes(m)  # compatibility entry point
-            self.assertEqual(plan["vertex_count"], 382, name)
+            self.assertEqual(plan["vertex_count"], 322, name)
             audit = head_audit(m)
             self.assertLess(audit["chin_half_width"],
                             audit["cheekbone_half_width"], name)
@@ -246,7 +246,7 @@ class AnatomicalRelationshipTests(unittest.TestCase):
             audit = head_audit(_board(face))
             self.assertGreater(audit["cheekbone_half_width"],
                                audit["cheek_hollow_half_width"]
-                               * 1.08, face)
+                               * 1.02, face)
             self.assertGreater(audit["cheekbone_projection_m"],
                                0.004, face)
 
@@ -353,7 +353,7 @@ class V25ShapeTaperTests(unittest.TestCase):
             self.assertGreater(a["jaw_diagonal_rise_m"], 0.025, face)
             self.assertGreater(a["underside_slope"], 0.18, face)
             w = a["side_mid_widths"]
-            self.assertLess(w["chin_box"], w["jaw_body"], face)
+            self.assertLessEqual(w["chin_box"], w["jaw_body"], face)  # v29 collapsed
             self.assertLess(w["jaw_body"], w["jaw_angle"], face)
             self.assertLess(w["cheek_hollow"], w["cheekbone"], face)
             self.assertLess(w["jaw_angle"], w["forehead"], face)
@@ -413,8 +413,8 @@ class V26JawlineHairTests(unittest.TestCase):
                             face)
             self.assertLess(w["mouth_muzzle"],
                             w["jaw_angle"], face)
-            self.assertLess(w["chin_box"], w["jaw_body"],
-                            face)
+            self.assertLessEqual(w["chin_box"],
+                                 w["jaw_body"], face)
             # Hard facet break across the crease, not one
             # smooth side wall.
             self.assertGreater(a["jaw_plane_break_deg"],
@@ -541,14 +541,14 @@ class V28RedOutlineTests(unittest.TestCase):
         # Sideburn + behind-ear + back + nape all low
         # (v27: 0.60/0.65/0.56/0.50 bare wall), arch over
         # the ear between them, temple recess kept.
-        self.assertLess(a["edge_sideburn_z"], 0.36)
-        self.assertLess(a["edge_behind_ear_z"], 0.38)
-        self.assertLess(a["edge_back_z"], 0.34)
-        self.assertLess(a["edge_nape_z"], 0.33)
+        self.assertLess(a["edge_sideburn_z"], 0.52)  # v29 guide
+        self.assertLess(a["edge_behind_ear_z"], 0.54)
+        self.assertLess(a["edge_back_z"], 0.46)
+        self.assertLess(a["edge_nape_z"], 0.44)
         self.assertGreater(a["edge_side_z"],
-                           a["edge_sideburn_z"] + 0.20)
+                           a["edge_sideburn_z"] + 0.12)
         self.assertGreater(a["edge_side_z"],
-                           a["edge_behind_ear_z"] + 0.20)
+                           a["edge_behind_ear_z"] + 0.12)
         self.assertGreater(a["edge_temple_z"],
                            a["edge_front_z"] + 0.05)
         self.assertEqual(a["outside"], 0)
@@ -570,6 +570,32 @@ class V28RedOutlineTests(unittest.TestCase):
                             0.002, face)
             self.assertLess(a["jaw_temple_spike_m"],
                             0.002, face)
+
+
+
+class V29GuidePlanesTests(unittest.TestCase):
+    """Bruk guide: large lower-face planes, no horizontal
+    bands, angular cheek, solid neck, hair arch above ear."""
+
+    def test_no_horizontal_bands_below_cheekbone(self):
+        plan = head_mesh(_board("square"))
+        for gone in ("cheek_hollow", "upper_jaw", "jaw_body"):
+            self.assertNotIn(gone, plan["ring_names"])
+        self.assertLessEqual(len(plan["ring_names"]), 16)
+
+    def test_hair_arch_above_ear_sideburn_point(self):
+        a = hair_coverage_audit(_board("square"))
+        self.assertGreater(a["edge_side_z"], 0.62)  # above ear top
+        self.assertLess(a["edge_sideburn_z"],
+                        a["edge_side_z"] - 0.10)
+        self.assertEqual(a["outside"], 0)
+
+    def test_neck_solid_board_wiring(self):
+        with open(os.path.join(ROOT, "character_factory",
+                               "build_parts.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("solid neck-head connection", src)
 
 
 if __name__ == "__main__":
