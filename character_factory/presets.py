@@ -157,7 +157,7 @@ def load_preset(name: str, preset_dir: str = PRESET_DIR) -> dict:
         raise ValueError(
             f"unknown preset {name!r}; available: "
             f"{', '.join(list_presets(preset_dir)) or '(none)'}")
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         doc = json.load(f)
     return _resolve(doc, preset_dir, seen=(name,))
 
@@ -175,7 +175,7 @@ def _resolve(doc: dict, preset_dir: str, seen: tuple) -> dict:
         if not os.path.isfile(parent_path):
             raise ValueError(f"unknown preset {parent_name!r} "
                              f"(extends of {seen[-1]!r})")
-        with open(parent_path) as f:
+        with open(parent_path, encoding="utf-8") as f:
             parent = _resolve(json.load(f), preset_dir,
                               seen + (parent_name,))
         # Merge parent under child (child wins, deep).
