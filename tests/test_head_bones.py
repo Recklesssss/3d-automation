@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from character_factory.head import (
     FACE_BONE_PARAMS, catmull_clark_subdivide, cube_cage,
+    ear_mesh,
     front_y_at, head_audit, head_mesh, head_planes, surface_y_at)
 from character_factory.measurements import measure
 from character_factory.presets import list_presets, load_preset
@@ -44,11 +45,12 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         cage_v, cage_f = cube_cage(m)
         self.assertEqual((len(cage_v), len(cage_f)), (98, 96))
         plan = head_mesh(m)
-        # 20 stations x 13 rings (v30 merged lower face) + 2 caps.
-        self.assertEqual(plan["vertex_count"], 262)
-        self.assertEqual(plan["face_count"], 280)
+        # v35: 20 stations x 14 rings + 2 caps, all
+        # loft quads triangulated (560 triangles).
+        self.assertEqual(plan["vertex_count"], 282)
+        self.assertEqual(plan["face_count"], 560)
         self.assertEqual(len(plan["stations"]), 11)
-        self.assertEqual(len(plan["ring_names"]), 13)
+        self.assertEqual(len(plan["ring_names"]), 14)
         v, f = catmull_clark_subdivide(cage_v, cage_f)
         self.assertEqual((len(v), len(f)), (386, 384))
 
@@ -204,7 +206,7 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         for name in list_presets():
             m = measure(load_preset(name)["spec"])
             plan = head_planes(m)  # compatibility entry point
-            self.assertEqual(plan["vertex_count"], 262, name)
+            self.assertEqual(plan["vertex_count"], 282, name)  # v35
             audit = head_audit(m)
             self.assertLess(audit["chin_half_width"],
                             audit["cheekbone_half_width"], name)
@@ -461,7 +463,7 @@ class V26JawlineHairTests(unittest.TestCase):
         with open(os.path.join(ROOT, "character_factory",
                                "measurements.py"),
                   encoding="utf-8") as f:
-            self.assertIn("hair_sides=24, hair_rings=5",
+            self.assertIn("hair_sides=20, hair_rings=5",  # v35 back grid
                           f.read())
 
     def test_review_clears_stale_pngs_and_reports_fresh(self):
@@ -517,8 +519,8 @@ class V27DiagonalJawlineHairTests(unittest.TestCase):
         self.assertLess(a["edge_sideburn_z"],
                         a["edge_side_z"] - 0.05)  # v30 narrow
         self.assertLess(a["edge_front_z"], 0.81)
-        # 24 sides: 45/75deg controls are real vertices.
-        self.assertEqual(a["hair_sides"], 24)
+        # v35: 20 sides, larger back-grid columns.
+        self.assertEqual(a["hair_sides"], 20)
 
     def test_hair_hugs_skull_not_wig(self):
         a = hair_coverage_audit(_board("square"))
@@ -580,7 +582,7 @@ class V29GuidePlanesTests(unittest.TestCase):
         plan = head_mesh(_board("square"))
         for gone in ("cheek_hollow", "upper_jaw", "jaw_body"):
             self.assertNotIn(gone, plan["ring_names"])
-        self.assertLessEqual(len(plan["ring_names"]), 13)
+        self.assertLessEqual(len(plan["ring_names"]), 14)  # v35 levels
 
     def test_hair_arch_above_ear_sideburn_point(self):
         a = hair_coverage_audit(_board("square"))
@@ -625,11 +627,12 @@ class V30GuideSilhouetteTests(unittest.TestCase):
                      "upper_jaw", "jaw_body"):
             self.assertNotIn(gone, plan["ring_names"])
         names = plan["ring_names"]
-        # Single facet band jawline -> cheekbone.
+        # v35 wireframe: mouth/nose-base levels split
+        # the cheek plane into 3 large-quad bands.
         self.assertEqual(names.index("cheekbone")
-                         - names.index("jaw_crease"), 1)
+                         - names.index("jaw_crease"), 3)
         self.assertEqual(head_audit(_board("square"))
-                         ["cheek_plane_bands"], 1)
+                         ["cheek_plane_bands"], 3)
 
     def test_hair_green_outline_no_spike(self):
         a = hair_coverage_audit(_board("square"))
@@ -690,7 +693,7 @@ class V31CloseFixTests(unittest.TestCase):
             src = f.read()
         self.assertIn("neck_radius * 0.95", src)
         self.assertIn("neck_radius * 0.20", src)  # throat shift
-        self.assertIn('vertical_sections(neck_rings), 8)', src)
+        self.assertIn('vertical_sections(neck_rings), 8,', src)  # v35 triangulated
         self.assertNotIn("neck_radius * 1.10", src)
 
     def test_sideburn_softened_arch_clean(self):
@@ -736,7 +739,7 @@ class V32UndersideWedgeTests(unittest.TestCase):
         self.assertGreater(a["jaw_angle_side_z_frac"], 0.30)
         self.assertLess(a["jaw_angle_side_z_frac"], 0.38)
         self.assertLess(a["jaw_angle_depth"], 0.040)
-        self.assertEqual(a["cheek_plane_bands"], 1)
+        self.assertEqual(a["cheek_plane_bands"], 3)  # v35 levels
         self.assertGreater(a["jaw_plane_break_deg"], 40.0)
         self.assertGreater(a["mouth_curvature_m"], 0.004)
         h = hair_coverage_audit(_board("square"))
@@ -755,8 +758,8 @@ class V33HairTopologyTests(unittest.TestCase):
         self.assertEqual(a["hair_bands"], 4)
         self.assertEqual(a["hair_rings"], 5)
         self.assertEqual(a["hair_diagonal_triangles"],
-                         2 * 24 * 4)
-        self.assertEqual(a["hair_plane_groups"], 12)
+                         2 * 20 * 4)  # v35 20 sides
+        self.assertEqual(a["hair_plane_groups"], 10)
         # Large planes: mean visible facet edge is a
         # substantial fraction of head height.
         self.assertGreater(a["hair_mean_facet_edge_m"],
@@ -857,6 +860,69 @@ class V34ReferenceMatchTests(unittest.TestCase):
         self.assertGreater(a["chin_jaw_ratio"], 0.34)
         self.assertLess(a["underside_band_height_m"], 0.015)
         self.assertGreater(a["jaw_plane_break_deg"], 40.0)
+
+
+class V35WireframeTopologyTests(unittest.TestCase):
+    """Bruk wireframe turnaround (very close): face grid
+    columns x levels, one underside diagonal, hair back
+    grid to flat nape, planar ear cavity, neck columns.
+    v34 palette/features kept."""
+
+    def test_face_grid_columns_levels_triangulated(self):
+        a = head_audit(_board("square"))
+        self.assertEqual(a["face_columns"],
+                         ["front_center", "front_inner",
+                          "cheekbone", "temple_front"])
+        self.assertEqual(a["face_levels"],
+                         ["chin_box", "mouth_level",
+                          "nose_base_level", "eye_socket",
+                          "brow_shelf"])
+        z = a["face_level_z_fracs"]
+        self.assertEqual(z, sorted(z))
+        self.assertAlmostEqual(z[1], 0.21, delta=0.01)
+        self.assertAlmostEqual(z[2], 0.36, delta=0.01)
+        x = a["face_column_x"]
+        self.assertEqual(x, sorted(x))  # centre->temple
+        self.assertTrue(a["all_faces_triangles"])
+
+    def test_one_underside_diagonal_plane(self):
+        plan = head_mesh(_board("square"))
+        self.assertNotIn("chin_underside",
+                         plan["ring_names"])
+        self.assertEqual(plan["ring_names"][:2],
+                         ["chin_box", "jaw_crease"])
+        a = head_audit(_board("square"))
+        self.assertEqual(a["underside_bands"], 1)
+        self.assertLess(a["underside_band_height_m"], 0.015)
+        self.assertGreater(a["jaw_plane_break_deg"], 40.0)
+
+    def test_hair_back_grid_flat_nape_radial_top(self):
+        a = hair_coverage_audit(_board("square"))
+        self.assertEqual(a["hair_back_columns"], 5)
+        self.assertEqual(a["hair_back_rows"], 4)
+        self.assertEqual(a["hair_top_radial_facets"], 20)
+        self.assertLess(a["hair_nape_flat"], 0.001)
+        self.assertLess(a["edge_nape_z"], 0.32)  # v34 low
+        self.assertEqual(a["outside"], 0)
+        self.assertGreater(a["min_clearance_m"], 0.001)
+        self.assertGreater(a["hair_mean_facet_edge_m"],
+                           0.040)  # larger planes
+
+    def test_ear_cavity_planes_neck_columns_wiring(self):
+        m = _board("square")
+        ear = ear_mesh(m, 1, 0.08)
+        self.assertEqual(ear["loop_count"], 4)
+        self.assertTrue(all(len(f) == 3
+                            for f in ear["faces"]))
+        self.assertGreater(ear["rim_x"] - ear["cavity_x"],
+                           0.008)  # real cavity depth
+        with open(os.path.join(ROOT, "character_factory",
+                               "build_parts.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("ear_mesh(m, sign, ear_cx)", src)
+        self.assertIn("triangulate=True)  # v35 neck", src)
+        self.assertIn("neck back exactly vertical", src)
 
 
 if __name__ == "__main__":
