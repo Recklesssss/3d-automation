@@ -402,20 +402,22 @@ def step_02_body(ctx):
     # Neck with front/back shaping rings (v8): slight taper +
     # throat hollow (front depth < back via y shift in sections).
     if m.style_mode == "board":
-        # v29 guide: solid neck-head connection, throat
-        # plane under jaw, trapezius slope at base, no
-        # subdiv bands. Top ring tucks up inside jaw.
+        # v30 guide: solid neck-head connection, NO step
+        # ring (v29 flare 1.18->1.00->0.97->1.04 read as a
+        # ring above the collar). One gentle taper, wider
+        # toward jaw-angle width, shifted back so the
+        # throat diagonals chin->neck front and the neck
+        # back runs vertical under the nape. Top ring
+        # tucks up inside the jaw underside.
         neck_rings = [
-            (m.z_neck_base - 0.03, m.neck_radius * 1.18,
-             m.neck_radius * 1.08),
-            (m.z_neck_base + 0.02, m.neck_radius * 1.00,
-             m.neck_radius * 0.98),
-            ((m.z_neck_base + m.z_chin) / 2,
-             m.neck_radius * 0.97, m.neck_radius * 0.96),
-            (m.z_chin + 0.045, m.neck_radius * 1.04,
-             m.neck_radius * 1.00),
+            (m.z_neck_base - 0.04, m.neck_radius * 1.10,
+             m.neck_radius * 1.06, m.neck_radius * 0.10),
+            (m.z_chin - 0.010, m.neck_radius * 1.08,
+             m.neck_radius * 1.04, m.neck_radius * 0.12),
+            (m.z_chin + 0.070, m.neck_radius * 1.04,
+             m.neck_radius * 1.00, m.neck_radius * 0.14),
         ]
-        neck_weights = [{"neck": 1.0}, {"neck": 1.0},
+        neck_weights = [{"neck": 1.0},
                         {"neck": 0.8, "head": 0.2},
                         {"neck": 0.4, "head": 0.6}]
         obj, ring_idx = make_loft(
