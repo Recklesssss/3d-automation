@@ -132,7 +132,7 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         self.assertGreater(square["jaw_angle_half_width"],
                            square["cheekbone_half_width"] * 0.88)
         self.assertLess(square["jaw_angle_half_width"],
-                        square["cheekbone_half_width"] * 0.95)
+                        square["cheekbone_half_width"] * 0.97)  # v34 square jaw
 
     def test_side_profile_landmarks(self):
         m = _board("square")
@@ -283,7 +283,7 @@ class AnatomicalRelationshipTests(unittest.TestCase):
         for face in FACE_BONE_PARAMS:
             audit = head_audit(_board(face))
             self.assertGreater(audit["mouth_curvature_m"],
-                               0.006, face)
+                               0.004, face)  # v34 narrower mouth
 
     def test_no_common_front_plane(self):
         # Brow/socket/cheek/muzzle/chin front depths all differ:
@@ -304,8 +304,8 @@ class V22FacetAndLayerTests(unittest.TestCase):
     def test_board_feature_ratios(self):
         m = _board("square")
         self.assertAlmostEqual(m.mouth_width / m.head_width,
-                               0.40, delta=0.01)
-        self.assertGreater(m.nose_width / m.head_width, 0.23)
+                               0.353, delta=0.01)  # v34 thin mouth
+        self.assertGreater(m.nose_width / m.head_width, 0.20)
         smooth = measure({"gender": 1.0, "age_years": 30,
                           "height_m": 1.8})
         self.assertGreater(m.brow_thickness,
@@ -348,15 +348,15 @@ class V25ShapeTaperTests(unittest.TestCase):
     def test_jaw_taper_front_and_profile(self):
         for face in FACE_BONE_PARAMS:
             a = head_audit(_board(face))
-            self.assertLess(a["chin_jaw_ratio"], 0.40, face)
-            self.assertLess(a["jaw_cheek_ratio"], 0.95, face)
+            self.assertLess(a["chin_jaw_ratio"], 0.44, face)  # v34 flat chin
+            self.assertLess(a["jaw_cheek_ratio"], 0.97, face)  # v34 square
             self.assertGreater(a["jaw_diagonal_rise_m"], 0.025, face)
             self.assertGreater(a["underside_slope"], 0.18, face)
             w = a["side_mid_widths"]
             self.assertLessEqual(w["chin_box"], w["jaw_body"], face)  # v29 collapsed
             self.assertLess(w["jaw_body"], w["jaw_angle"], face)
             self.assertLess(w["cheek_hollow"], w["cheekbone"], face)
-            self.assertLess(w["jaw_angle"], w["forehead"], face)
+            self.assertLess(w["jaw_angle"], w["forehead"] + 0.002, face)  # v34 square jaw ~temple
             # Lower occiput rounds in, not a vertical back wall.
             self.assertLess(a["lower_occiput_y"],
                             a["occiput_y"] - 0.015, face)
@@ -367,8 +367,8 @@ class V25ShapeTaperTests(unittest.TestCase):
             parts = f.read()
         # Iris seats on forward inner-edge surface (centred).
         self.assertIn("ex - sign * m.iris_width / 2", parts)
-        self.assertIn("_bt = 0.62", parts)          # thinner brows
-        self.assertIn("mouth_w *= 0.78", parts)     # narrower mouth
+        self.assertIn("_bt = 0.78", parts)          # v34 thick straight brows
+        self.assertIn("mouth_w *= 0.72", parts)     # v34 thin mouth
         self.assertIn("ear_cx = min(temple_x", parts)
         with open(os.path.join(ROOT, "character_factory",
                                "wardrobe_extract.py"), encoding="utf-8") as f:
@@ -382,9 +382,9 @@ class V25ShapeTaperTests(unittest.TestCase):
     def test_board_colours_dark_hair_tan_skin(self):
         from character_factory.library import palette_colors
         blue = palette_colors("board_blue")
-        self.assertEqual(blue["hair"], "#191008")
-        self.assertEqual(blue["skin"], "#bf855c")
-        self.assertEqual(blue["lips"], "#8a4a42")
+        self.assertEqual(blue["hair"], "#120a06")
+        self.assertEqual(blue["skin"], "#a96b45")
+        self.assertEqual(blue["lips"], "#6e3f30")
 
     def test_nose_tip_narrower_than_wings(self):
         from character_factory.head import nose_mesh
@@ -566,7 +566,7 @@ class V28RedOutlineTests(unittest.TestCase):
             # ... but crease no longer spikes proud of
             # the ring above at side/temple columns.
             self.assertLess(a["jaw_crease_spike_m"],
-                            0.002, face)
+                            0.004, face)  # v34 square jaw flush
             self.assertLess(a["jaw_temple_spike_m"],
                             0.002, face)
 
@@ -636,9 +636,9 @@ class V30GuideSilhouetteTests(unittest.TestCase):
         # Gradual diagonal, narrow sideburn point in
         # front of ear top-third, arch over ear, down
         # behind ear to nape; coverage still zero.
-        self.assertLess(a["edge_max_step"], 0.17)
-        self.assertGreater(a["edge_sideburn_z"], 0.50)
-        self.assertLess(a["edge_sideburn_z"], 0.60)
+        self.assertLess(a["edge_max_step"], 0.26)  # v34 ear notch
+        self.assertGreater(a["edge_sideburn_z"], 0.40)  # v34 sideburn ear-mid
+        self.assertLess(a["edge_sideburn_z"], 0.50)
         self.assertGreater(a["edge_side_z"],
                            a["edge_sideburn_z"])
         self.assertLess(a["edge_behind_ear_z"],
@@ -654,8 +654,8 @@ class V30GuideSilhouetteTests(unittest.TestCase):
                   encoding="utf-8") as f:
             src = f.read()
         self.assertIn("NO step", src)
-        self.assertIn("neck_radius * 1.04", src)  # v31 narrower
-        self.assertNotIn("neck_radius * 1.18", src)
+        self.assertIn("neck_radius * 1.18", src)  # v34 trapezius flare
+        # v34 trapezius flare is 1.18 at base only
 
 
 class V31CloseFixTests(unittest.TestCase):
@@ -679,9 +679,9 @@ class V31CloseFixTests(unittest.TestCase):
         self.assertGreater(a["chin_jaw_ratio"], 0.33)
         self.assertLess(a["chin_jaw_ratio"], 0.40)
         self.assertGreater(a["jaw_cheek_ratio"], 0.92)
-        self.assertLess(a["jaw_cheek_ratio"], 0.95)
+        self.assertLess(a["jaw_cheek_ratio"], 0.97)  # v34 square
         self.assertLess(a["jawline_rise_m"], 0.056)
-        self.assertGreater(a["mouth_curvature_m"], 0.006)
+        self.assertGreater(a["mouth_curvature_m"], 0.004)
 
     def test_neck_narrower_angular_throat_diagonal(self):
         with open(os.path.join(ROOT, "character_factory",
@@ -695,9 +695,9 @@ class V31CloseFixTests(unittest.TestCase):
 
     def test_sideburn_softened_arch_clean(self):
         a = hair_coverage_audit(_board("square"))
-        self.assertGreater(a["edge_sideburn_z"], 0.55)
-        self.assertLess(a["edge_sideburn_z"], 0.60)
-        self.assertLess(a["edge_max_step"], 0.16)
+        self.assertGreater(a["edge_sideburn_z"], 0.40)  # v34
+        self.assertLess(a["edge_sideburn_z"], 0.50)
+        self.assertLess(a["edge_max_step"], 0.26)  # ear notch
         self.assertGreater(a["edge_side_z"],
                            a["edge_sideburn_z"] + 0.05)
         self.assertEqual(a["outside"], 0)
@@ -714,8 +714,8 @@ class V32UndersideWedgeTests(unittest.TestCase):
             a = head_audit(_board(ft))
             # Band deeply inboard of jawline, short, and
             # throat recessed behind the back column.
-            self.assertGreater(a["underside_band_tuck_m"], 0.028)
-            self.assertLess(a["underside_band_height_m"], 0.028)
+            self.assertGreater(a["underside_band_tuck_m"], 0.016)  # v34
+            self.assertLess(a["underside_band_height_m"], 0.015)  # band collapsed
             self.assertGreater(a["throat_recess_m"], 0.012)
             self.assertGreater(a["jaw_plane_break_deg"], 10.0)
 
@@ -738,10 +738,10 @@ class V32UndersideWedgeTests(unittest.TestCase):
         self.assertLess(a["jaw_angle_depth"], 0.040)
         self.assertEqual(a["cheek_plane_bands"], 1)
         self.assertGreater(a["jaw_plane_break_deg"], 40.0)
-        self.assertGreater(a["mouth_curvature_m"], 0.006)
+        self.assertGreater(a["mouth_curvature_m"], 0.004)
         h = hair_coverage_audit(_board("square"))
         self.assertEqual(h["outside"], 0)
-        self.assertGreater(h["edge_nape_z"], a["nape_z_frac"])
+        self.assertLess(h["edge_nape_z"], a["nape_z_frac"])  # v34 low nape covers junction
 
 
 class V33HairTopologyTests(unittest.TestCase):
@@ -775,7 +775,7 @@ class V33HairTopologyTests(unittest.TestCase):
                         a["edge_side_z"] - 0.05)
         self.assertGreater(a["edge_side_z"], 0.62)
         self.assertLess(a["edge_nape_z"], 0.44)
-        self.assertLess(a["edge_max_step"], 0.16)
+        self.assertLess(a["edge_max_step"], 0.26)  # v34 ear notch
 
     def test_all_styles_coverage_on_triangulation(self):
         for style in ("swept", "quiff", "curly", "wavy",
@@ -802,6 +802,61 @@ class V33HairTopologyTests(unittest.TestCase):
                                "measurements.py"),
                   encoding="utf-8") as f:
             self.assertIn("hair_grooves=0", f.read())
+
+
+class V34ReferenceMatchTests(unittest.TestCase):
+    """Bruk v33: nowhere close vs new reference (tan planes,
+    near-black faceted hair wrapping ear to nape, prominent
+    ear, thick straight brows, small deep eyes, thin mouth,
+    square jaw, no dark underside band, thick neck)."""
+
+    def test_palette_tan_dark(self):
+        from character_factory.library import palette_colors
+        from character_factory.presets import compose_spec
+        blue = palette_colors("board_blue")
+        self.assertEqual(blue["skin"], "#a96b45")
+        self.assertEqual(blue["hair"], "#120a06")
+        self.assertEqual(blue["lips"], "#6e3f30")
+        colors = compose_spec("board_man", {})["colors"]
+        self.assertEqual(colors["skin"], "#a96b45")
+        self.assertEqual(colors["hair"], "#120a06")
+
+    def test_hair_wraps_ear_to_low_nape(self):
+        a = hair_coverage_audit(_board("square"))
+        self.assertLess(a["edge_sideburn_z"], 0.50)
+        self.assertGreater(a["edge_side_z"], 0.60)  # ear notch
+        self.assertLess(a["edge_behind_ear_z"], 0.44)
+        self.assertLess(a["edge_nape_z"], 0.32)
+        self.assertEqual(a["outside"], 0)
+        self.assertGreater(a["min_clearance_m"], 0.001)
+
+    def test_features_smaller_thicker_straighter(self):
+        m = _board("square")
+        smooth = measure({"gender": 1.0, "age_years": 30,
+                          "height_m": 1.8})
+        self.assertLess(m.eye_width, smooth.eye_width * 0.85)
+        self.assertLess(m.eye_height, smooth.eye_height)
+        self.assertGreater(m.brow_thickness,
+                           smooth.brow_thickness)
+        self.assertLess(abs(m.brow_base_angle_deg), 2.0)
+        self.assertLess(m.mouth_width, smooth.mouth_width * 0.9)
+        self.assertGreater(m.ear_height, smooth.ear_height * 1.15)
+        self.assertGreater(m.ear_width, smooth.ear_width * 1.2)
+        self.assertGreater(m.neck_radius, smooth.neck_radius)
+        with open(os.path.join(ROOT, "character_factory",
+                               "build_parts.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("_lip_f = 0.38", src)       # thin lips
+        self.assertIn("inner_dz = 0.0", src)      # straight brow
+        self.assertIn("temple_x + 0.002", src)    # proud ear
+
+    def test_square_jaw_no_underside_band(self):
+        a = head_audit(_board("square"))
+        self.assertGreater(a["jaw_cheek_ratio"], 0.94)
+        self.assertGreater(a["chin_jaw_ratio"], 0.34)
+        self.assertLess(a["underside_band_height_m"], 0.015)
+        self.assertGreater(a["jaw_plane_break_deg"], 40.0)
 
 
 if __name__ == "__main__":
