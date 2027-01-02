@@ -40,7 +40,9 @@ CLOTHING_SWATCHES = ("#3a3d42", "#1e2023", "#7d8aa0",
 PALETTES = {
     "none": {},
     "board_blue": {
-        "skin": "#a96b45", "hair": "#120a06",
+        # v36 darker warm tan: #a96b45 rendered pale
+        # pink under review/studio lights (Bruk v35).
+        "skin": "#935735", "hair": "#120a06",
         "top": "#365f92", "inner_top": "#f2f0ea",
         "bottom": "#232428", "belt": "#17181a",
         "shoes": "#f4f2ec", "sole": "#d8d4ca",
