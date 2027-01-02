@@ -29,8 +29,9 @@ if _REPO_ROOT not in sys.path:
 import bpy  # noqa: E402  (only available inside Blender)
 from mathutils import Matrix, Vector  # noqa: E402
 
-from character_factory.head import (front_y_at, head_planes,  # noqa: E402
-                                    nose_mesh, surface_y_at)
+from character_factory.head import (ear_mesh, front_y_at,  # noqa: E402
+                                    head_planes, nose_mesh,
+                                    surface_y_at)
 from character_factory.measurements import (detail_density,  # noqa: E402
                                             measure,
                                             rig_queue_action,
@@ -124,7 +125,8 @@ def _frame(axis: Vector) -> tuple[Vector, Vector]:
     return u, v
 
 
-def make_loft(ctx, name, sections, sides, cap_start=True, cap_end=True):
+def make_loft(ctx, name, sections, sides, cap_start=True, cap_end=True,
+              triangulate=False):
     """Loft elliptical rings into a flat-shaded mesh object.
 
     sections: list of (center: Vector, radius_u, radius_v, u, v).
@@ -143,8 +145,13 @@ def make_loft(ctx, name, sections, sides, cap_start=True, cap_end=True):
     for r in range(len(rings) - 1):
         for i in range(sides):
             j = (i + 1) % sides
-            faces.append((rings[r][i], rings[r][j],
-                          rings[r + 1][j], rings[r + 1][i]))
+            a, b = rings[r][i], rings[r][j]
+            c, d = rings[r + 1][j], rings[r + 1][i]
+            if triangulate:  # v35 wireframe diagonals
+                faces.append((a, b, c))
+                faces.append((a, c, d))
+            else:
+                faces.append((a, b, c, d))
     if cap_start:
         c = len(verts)
         verts.append(tuple(sections[0][0]))
@@ -411,11 +418,15 @@ def step_02_body(ctx):
         # 8 sides = large angular planes (guide), not a
         # 12-side ellipse cylinder. Top ring tucks up
         # inside the jaw underside.
+        # v35: neck back exactly vertical (y+depth =
+        # 1.12r every ring, inset under the nape), throat
+        # front diagonals in as it rises; 8 vertical
+        # columns, triangulated large planes.
         neck_rings = [
             (m.z_neck_base - 0.04, m.neck_radius * 1.18,  # v34 trapezius
-             m.neck_radius * 1.00, m.neck_radius * 0.14),
+             m.neck_radius * 1.00, m.neck_radius * 0.12),
             (m.z_chin - 0.010, m.neck_radius * 0.98,
-             m.neck_radius * 0.96, m.neck_radius * 0.17),
+             m.neck_radius * 0.96, m.neck_radius * 0.16),
             (m.z_chin + 0.070, m.neck_radius * 0.95,
              m.neck_radius * 0.92, m.neck_radius * 0.20),
         ]
@@ -423,7 +434,8 @@ def step_02_body(ctx):
                         {"neck": 0.8, "head": 0.2},
                         {"neck": 0.4, "head": 0.6}]
         obj, ring_idx = make_loft(
-            ctx, "Neck", vertical_sections(neck_rings), 8)
+            ctx, "Neck", vertical_sections(neck_rings), 8,
+            triangulate=True)  # v35 neck columns
         plan_weights(ctx, obj, ring_weights(
             ring_idx, neck_weights, len(obj.data.vertices)))
         ctx["material_of"]["Neck"] = "skin"
@@ -815,37 +827,47 @@ def step_03_head_face(ctx):
             ear_cx = min(temple_x + 0.002, m.head_width * 0.465)
         else:
             ear_cx = m.head_width / 2 - 0.009
-        ear = make_ellipsoid(
-            ctx, f"Ear.{side}",
-            (sign * ear_cx, m.head_depth * 0.04, m.ear_z),
-            ((0.010 if m.style_mode == "board" else 0.0075),
-             m.ear_width / 2, m.ear_height / 2))
-        plan_weights(ctx, ear, uniform_weights(ear, "head"))
-        ctx["material_of"][ear.name] = "skin"
-        inner = make_ellipsoid(
-            ctx, f"EarInner.{side}",
-            (sign * (ear_cx + (0.013 if m.style_mode == "board" else 0.008)), m.head_depth * 0.035,
-             m.ear_z + m.ear_height * 0.05),
-            (0.0035, m.ear_width * 0.26, m.ear_height * 0.28))
-        plan_weights(ctx, inner, uniform_weights(inner, "head"))
-        ctx["material_of"][inner.name] = "skin_shadow"
-        if ctx["features"]["face_detail"] >= 2:
-            # Helix rim: arc tube around the ear top/back edge.
-            arc = []
-            for deg in (-70, -30, 15, 60, 105, 145):
-                a = math.radians(deg)
-                arc.append(((sign * (ear_cx + (0.011 if m.style_mode == "board" else 0.005)),
-                             m.head_depth * 0.04
-                             + math.sin(a) * m.ear_width * 0.48,
-                             m.ear_z + math.cos(a) * m.ear_height * 0.48),
-                            (0.005 if m.style_mode == "board" else 0.0032),
-                            (0.005 if m.style_mode == "board" else 0.0032)))
-            helix, helix_rings = tapered_tube(
-                ctx, f"EarHelix.{side}", arc,
-                Vector((1, 0, 0)), Vector((0, 0, 1)))
-            _detail(ctx, helix.name, helix, "skin",
-                    ring_weights(helix_rings, [{"head": 1.0}] * len(arc),
-                                 len(helix.data.vertices)))
+        if m.style_mode == "board":
+            # v35 wireframe ear: planar rim + inner cavity
+            # loops (head.ear_mesh), one triangulated mesh.
+            _ear = ear_mesh(m, sign, ear_cx)
+            ear = make_custom_mesh(ctx, f"Ear.{side}",
+                                   _ear["verts"],
+                                   _ear["faces"])
+            plan_weights(ctx, ear, uniform_weights(ear, "head"))
+            ctx["material_of"][ear.name] = "skin"
+        else:
+            ear = make_ellipsoid(
+                ctx, f"Ear.{side}",
+                (sign * ear_cx, m.head_depth * 0.04, m.ear_z),
+                ((0.010 if m.style_mode == "board" else 0.0075),
+                 m.ear_width / 2, m.ear_height / 2))
+            plan_weights(ctx, ear, uniform_weights(ear, "head"))
+            ctx["material_of"][ear.name] = "skin"
+            inner = make_ellipsoid(
+                ctx, f"EarInner.{side}",
+                (sign * (ear_cx + (0.013 if m.style_mode == "board" else 0.008)), m.head_depth * 0.035,
+                 m.ear_z + m.ear_height * 0.05),
+                (0.0035, m.ear_width * 0.26, m.ear_height * 0.28))
+            plan_weights(ctx, inner, uniform_weights(inner, "head"))
+            ctx["material_of"][inner.name] = "skin_shadow"
+            if ctx["features"]["face_detail"] >= 2:
+                # Helix rim: arc tube around the ear top/back edge.
+                arc = []
+                for deg in (-70, -30, 15, 60, 105, 145):
+                    a = math.radians(deg)
+                    arc.append(((sign * (ear_cx + (0.011 if m.style_mode == "board" else 0.005)),
+                                 m.head_depth * 0.04
+                                 + math.sin(a) * m.ear_width * 0.48,
+                                 m.ear_z + math.cos(a) * m.ear_height * 0.48),
+                                (0.005 if m.style_mode == "board" else 0.0032),
+                                (0.005 if m.style_mode == "board" else 0.0032)))
+                helix, helix_rings = tapered_tube(
+                    ctx, f"EarHelix.{side}", arc,
+                    Vector((1, 0, 0)), Vector((0, 0, 1)))
+                _detail(ctx, helix.name, helix, "skin",
+                        ring_weights(helix_rings, [{"head": 1.0}] * len(arc),
+                                     len(helix.data.vertices)))
 
     # --- Nose (G22): integrated wedge, bridge -> tip -> base taper,
     # base wider than bridge, back sunk flush into the face plane.
