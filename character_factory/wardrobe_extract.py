@@ -795,12 +795,12 @@ _BOARD_HAIR_EDGE = (
     (30.0,  0.838, 1.012),   # rising into temple recess
     (45.0,  0.882, 1.012),   # temple recessed (highest)
     (60.0,  0.720, 1.016),   # temple corner turning down
-    (75.0,  0.320, 1.042),   # sideburn point, front of ear
-    (90.0,  0.600, 1.006),   # arch over the ear (emerges)
-    (105.0, 0.340, 1.052),   # low behind the ear
-    (120.0, 0.310, 1.072),   # side-back wrap
-    (135.0, 0.300, 1.088),   # back of skull, low
-    (180.0, 0.290, 1.092),   # nape taper
+    (75.0,  0.480, 1.030),   # v29 guide sideburn point
+    (90.0,  0.660, 1.006),   # v29 arch above ear
+    (105.0, 0.500, 1.040),   # v29 behind ear
+    (120.0, 0.460, 1.060),   # v29 side-back
+    (135.0, 0.420, 1.075),   # v29 back
+    (180.0, 0.400, 1.080),   # v29 nape taper
 )
 
 
