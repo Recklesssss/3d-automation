@@ -53,20 +53,21 @@ class StyleModeTests(unittest.TestCase):
         self.assertEqual(d["garment_sides"], 18)
         self.assertEqual(d["head_sides"], 18)
         self.assertEqual(d["limb_sides"], 12)
-        # v27 hair 24x7 flat-shaded: 15deg steps land on
-        # the temple (45deg) and sideburn (75deg) hairline
-        # controls -- at 18 sides they fell between
-        # vertices and the hairline read as a cap edge.
+        # v27 hair 24 sides flat-shaded: 15deg steps land
+        # on the temple (45deg) and sideburn (75deg)
+        # hairline controls. v33 topology guide: only 5
+        # ring levels = 4 large triangulated bands, and
+        # groove strips off (facet flow, not drawn strands).
         self.assertEqual(d["hair_sides"], 24)
-        self.assertEqual(d["hair_rings"], 7)
+        self.assertEqual(d["hair_rings"], 5)
         self.assertEqual(d["ring_subdiv"], 1)
         self.assertEqual(d["head_subdiv"], 1)
-        self.assertEqual(d["hair_grooves"], 2)
+        self.assertEqual(d["hair_grooves"], 0)
         self.assertEqual(d["stitch_strips"], 1)
         self.assertEqual(d["lace_pairs"], 2)
         # Wardrobe consumers see board density too.
         feats = detail_features(m)
-        self.assertEqual(feats["hair_grooves"], 2)
+        self.assertEqual(feats["hair_grooves"], 0)
         self.assertEqual(feats["stitch_rows"], 1)
         self.assertEqual(wardrobe_for(m).hair.sides,
                          BOARD_DENSITY["hair_sides"])
