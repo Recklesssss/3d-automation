@@ -44,15 +44,17 @@
     "proportion_style": "stylized",
     "outer_sleeve": "rolled",
     "colors": {
-      "skin": "#bf855c",
-      "top": "#4a6b96",
+      "skin": "#a96b45",
+      "top": "#365f92",
       "inner_top": "#f2f0ea",
       "bottom": "#232428",
       "belt": "#17181a",
       "shoes": "#f4f2ec",
       "sole": "#d8d4ca",
-      "hair": "#191008",
-      "eyes": "#2a1c12"
+      "hair": "#120a06",
+      "eyes": "#120a06",
+      "lips": "#6e3f30",
+      "eye_white": "#d8d2c8"
     },
     "style_mode": "board"
   }
