@@ -203,7 +203,7 @@ class BodyClothingTests(unittest.TestCase):
 class PaletteMaterialLightingTests(unittest.TestCase):
     def test_palettes_and_materials(self):
         blue = palette_colors("board_blue")
-        self.assertEqual(blue["top"], "#4a6b96")
+        self.assertEqual(blue["top"], "#365f92")
         self.assertEqual(palette_colors("none"), {})
         with self.assertRaises(ValueError):
             palette_colors("neon")
@@ -258,7 +258,7 @@ class BoardManPresetTests(unittest.TestCase):
             ("square", "swept", "open_shirt", "trousers",
              "rolled", "board_blue", "warm_key"))
         spec = compose_spec("board_man")
-        self.assertEqual(spec["colors"]["top"], "#4a6b96")
+        self.assertEqual(spec["colors"]["top"], "#365f92")
         self.assertEqual(spec["colors"]["bottom"], "#232428")
         self.assertEqual(spec["colors"]["shoes"], "#f4f2ec")
 
