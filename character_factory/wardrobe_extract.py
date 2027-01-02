@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from character_factory.head import front_y_at
+from character_factory.head import front_y_at, head_mesh
 from character_factory.measurements import (
     Measurements, style_density)
 from character_factory.wardrobe_core import *  # noqa: F401,F403
@@ -761,21 +761,54 @@ def hair_edge_profile(style: str, theta: float) -> tuple[float, float]:
     return z_frac + params["edge_lift"], radius
 
 
-def _board_hair_edge(theta, edge_z, edge_r):
-    """v25: swept volume lower at sides/back, proud at back.
+# v26 board hairline (Bruk v25: "hair line isn't normal",
+# "hair look like a ridiculous wig"): a shaped hairline, not
+# a cap edge. Front roughly level with a slight centre dip,
+# temples RECESSED (edge rises at 40-55deg), a sideburn
+# point tapering down in front of the ear, above-ear side,
+# nape drop. Edge radius stays close to the skull (thin
+# hairline, no floating rim/shadow gap); volume is built by
+# the ring curve above the edge, not by a proud rim.
+# (|theta| deg, edge z / HH, edge radius factor)
+_BOARD_HAIR_EDGE = (
+    (0.0,   0.812, 1.018),   # front centre (slight dip)
+    (22.0,  0.820, 1.016),   # front hairline level
+    (42.0,  0.848, 1.012),   # temple recessed (highest)
+    (58.0,  0.790, 1.016),   # temple corner turning down
+    (72.0,  0.655, 1.022),   # sideburn point (taper)
+    (86.0,  0.700, 1.026),   # side above the ear
+    (112.0, 0.632, 1.042),   # behind ear
+    (142.0, 0.552, 1.068),   # back of skull (coverage)
+    (180.0, 0.502, 1.072),   # nape
+)
 
-    v24 hair read as a brown cap with a skin gap at the back
-    of the skull: edge sat high and the back radius crossed
-    inside the occiput. Front hairline unchanged.
+
+def _board_hair_edge(theta, style="swept"):
+    """Board hairline edge (z frac, radius factor) at theta.
+
+    Sweep asymmetry is gentle (v25 diagonal fringe at full
+    asym read as a straight cap line across the forehead):
+    one front side a little lower, temple recess kept.
+    Style edge_lift still applies (short higher, long lower).
     """
     deg = abs(math.degrees(theta)) % 360.0
     if deg > 180.0:
         deg = 360.0 - deg
-    side = _smoothstep((deg - 55.0) / 40.0)
-    back = _smoothstep((deg - 95.0) / 60.0)
-    edge_z -= 0.035 * side + 0.045 * back
-    edge_r *= 1.03 + 0.05 * back
-    return edge_z, edge_r
+    controls = _BOARD_HAIR_EDGE
+    for (d0, z0, r0), (d1, z1, r1) in zip(controls,
+                                          controls[1:]):
+        if deg <= d1:
+            t = _smoothstep((deg - d0) / (d1 - d0))
+            edge_z = z0 + (z1 - z0) * t
+            edge_r = r0 + (r1 - r0) * t
+            break
+    else:
+        edge_z, edge_r = controls[-1][1], controls[-1][2]
+    params = _HAIR_STYLES[style]
+    frontness = max(0.0, math.cos(theta)) ** 0.5
+    edge_z += (-params["asym"] * 0.22) * math.sin(theta) \
+        * frontness
+    return edge_z + params["edge_lift"], edge_r
 
 
 def hair_surface_points(m: Measurements, hair: HairSpec,
@@ -800,16 +833,26 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
         center_x = -hw * (0.13 if m.style_mode == 'board' else 0.07) * t if hair.fringe_asymmetry else 0.0
         for i in range(sides):
             theta = 2.0 * math.pi * i / sides  # 0 front, +90deg +X
-            edge_z, edge_r = hair_edge_profile(hair.style, theta)
-            if m.style_mode == "board":
-                # v24 swept volume: fringe sits lower/diagonal
-                # and the mass stands proud of the skull (v20
-                # raise+tighten read as a cap in Bruk screenshot).
+            board = m.style_mode == "board"
+            if board:
+                # v26 shaped hairline (temple recess, sideburn
+                # point, thin edge close to the skull).
                 edge_z, edge_r = _board_hair_edge(
-                    theta, edge_z, edge_r)
+                    theta, hair.style)
+            else:
+                edge_z, edge_r = hair_edge_profile(
+                    hair.style, theta)
             # Crown height: full volume at front, flattening back.
-            top_z = 1.0 + volume * (0.72 + 0.28 * math.cos(theta))
+            top_z = 1.0 + volume * (
+                (0.66 + 0.34 * math.cos(theta)) if board
+                else (0.72 + 0.28 * math.cos(theta)))
             z_frac = edge_z + (top_z - edge_z) * _smoothstep(t)
+            if board:
+                # Swept ridge: front-left sector lifts a
+                # little mid-height, so the mass reads as
+                # swept facet planes, not a uniform shell.
+                ridge = max(0.0, math.cos(theta + 0.55)) ** 2
+                z_frac += 0.020 * ridge * 4.0 * t * (1.0 - t)
             # Radius: edge -> small crown ring. The factor curve
             # bulges slightly at t=0.3 so the widest silhouette
             # (~width_ratio x head) sits above the ears, then
@@ -821,34 +864,60 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                                  (0.30, hair.width_ratio / 1.03),
                                  (0.55, 0.98), (0.78, 0.82),
                                  (0.92, 0.50), (1.0, 0.20)))
-            if m.style_mode == "board":
-                # Swept mass: fuller mid-height, slower close.
-                factor *= _interp(t, ((0.0, 1.0), (0.30, 1.05),
-                                      (0.55, 1.07), (0.78, 1.05),
-                                      (1.0, 1.0)))
+            if board:
+                # v26 tapered thickness: thin at the hairline
+                # (factor 1.0 on a close edge), volume builds
+                # above it, and the upper close is SLOW -- v25
+                # (0.82 at t=0.78, 12 sides x 5 rings) chorded
+                # inside the skull at the back-top and skin
+                # poked through. hair_coverage_audit proves
+                # every covered skull vertex stays inside.
+                factor = _interp(t, ((0.0, 1.0), (0.18, 1.045),
+                                     (0.38, 1.052), (0.58, 1.038),
+                                     (0.76, 0.972), (0.88, 0.845),
+                                     (1.0, 0.52))) \
+                    * max(1.0, hair.width_ratio / 1.075)
             radius = edge_r * factor
             # v7 G46: quiff forward/side shift applies by frontness
             # only — shifting the whole ring pulled back points
             # inside the skull.
             frontness = max(0.0, math.cos(theta))
+            # v26 board cross-section is a superellipse: the
+            # skull's back corners are boxy (diagonal radial
+            # ~1.10) and an ellipse hair shell chorded inside
+            # them (the back-top skin patch). Fattened
+            # diagonals also give the board's facet planes.
+            sx, cy = math.sin(theta), math.cos(theta)
+            if board:
+                sx = math.copysign(abs(sx) ** 0.72, sx)
+                cy = math.copysign(abs(cy) ** 0.72, cy)
             ring.append((center_x * frontness
-                         + math.sin(theta) * hw * radius,
+                         + sx * hw * radius,
                          center_y * frontness
-                         - math.cos(theta) * hd * radius,
+                         - cy * hd * radius,
                          m.z_chin + hh * z_frac))
         rings.append(ring)
     # Underside tuck ring: edge scaled inside the skull, dropped
     # below the hairline, so the closed mesh never gaps at the edge.
+    # v26 board: thin edge -- tuck sits just inside the skull
+    # (0.93 scale, small drop) instead of the deep 0.80/0.07
+    # band whose visible rim + shadow gap read as a wig edge.
     tuck = []
     for i in range(sides):
         theta = 2.0 * math.pi * i / sides
-        edge_z, edge_r = hair_edge_profile(hair.style, theta)
         if m.style_mode == "board":
-            edge_z, edge_r = _board_hair_edge(
-                theta, edge_z, edge_r)
-        tuck.append((math.sin(theta) * hw * edge_r * 0.80,
-                     -math.cos(theta) * hd * edge_r * 0.80,
-                     m.z_chin + hh * (edge_z - 0.07)))
+            edge_z, edge_r = _board_hair_edge(theta, hair.style)
+            tuck_scale, tuck_drop = 0.93, 0.028
+        else:
+            edge_z, edge_r = hair_edge_profile(hair.style, theta)
+            tuck_scale, tuck_drop = 0.80, 0.07
+        sx, cy = math.sin(theta), math.cos(theta)
+        if m.style_mode == "board":
+            sx = math.copysign(abs(sx) ** 0.72, sx)
+            cy = math.copysign(abs(cy) ** 0.72, cy)
+        tuck.append((sx * hw * edge_r * tuck_scale,
+                     -cy * hd * edge_r * tuck_scale,
+                     m.z_chin + hh * (edge_z - tuck_drop)))
     rings.append(tuck)
     top_center = (-hw * 0.07 if hair.fringe_asymmetry else 0.0,
                   -hair.quiff_forward * 0.45,
@@ -871,12 +940,17 @@ def hair_spec(m: Measurements) -> HairSpec:
     style = m.hair_style
     hh, hd = m.head_height, m.head_depth
     params = _HAIR_STYLES[style]
-    front_z, _ = hair_edge_profile(style, 0.0)
-    side_z, _ = hair_edge_profile(style, math.radians(85.0))
-    back_z, _ = hair_edge_profile(style, math.pi)
-    burn_z, _ = hair_edge_profile(style, math.radians(65.0))
-    low_z, _ = hair_edge_profile(style, math.radians(45.0))
-    high_z, _ = hair_edge_profile(style, math.radians(-45.0))
+    # v26: spec numbers are what the mesh does -- board mode
+    # measures the shaped board hairline, not the legacy one.
+    edge = (lambda a: _board_hair_edge(a, style)) \
+        if m.style_mode == "board" \
+        else (lambda a: hair_edge_profile(style, a))
+    front_z, _ = edge(0.0)
+    side_z, _ = edge(math.radians(85.0))
+    back_z, _ = edge(math.pi)
+    burn_z, _ = edge(math.radians(72.0))
+    low_z, _ = edge(math.radians(45.0))
+    high_z, _ = edge(math.radians(-45.0))
     return HairSpec(
         style=style,
         cap_half_width=m.head_width / 2 * params["width"],
@@ -908,6 +982,176 @@ def hair_spec(m: Measurements) -> HairSpec:
         sides=style_density(m)["hair_sides"],  # v18 board hair
     )
 
+
+def _hair_closed_mesh(m, hair):
+    """Hair rings closed exactly as the builder closes them
+    (loft + crown fan + tuck band + underside fan)."""
+    ring_count = style_density(m)["hair_rings"]
+    rings_t = tuple(i / (ring_count - 1)
+                    for i in range(ring_count))
+    rings_pts, top_center, underside_center = \
+        hair_surface_points(m, hair, rings_t=rings_t)
+    verts, faces, rings = [], [], []
+    for ring_pts in rings_pts:
+        ring = []
+        for point in ring_pts:
+            ring.append(len(verts))
+            verts.append(tuple(point))
+        rings.append(ring)
+    sides = hair.sides
+    for r in range(len(rings) - 2):
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((rings[r][i], rings[r][j],
+                          rings[r + 1][j], rings[r + 1][i]))
+    c = len(verts)
+    verts.append(tuple(top_center))
+    for i in range(sides):
+        faces.append((c, rings[-2][i],
+                      rings[-2][(i + 1) % sides]))
+    for i in range(sides):
+        j = (i + 1) % sides
+        faces.append((rings[0][j], rings[0][i],
+                      rings[-1][i], rings[-1][j]))
+    c = len(verts)
+    verts.append(tuple(underside_center))
+    for i in range(sides):
+        faces.append((c, rings[-1][(i + 1) % sides],
+                      rings[-1][i]))
+    tris = []
+    for f in faces:
+        tris.append((f[0], f[1], f[2]))
+        if len(f) > 3:
+            tris.append((f[0], f[2], f[3]))
+    return verts, tris, rings_pts
+
+
+def _point_inside(p, verts, tris) -> bool:
+    """Ray +X crossing parity (closed mesh)."""
+    crossings = 0
+    for tri in tris:
+        a, b, c = (verts[k] for k in tri)
+        den = (b[1] - c[1]) * (a[2] - c[2]) \
+            + (c[2] - b[2]) * (a[1] - c[1])
+        if abs(den) < 1e-14:
+            continue
+        u = ((b[1] - c[1]) * (p[2] - c[2])
+             + (c[2] - b[2]) * (p[1] - c[1])) / den
+        v = ((c[1] - a[1]) * (p[2] - c[2])
+             + (a[2] - c[2]) * (p[1] - c[1])) / den
+        if u >= 0.0 and v >= 0.0 and u + v <= 1.0:
+            x = u * a[0] + v * b[0] + (1.0 - u - v) * c[0]
+            if x > p[0] + 1e-9:
+                crossings += 1
+    return crossings % 2 == 1
+
+
+def _point_tri_distance(p, a, b, c) -> float:
+    """Distance from p to triangle abc (closest point)."""
+    def sub(u, v):
+        return tuple(x - y for x, y in zip(u, v))
+
+    def dot(u, v):
+        return sum(x * y for x, y in zip(u, v))
+
+    ab, ac, ap = sub(b, a), sub(c, a), sub(p, a)
+    d1, d2 = dot(ab, ap), dot(ac, ap)
+    if d1 <= 0.0 and d2 <= 0.0:
+        closest = a
+    else:
+        bp = sub(p, b)
+        d3, d4 = dot(ab, bp), dot(ac, bp)
+        if d3 >= 0.0 and d4 <= d3:
+            closest = b
+        else:
+            vc = d1 * d4 - d3 * d2
+            if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+                t = d1 / (d1 - d3)
+                closest = tuple(a[i] + t * ab[i]
+                                for i in range(3))
+            else:
+                cp = sub(p, c)
+                d5, d6 = dot(ab, cp), dot(ac, cp)
+                if d6 >= 0.0 and d5 <= d6:
+                    closest = c
+                else:
+                    vb = d5 * d2 - d1 * d6
+                    if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+                        t = d2 / (d2 - d6)
+                        closest = tuple(a[i] + t * ac[i]
+                                        for i in range(3))
+                    else:
+                        va = d3 * d6 - d5 * d4
+                        if va <= 0.0 and d4 - d3 >= 0.0 \
+                                and d5 - d6 >= 0.0:
+                            t = (d4 - d3) / ((d4 - d3)
+                                             + (d5 - d6))
+                            closest = tuple(
+                                b[i] + t * (c[i] - b[i])
+                                for i in range(3))
+                        else:
+                            den = 1.0 / (va + vb + vc)
+                            closest = tuple(
+                                a[i] + ab[i] * vb * den
+                                + ac[i] * vc * den
+                                for i in range(3))
+    return math.sqrt(dot(sub(p, closest), sub(p, closest)))
+
+
+def hair_coverage_audit(m) -> dict:
+    """v26: no skin poking through board hair, anywhere.
+
+    Every skull vertex that should be covered (above the
+    hairline edge at its own angle, small margin for the
+    edge band) must lie INSIDE the closed hair mesh, with
+    real clearance -- v25's back-top skin patch was skull
+    vertices outside the shell where the loft chorded in.
+    Also reports hairline shape (temple recess, sideburn
+    point) and edge closeness (thin, not a wig rim).
+    """
+    hair = hair_spec(m)
+    if hair.style == "bald":
+        return {"ok": True, "covered": 0, "outside": 0,
+                "min_clearance_m": None}
+    verts, tris, rings_pts = _hair_closed_mesh(m, hair)
+    hh = m.head_height
+    covered = outside = 0
+    min_clearance = None
+    worst = None
+    for p in head_mesh(m)["verts"]:
+        theta = math.atan2(p[0], -p[1])
+        if m.style_mode == "board":
+            edge_z, _ = _board_hair_edge(theta, hair.style)
+        else:
+            edge_z, _ = hair_edge_profile(hair.style, theta)
+        if (p[2] - m.z_chin) / hh <= edge_z + 0.02:
+            continue  # forehead/face below the hairline
+        covered += 1
+        if not _point_inside(p, verts, tris):
+            outside += 1
+            worst = p
+            continue
+        dist = min(_point_tri_distance(
+            p, verts[a], verts[b], verts[c])
+            for a, b, c in tris)
+        if min_clearance is None or dist < min_clearance:
+            min_clearance, worst = dist, p
+    edge = {deg: _board_hair_edge(math.radians(deg),
+                                  hair.style)
+            for deg in (0, 42, 72, 86, 180)}
+    return {
+        "ok": outside == 0 and covered > 0,
+        "covered": covered, "outside": outside,
+        "min_clearance_m": min_clearance, "worst": worst,
+        "edge_front_z": edge[0][0],
+        "edge_temple_z": edge[42][0],
+        "edge_sideburn_z": edge[72][0],
+        "edge_side_z": edge[86][0],
+        "edge_nape_z": edge[180][0],
+        "edge_max_radius": max(r for _z, r in edge.values()),
+        "hair_sides": hair.sides,
+        "hair_rings": style_density(m)["hair_rings"],
+    }
 
 
 def belt_visible(m: Measurements, top: TopSpec, bottom: BottomSpec) -> bool:
@@ -968,4 +1212,4 @@ def wardrobe_for(m: Measurements) -> Wardrobe:
     return Wardrobe(top=top_spec(m), bottom=bottom_spec(m),
                     shoes=shoe_spec(m), hair=hair_spec(m))
 
-__all__ = ['OUTER_SLEEVE_EASE', 'INNER_SLEEVE_EASE', 'layer_clearance_audit', 'EXTRACTION_LOFT_LEFTOVERS', '_mirror_x', '_opening_half_width_at', 'face_centroid_in_region', 'limb_frac', 'leg_extraction_ease', 'extraction_ease_at', 'offset_along_normal', 'copy_vertex_weights', 'garment_extraction_plan', 'garment_layer_plan', 'garment_extraction_audit', 'garment_shell_audit', 'pose_stress_audit', 'glasses_layout', 'shoe_spec', '_HAIR_STYLES', '_HAIR_EDGE_CONTROLS', '_smoothstep', '_interp', 'hair_edge_profile', 'hair_surface_points', 'hair_spec', 'belt_visible', 'pocket_points', 'outer_collar_points', 'wardrobe_for']
+__all__ = ['OUTER_SLEEVE_EASE', 'INNER_SLEEVE_EASE', 'layer_clearance_audit', 'EXTRACTION_LOFT_LEFTOVERS', '_mirror_x', '_opening_half_width_at', 'face_centroid_in_region', 'limb_frac', 'leg_extraction_ease', 'extraction_ease_at', 'offset_along_normal', 'copy_vertex_weights', 'garment_extraction_plan', 'garment_layer_plan', 'garment_extraction_audit', 'garment_shell_audit', 'pose_stress_audit', 'glasses_layout', 'shoe_spec', '_HAIR_STYLES', '_HAIR_EDGE_CONTROLS', '_smoothstep', '_interp', 'hair_edge_profile', 'hair_surface_points', 'hair_spec', 'hair_coverage_audit', 'belt_visible', 'pocket_points', 'outer_collar_points', 'wardrobe_for']
