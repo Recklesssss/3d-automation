@@ -208,7 +208,7 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
 
     def test_builder_wiring_and_smooth_legacy_kept(self):
         with open(os.path.join(ROOT, "character_factory",
-                               "build_parts.py")) as f:
+                               "build_parts.py"), encoding="utf-8") as f:
             parts = f.read()
         # Board head is the subdiv-cube mesh; features sample it.
         self.assertIn("def _board_head_mesh(ctx):", parts)
@@ -319,7 +319,7 @@ class V22FacetAndLayerTests(unittest.TestCase):
                               m.mouth_z, plan)
         self.assertGreater(corner, centre + 0.005)
         with open(os.path.join(ROOT, "character_factory",
-                               "build_parts.py")) as f:
+                               "build_parts.py"), encoding="utf-8") as f:
             self.assertIn("_face_front_y(m, 0.21, x)", f.read())
 
     def test_layer_clearance_all_outer_tops(self):
