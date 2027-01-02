@@ -477,3 +477,35 @@ gait, hands untouched):
 
 308 tests pass. Guide match UNVERIFIED until Bruk reviews
 front/profile/three-quarter renders.
+
+## v35 wireframe topology (Bruk: "very close")
+
+Wireframe turnaround is the topology target; v34 palette/
+features/silhouette kept. Executed board-only:
+- Face grid: vertical columns front_center (centre),
+  front_inner (nose side), cheekbone, temple_front (plus
+  socket/infraorbital/side columns) crossed with horizontal
+  levels chin_box / mouth_level (0.21 HH) / nose_base_level
+  (0.36) / eye_socket / brow_shelf. Mouth/nose rows are
+  interpolated on the v34 cheek surface (topology lines,
+  silhouette unmoved). Every head loft quad triangulated
+  on one diagonal: 282v / 560 triangles, 14 rings.
+- Jaw underside: chin_underside ring deleted; the single
+  chin_box -> jaw_crease band is the one diagonal underside
+  plane chin->jaw angle. Throat recessed, band ~9mm.
+- Hair back grid: 20 sides (was 24) x 4 bands = ~5 large
+  plane columns across the back x 4 rows, mean facet edge
+  ~50mm board_man, crown fan = radial top facets, sides
+  still wrap the ear (v34 edge kept), nape line flat
+  (135deg = 180deg = 0.300 HH). Coverage zero outside,
+  all 8 presets + 10 styles, min clearance >=1.0mm.
+- Ear: head.ear_mesh planar loops (outer -> proud helix
+  rim -> recessed cavity -> centre), triangulated, one
+  mesh; board ellipsoid ear/inner/helix removed, smooth
+  legacy ellipsoids kept.
+- Neck: 8 vertical columns, triangulated, back exactly
+  vertical (y+depth = 1.12r all rings, inset under nape),
+  throat front diagonals in rising.
+
+Guide match UNVERIFIED until Bruk reviews front/profile/
+three-quarter (+ back/top) renders vs the wireframe.
