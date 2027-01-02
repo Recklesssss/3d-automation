@@ -1,4 +1,4 @@
-"""Board head v34 (reference match: square jaw, no underside band; v32 (v31 red marks: underside band strip + back wedge; (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
+"""Board head v35 wireframe topology (v34 reference match kept; (reference match: square jaw, no underside band; v32 (v31 red marks: underside band strip + back wedge; (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -190,20 +190,9 @@ def _rings(m, b):
     # seat on it by surface sampling).
     jawline_z = 0.090 + 0.30 * (b["jaw_angle_z"] - 0.155)
     return [
-        # Chin underside / throat: front point at chin
-        # height, sides/back already rising toward the
-        # neck -- no underside slab.
-        ("chin_underside", 0.000, 0.56, 0.52, 0.00, -0.76,
-         {"front_inner": (chin_x * 0.8, -0.78),
-          "eye_socket": (0.34, -0.62),
-          "infraorbital": (0.44, -0.45),
-          "cheekbone": (0.44, -0.28),
-          "temple_front": (0.46, -0.05),
-          # v32 underside tucked fully inside the jaw
-          # silhouette (v31 band strip below jawline):
-          # side/back well inboard + recessed throat.
-          "side_mid": (jaw_x * 0.60, 0.10),  # v34 throat inset
-          **back(0.44, 0.24, 0.36, 0.32, 0.24, 0.38, 0.40)}),
+        # v35 wireframe: NO chin_underside ring. The
+        # chin_box -> jaw_crease band is the ONE diagonal
+        # underside plane chin->jaw angle in profile.
         # Chin box: narrow front point, underside plane
         # running up-back under the jawline.
         ("chin_box", 0.035, 0.68, 0.60, 0.00, chin_y,
@@ -234,6 +223,27 @@ def _rings(m, b):
           # proud of) the vertical neck back, hair nape
           # edge (0.40 HH) above the junction.
           **back(0.68, 0.38, 0.52, 0.47, 0.30, 0.54, 0.56)}),
+        # v35 wireframe horizontal levels: mouth and
+        # nose-base rows across the cheek plane (large
+        # quads, triangulated in head_mesh), interpolated
+        # on the v34 cheek surface so silhouette/features
+        # do not move -- topology lines only.
+        ("mouth_level", 0.210, 0.94, 0.92, 0.00, -0.87,
+         {"front_inner": (0.33, -0.82),
+          "eye_socket": (0.54, -0.62),
+          "infraorbital": (0.70, -0.52),
+          "cheekbone": (0.86, -0.42),
+          "temple_front": (0.92, -0.12),
+          "side_mid": (jaw_x * 0.99, 0.14),
+          **back(0.78, 0.44, 0.62, 0.62, 0.38, 0.72, 0.74)}),
+        ("nose_base_level", 0.360, 0.98, 0.97, 0.00, -0.83,
+         {"front_inner": (0.32, -0.81),
+          "eye_socket": (0.52, -0.74),
+          "infraorbital": (0.70, -0.66),
+          "cheekbone": (cheek_x * 0.98, cheek_y - 0.02),
+          "temple_front": (temple_x, -0.15),
+          "side_mid": (0.93, 0.08),
+          **back(0.88, 0.52, 0.72, 0.76, 0.42, 0.90, 0.92)}),
         # Cheekbone projection + infraorbital rim.
         ("cheekbone", 0.440, 1.00, 0.99, 0.00, -0.81,
          {"front_inner": (0.32, -0.80),
@@ -322,7 +332,7 @@ _RING_TILT = {
     # v34: chin_box side/back rises to just under the
     # jawline (band 22mm -> ~9mm, in throat shadow, not a
     # dark strip); front chin stays low/flat.
-    "chin_underside": 0.200, "chin_box": 0.255,
+    "chin_box": 0.255,
     "jaw_crease": 0.235,
 }
 
@@ -407,8 +417,12 @@ def head_mesh(m) -> dict:
     for r in range(len(ring_idx) - 1):
         for i in range(n):
             j = (i + 1) % n
-            faces.append((ring_idx[r][i], ring_idx[r][j],
-                          ring_idx[r + 1][j], ring_idx[r + 1][i]))
+            # v35: large quads split on one diagonal
+            # (wireframe flow), not Blender-chosen splits.
+            a, b = ring_idx[r][i], ring_idx[r][j]
+            c, d = ring_idx[r + 1][j], ring_idx[r + 1][i]
+            faces.append((a, b, c))
+            faces.append((a, c, d))
     # Chin underside + crown caps (fans inside the silhouette).
     chin_c = len(verts)
     verts.append((0.0, -0.18 * hd, m.z_chin))
@@ -435,6 +449,15 @@ def head_mesh(m) -> dict:
         "volumes": list(VOLUMES),
         "stations": [s[0] for s in STATIONS],
         "ring_names": [r[0] for r in rings],
+        # v35 wireframe grid: named vertical columns x
+        # horizontal levels (centre/nose-side/cheek/temple
+        # x chin/mouth/nose-base/eye/brow).
+        "face_columns": ["front_center", "front_inner",
+                         "cheekbone", "temple_front"],
+        "face_levels": ["chin_box", "mouth_level",
+                        "nose_base_level", "eye_socket",
+                        "brow_shelf"],
+        "triangulated": True,
         "pulls": list(VOLUMES),  # compat: named construction steps
         "cage_vertex_count": len(verts),
         "cage_face_count": len(faces),
@@ -571,6 +594,58 @@ def nose_mesh(m, plan=None) -> dict:
     }
 
 
+def ear_mesh(m, sign, center_x) -> dict:
+    """v35 wireframe ear: large planar rim + inner cavity.
+
+    Concentric YZ loops (outer boundary sunk in the side
+    wall -> proud helix rim -> recessed cavity loop ->
+    cavity centre), every quad triangulated. Replaces the
+    board ellipsoid ear + ellipsoid inner (smooth oval cap
+    read); smooth legacy keeps ellipsoids in the builder.
+    """
+    cy, cz = m.head_depth * 0.04, m.ear_z
+    hw_, hh_ = m.ear_width / 2, m.ear_height / 2
+    # (x offset from centre, loop scale) outer->rim->cavity
+    loops_spec = ((-0.006, 1.00), (0.008, 0.86),
+                  (0.001, 0.58), (-0.001, 0.34))
+    verts, faces, loops = [], [], []
+    for dx, scale in loops_spec:
+        loop = []
+        for k in range(8):
+            a = 2 * math.pi * k / 8
+            # Slightly pointed top, fuller lobe (wireframe).
+            sy, sz = math.sin(a), math.cos(a)
+            loop.append(len(verts))
+            verts.append((sign * (center_x + dx),
+                          cy + sy * hw_ * scale,
+                          cz + sz * hh_ * scale
+                          * (1.0 + 0.06 * max(0.0, sz))))
+        loops.append(loop)
+    for r in range(len(loops) - 1):
+        for i in range(8):
+            j = (i + 1) % 8
+            a, b = loops[r][i], loops[r][j]
+            c, d = loops[r + 1][j], loops[r + 1][i]
+            faces.append((a, b, c) if sign > 0 else (a, c, b))
+            faces.append((a, c, d) if sign > 0 else (a, d, c))
+    centre = len(verts)
+    verts.append((sign * (center_x - 0.002), cy, cz))
+    back = len(verts)
+    verts.append((sign * (center_x - 0.010), cy, cz))
+    for i in range(8):
+        j = (i + 1) % 8
+        faces.append((centre, loops[-1][j], loops[-1][i])
+                     if sign > 0 else
+                     (centre, loops[-1][i], loops[-1][j]))
+        faces.append((back, loops[0][i], loops[0][j])
+                     if sign > 0 else
+                     (back, loops[0][j], loops[0][i]))
+    return {"verts": verts, "faces": faces,
+            "rim_x": center_x + 0.008,
+            "cavity_x": center_x - 0.002,
+            "loop_count": len(loops_spec)}
+
+
 def head_planes(m) -> dict:
     """Compatibility entry point: the board head plan."""
     return head_mesh(m)
@@ -655,9 +730,9 @@ def head_audit(m) -> dict:
                                       "back_center")][2]
                         - m.z_chin) / hh,
         "throat_back_z_frac":
-            (plan["grid"][("chin_underside",
+            (plan["grid"][("chin_box",
                            "back_center")][2] - m.z_chin) / hh,
-        "cheek_plane_bands": 1,  # jawline->cheekbone only
+        "cheek_plane_bands": 3,  # v35 mouth/nose levels
         # v31: nape taper (occiput -> nape junction) and
         # chin width; profile spike was nape y close to
         # occiput at jaw height, behind the neck back.
@@ -703,6 +778,19 @@ def head_audit(m) -> dict:
             - plan["grid"][("chin_box", "back_center")][1],
         "nape_inset_from_neck_back_m": m.neck_radius * 1.12
         - plan["grid"][("jaw_crease", "back_center")][1],
+        # v35 wireframe topology proof.
+        "face_columns": plan["face_columns"],
+        "face_levels": plan["face_levels"],
+        "face_level_z_fracs": [
+            (plan["grid"][(lvl, "front_center")][2]
+             - m.z_chin) / hh
+            for lvl in plan["face_levels"]],
+        "face_column_x": [
+            plan["grid"][("mouth_level", col)][0]
+            for col in plan["face_columns"]],
+        "underside_bands": 1,  # chin_box->jaw_crease only
+        "all_faces_triangles": all(
+            len(f) == 3 for f in plan["faces"]),
         "jaw_temple_spike_m":
             plan["grid"][("jaw_crease", "temple_front")][0]
             - plan["grid"][("cheekbone", "temple_front")][0],
