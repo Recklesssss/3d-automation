@@ -992,8 +992,8 @@ def measure(spec: dict) -> Measurements:
         ear_width=head_depth * 0.16 * (1.30 if _board else 1.0),
         hair_volume_height=head_height
         * HAIR_VOLUME_RATIOS[hair_style]
-        * (0.85 if _board and hair_style in ("swept", "quiff")
-           else 1.0),  # v20 board: swept mass, not helmet
+        * (0.58 if _board and hair_style in ("swept", "quiff")
+           else 1.0),  # v36: v35 hair huge/tall box; swept close to skull
         hair_style=hair_style, facial_hair=facial_hair,
         accessory=accessory, expression=expression,
         top_style=top_style, bottom_style=bottom_style,
