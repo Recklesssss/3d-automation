@@ -369,7 +369,7 @@ def shading_policy(level: str) -> dict:
 # v20: Bruk board_man screenshots -- 14/12/10 + flat shading
 # read as Lego blocks, not the board. Board facets are SMALL
 # with soft value steps: more sides everywhere (torso/garment
-# 18, head 18 stations, limbs 12, hair 18x7) and smooth-by-
+# 18, head 18 stations, limbs 12, hair 24x7) and smooth-by-
 # angle ~55deg so planes read without hard Lego edges.
 # v22: hair drops to 12x5 -- v21 18x7 + smooth-by-angle read
 # as a smooth helmet; board hair is a few large flat facets.
@@ -379,7 +379,7 @@ def shading_policy(level: str) -> dict:
 # chords read as a wig rim. Density is coverage, not smoothing.
 BOARD_DENSITY = dict(
     torso_sides=18, garment_sides=18, head_sides=18,
-    limb_sides=12, hair_sides=18, hair_rings=7,
+    limb_sides=12, hair_sides=24, hair_rings=7,
     panel_cols=9, tube_sides=8, ellipsoid_segments=14,
     ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
     smooth_angle_deg=55.0, hair_grooves=2,
