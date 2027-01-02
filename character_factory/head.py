@@ -1,4 +1,4 @@
-"""Board head v32 (v31 red marks: underside band strip + back wedge; (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
+"""Board head v34 (reference match: square jaw, no underside band; v32 (v31 red marks: underside band strip + back wedge; (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -153,10 +153,10 @@ def _rings(m, b):
     cheek_x = m.cheek_half_width / hw
     # v25: jaw clearly inside cheekbone (v24 slab: jaw~=cheek)
     # v31 squarer jaw angle (guide), still inside cheek
-    jaw_x = min(m.jaw_half_width, m.cheek_half_width * 0.935) / hw
+    jaw_x = min(m.jaw_half_width, m.cheek_half_width * 0.96) / hw  # v34 square
     # v31 wider/flatter chin (v30 pointed, jaw diagonal
     # too steep in front view); v25 cap overshot narrow.
-    chin_x = min(m.chin_half_width, hw * 0.335) / hw \
+    chin_x = min(m.chin_half_width, hw * 0.36) / hw \
         * (0.90 + 0.06 * b["chin_box_x"])
     socket_y = -0.79 - 0.02 * (b["socket_recess"] - 1.0)
     brow_y = -0.93 - 0.02 * (b["brow_shelf"] - 1.0)
@@ -202,7 +202,7 @@ def _rings(m, b):
           # v32 underside tucked fully inside the jaw
           # silhouette (v31 band strip below jawline):
           # side/back well inboard + recessed throat.
-          "side_mid": (jaw_x * 0.48, 0.10),
+          "side_mid": (jaw_x * 0.60, 0.10),  # v34 throat inset
           **back(0.44, 0.24, 0.36, 0.32, 0.24, 0.38, 0.40)}),
         # Chin box: narrow front point, underside plane
         # running up-back under the jawline.
@@ -212,7 +212,7 @@ def _rings(m, b):
           "infraorbital": (0.60, -0.50),
           "cheekbone": (0.55, -0.32),
           "temple_front": (0.58, -0.08),
-          "side_mid": (jaw_x * 0.62, 0.12),
+          "side_mid": (jaw_x * 0.78, 0.12),  # v34 band collapsed
           **back(0.52, 0.26, 0.42, 0.34, 0.26, 0.40, 0.42)}),
         # Jawline ring = the red outline: front under the
         # chin, side = jaw angle under the ear (z-frac
@@ -319,8 +319,11 @@ _STATION_TILT = {
     "back_center": 1.25,
 }
 _RING_TILT = {
-    "chin_underside": 0.170, "chin_box": 0.205,
-    "jaw_crease": 0.235,  # v31 less steep diagonal
+    # v34: chin_box side/back rises to just under the
+    # jawline (band 22mm -> ~9mm, in throat shadow, not a
+    # dark strip); front chin stays low/flat.
+    "chin_underside": 0.200, "chin_box": 0.255,
+    "jaw_crease": 0.235,
 }
 
 
@@ -518,13 +521,13 @@ def nose_mesh(m, plan=None) -> dict:
     hh = m.head_height
     # (z, half-width scale, projection scale, root sink)
     sections = [
-        (m.nose_bridge_z + hh * 0.03, 0.30, 0.05),
-        (m.nose_bridge_z, 0.38, 0.22),
-        ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.44, 0.62),
-        (m.nose_tip_z, 0.58, 1.00),  # v25 narrower tip
-        (m.nose_base_z + hh * 0.012, 0.88, 0.78),   # wings widest
-        (m.nose_base_z, 0.80, 0.52),                # underside turn
-        (m.nose_base_z - hh * 0.028, 0.54, 0.18),   # tucked under
+        (m.nose_bridge_z + hh * 0.03, 0.26, 0.05),
+        (m.nose_bridge_z, 0.32, 0.22),
+        ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.38, 0.62),
+        (m.nose_tip_z, 0.48, 1.00),  # v34 smaller angular tip
+        (m.nose_base_z + hh * 0.012, 0.74, 0.78),   # wings widest
+        (m.nose_base_z, 0.68, 0.52),                # underside turn
+        (m.nose_base_z - hh * 0.028, 0.46, 0.18),   # tucked under
     ]
     # Arc across: (x / half-width, y from ridge toward root)
     arc = [(-1.0, 1.0), (-0.82, 0.45), (-0.45, 0.12), (0.0, 0.0),
