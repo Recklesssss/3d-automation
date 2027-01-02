@@ -373,9 +373,13 @@ def shading_policy(level: str) -> dict:
 # angle ~55deg so planes read without hard Lego edges.
 # v22: hair drops to 12x5 -- v21 18x7 + smooth-by-angle read
 # as a smooth helmet; board hair is a few large flat facets.
+# v26: back to 18x7 FLAT-shaded (v22 flat_objects keeps the
+# facets) -- at 12x5 the back-top chord cut inside the skull
+# (skin patch through hair, Bruk v25 profile) and the 30deg
+# chords read as a wig rim. Density is coverage, not smoothing.
 BOARD_DENSITY = dict(
     torso_sides=18, garment_sides=18, head_sides=18,
-    limb_sides=12, hair_sides=12, hair_rings=5,
+    limb_sides=12, hair_sides=18, hair_rings=7,
     panel_cols=9, tube_sides=8, ellipsoid_segments=14,
     ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
     smooth_angle_deg=55.0, hair_grooves=2,
