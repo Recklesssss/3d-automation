@@ -509,3 +509,38 @@ features/silhouette kept. Executed board-only:
 
 Guide match UNVERIFIED until Bruk reviews front/profile/
 three-quarter (+ back/top) renders vs the wireframe.
+
+## v36 screenshot fix (Bruk v35: worse)
+
+v35 screenshot: face triangulated/crumpled, pale skin,
+hair huge, ear folded, jaw brown box. Root causes and
+fixes, v34 features kept:
+- Face: every head quad had been split on a diagonal;
+  flat shading gave each half its own normal. Head and
+  neck are large QUAD planes again (260 head quads +
+  40 cap triangles). Hair diagonals only back sector
+  (108-252deg) and top band (88 diagonal triangles);
+  front/side hair bands are quads.
+- Skin: review added its lights ON TOP of the built
+  warm_key studio rig (650+180+420W), washing tan
+  pale pink. Review now disables built lights, uses
+  55W key / 35W rim, world 0.35, AgX exposure -0.55;
+  board_blue/board_man albedo #a96b45 -> #935735.
+  Material conversion was already sRGB->linear and
+  board subsurface/specular already zero.
+- Hair: swept/quiff board volume factor 0.85 -> 0.58
+  (top 1.188 -> 1.116 HH), quiff lift/ridge reduced,
+  shell factors and nape radii closer; back crown
+  closure raised so coverage stays zero outside,
+  min clearance >1mm all presets/styles.
+- Ear: four folded triangulated loops replaced by
+  three gentle oval loops (outer/rim/inner) joined by
+  quads, recessed inner oval, prominent rim.
+- Jaw brown box: chin cap fan centre sat at chin
+  bottom/front, making a huge dark downward plane.
+  Centre moved up/back inside neck (0.17 HH, +0.28 HD),
+  chin_box front at z-frac 0, side/back tucked just
+  under jawline (band ~6mm, tuck ~28mm); same skin
+  material, throat closure hidden behind jawline.
+
+Guide match UNVERIFIED until Bruk reviews renders.
