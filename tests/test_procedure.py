@@ -125,15 +125,15 @@ class BoardShapingTests(unittest.TestCase):
     def test_builder_wiring_and_doc(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         src = (root / "character_factory/build_parts.py") \
-            .read_text()
+            .read_text(encoding="utf-8")
         self.assertIn("shape_board_torso", src)
         self.assertIn("shape_board_limb", src)
         self.assertIn('_procedure_shape(ctx, obj, "torso")', src)
         doc = (root / "character_factory/YOUTUBE_PROCEDURE.md") \
-            .read_text()
+            .read_text(encoding="utf-8")
         for op in pr.__all__:
             self.assertIn(op, doc, op)
-        head = (root / "character_factory/head.py").read_text()
+        head = (root / "character_factory/head.py").read_text(encoding="utf-8")
         self.assertIn("from character_factory.procedure import",
                       head)
 
