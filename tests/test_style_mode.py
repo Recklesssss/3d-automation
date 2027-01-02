@@ -53,9 +53,10 @@ class StyleModeTests(unittest.TestCase):
         self.assertEqual(d["garment_sides"], 18)
         self.assertEqual(d["head_sides"], 18)
         self.assertEqual(d["limb_sides"], 12)
-        # v22 hair 12x5 faceted (v21 smooth helmet).
-        self.assertEqual(d["hair_sides"], 12)
-        self.assertEqual(d["hair_rings"], 5)
+        # v26 hair 18x7 flat-shaded: 12x5 chorded inside
+        # the skull (skin patch through hair, Bruk v25).
+        self.assertEqual(d["hair_sides"], 18)
+        self.assertEqual(d["hair_rings"], 7)
         self.assertEqual(d["ring_subdiv"], 1)
         self.assertEqual(d["head_subdiv"], 1)
         self.assertEqual(d["hair_grooves"], 2)
