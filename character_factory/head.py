@@ -1,4 +1,4 @@
-"""Board head v35 wireframe topology (v34 reference match kept; (reference match: square jaw, no underside band; v32 (v31 red marks: underside band strip + back wedge; (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
+"""Board head v36 quad-plane correction (v35 screenshot: triangulated face crumpled, folded ear, brown jaw cap; v34 reference match kept; (reference match: square jaw, no underside band; v32 (v31 red marks: underside band strip + back wedge; (v30 close: nape spike, narrow chin, neck cylinder, sideburn point; v30 guide profile silhouette; (guide profile silhouette; v29 large planes; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -162,7 +162,7 @@ def _rings(m, b):
     brow_y = -0.93 - 0.02 * (b["brow_shelf"] - 1.0)
     cheek_y = -0.50 + 0.10 * b["cheek_turn_y"]
     muzzle_y = -0.88 - 0.03 * (b["muzzle"] - 1.0)
-    chin_y = -0.78 - 0.03 * (b["chin_forward"] - 1.0)  # v30 chin behind lips
+    chin_y = -0.75 - 0.03 * (b["chin_forward"] - 1.0)  # v36 chin behind mouth
     temple_x = 0.97 * (0.96 + 0.04 * b["temple_x"])
     # v25 shape taper (Bruk review PNGs): lower rings narrow
     # chin<jaw<cheek<temple, back column rounds in below the
@@ -195,13 +195,13 @@ def _rings(m, b):
         # underside plane chin->jaw angle in profile.
         # Chin box: narrow front point, underside plane
         # running up-back under the jawline.
-        ("chin_box", 0.035, 0.68, 0.60, 0.00, chin_y,
+        ("chin_box", 0.000, 0.68, 0.60, 0.00, chin_y,
          {"front_inner": (chin_x, chin_y + 0.02),
           "eye_socket": (0.48, -0.66),
           "infraorbital": (0.60, -0.50),
           "cheekbone": (0.55, -0.32),
           "temple_front": (0.58, -0.08),
-          "side_mid": (jaw_x * 0.78, 0.12),  # v34 band collapsed
+          "side_mid": (jaw_x * 0.72, 0.14),  # v36 tucked underside
           **back(0.52, 0.26, 0.42, 0.34, 0.26, 0.40, 0.42)}),
         # Jawline ring = the red outline: front under the
         # chin, side = jaw angle under the ear (z-frac
@@ -225,7 +225,7 @@ def _rings(m, b):
           **back(0.68, 0.38, 0.52, 0.47, 0.30, 0.54, 0.56)}),
         # v35 wireframe horizontal levels: mouth and
         # nose-base rows across the cheek plane (large
-        # quads, triangulated in head_mesh), interpolated
+        # quads in head_mesh; v36 no face diagonals), interpolated
         # on the v34 cheek surface so silhouette/features
         # do not move -- topology lines only.
         ("mouth_level", 0.210, 0.94, 0.92, 0.00, -0.87,
@@ -332,7 +332,7 @@ _RING_TILT = {
     # v34: chin_box side/back rises to just under the
     # jawline (band 22mm -> ~9mm, in throat shadow, not a
     # dark strip); front chin stays low/flat.
-    "chin_box": 0.255,
+    "chin_box": 0.300,  # v36 side/back just under jawline
     "jaw_crease": 0.235,
 }
 
@@ -417,15 +417,24 @@ def head_mesh(m) -> dict:
     for r in range(len(ring_idx) - 1):
         for i in range(n):
             j = (i + 1) % n
-            # v35: large quads split on one diagonal
-            # (wireframe flow), not Blender-chosen splits.
+            # v36: LARGE QUAD planes. v35 split every
+            # face quad on a diagonal; flat shading then
+            # gave each half its own normal and the face
+            # read crumpled in Bruk's screenshot. Diagonals
+            # belong only to hair back/top (guide), never
+            # to the face/head/neck.
             a, b = ring_idx[r][i], ring_idx[r][j]
             c, d = ring_idx[r + 1][j], ring_idx[r + 1][i]
-            faces.append((a, b, c))
-            faces.append((a, c, d))
+            faces.append((a, b, c, d))
     # Chin underside + crown caps (fans inside the silhouette).
     chin_c = len(verts)
-    verts.append((0.0, -0.18 * hd, m.z_chin))
+    # v36 jaw brown-box fix: v35 cap centre sat at chin
+    # bottom/front, so its fan made a huge dark downward-
+    # facing box under the jaw in profile. Centre now
+    # sits up/back inside the neck volume; the fan is a
+    # tucked throat closure behind the jawline, while
+    # chin_box front (z-frac 0) keeps exact head bounds.
+    verts.append((0.0, 0.28 * hd, m.z_chin + 0.17 * hh))
     for i in range(n):
         faces.append((chin_c, ring_idx[0][(i + 1) % n],
                       ring_idx[0][i]))
@@ -457,7 +466,9 @@ def head_mesh(m) -> dict:
         "face_levels": ["chin_box", "mouth_level",
                         "nose_base_level", "eye_socket",
                         "brow_shelf"],
-        "triangulated": True,
+        "triangulated": False,  # v36 quad face planes
+        "quad_face_count": sum(1 for f in faces if len(f) == 4),
+        "cap_triangle_count": sum(1 for f in faces if len(f) == 3),
         "pulls": list(VOLUMES),  # compat: named construction steps
         "cage_vertex_count": len(verts),
         "cage_face_count": len(faces),
@@ -595,45 +606,48 @@ def nose_mesh(m, plan=None) -> dict:
 
 
 def ear_mesh(m, sign, center_x) -> dict:
-    """v35 wireframe ear: large planar rim + inner cavity.
+    """v36 simple prominent oval ear with recessed inner.
 
-    Concentric YZ loops (outer boundary sunk in the side
-    wall -> proud helix rim -> recessed cavity loop ->
-    cavity centre), every quad triangulated. Replaces the
-    board ellipsoid ear + ellipsoid inner (smooth oval cap
-    read); smooth legacy keeps ellipsoids in the builder.
+    Bruk v35 screenshot: four concentric triangulated
+    loops folded like paper. This is three gentle oval
+    loops only -- outer boundary sunk in the side wall,
+    proud rim, smaller inner oval recessed a few mm --
+    joined by QUADS, plus a centre fan. No steep folds,
+    no diagonal creases; smooth-by-angle in the builder
+    (Ear is not a flat object) keeps it a clean oval.
     """
     cy, cz = m.head_depth * 0.04, m.ear_z
     hw_, hh_ = m.ear_width / 2, m.ear_height / 2
-    # (x offset from centre, loop scale) outer->rim->cavity
-    loops_spec = ((-0.006, 1.00), (0.008, 0.86),
-                  (0.001, 0.58), (-0.001, 0.34))
+    # (x offset from centre, loop scale) outer->rim->inner
+    loops_spec = ((-0.004, 1.00), (0.007, 0.88),
+                  (0.002, 0.52))
     verts, faces, loops = [], [], []
+    segments = 10
     for dx, scale in loops_spec:
         loop = []
-        for k in range(8):
-            a = 2 * math.pi * k / 8
-            # Slightly pointed top, fuller lobe (wireframe).
+        for k in range(segments):
+            a = 2 * math.pi * k / segments
             sy, sz = math.sin(a), math.cos(a)
+            # Oval: fuller upper/back, narrower lobe.
+            y_scale = scale * (0.92 + 0.08 * max(0.0, sz))
             loop.append(len(verts))
             verts.append((sign * (center_x + dx),
-                          cy + sy * hw_ * scale,
-                          cz + sz * hh_ * scale
-                          * (1.0 + 0.06 * max(0.0, sz))))
+                          cy + sy * hw_ * y_scale,
+                          cz + sz * hh_ * scale))
         loops.append(loop)
     for r in range(len(loops) - 1):
-        for i in range(8):
-            j = (i + 1) % 8
+        for i in range(segments):
+            j = (i + 1) % segments
             a, b = loops[r][i], loops[r][j]
             c, d = loops[r + 1][j], loops[r + 1][i]
-            faces.append((a, b, c) if sign > 0 else (a, c, b))
-            faces.append((a, c, d) if sign > 0 else (a, d, c))
+            faces.append((a, b, c, d) if sign > 0
+                         else (a, d, c, b))
     centre = len(verts)
-    verts.append((sign * (center_x - 0.002), cy, cz))
+    verts.append((sign * (center_x + 0.001), cy, cz))
     back = len(verts)
     verts.append((sign * (center_x - 0.010), cy, cz))
-    for i in range(8):
-        j = (i + 1) % 8
+    for i in range(segments):
+        j = (i + 1) % segments
         faces.append((centre, loops[-1][j], loops[-1][i])
                      if sign > 0 else
                      (centre, loops[-1][i], loops[-1][j]))
@@ -641,10 +655,12 @@ def ear_mesh(m, sign, center_x) -> dict:
                      if sign > 0 else
                      (back, loops[0][j], loops[0][i]))
     return {"verts": verts, "faces": faces,
-            "rim_x": center_x + 0.008,
-            "cavity_x": center_x - 0.002,
-            "loop_count": len(loops_spec)}
-
+            "rim_x": center_x + 0.007,
+            "cavity_x": center_x + 0.001,
+            "inner_x": center_x + 0.002,
+            "loop_count": len(loops_spec),
+            "quad_face_count": sum(
+                1 for f in faces if len(f) == 4)}
 
 def head_planes(m) -> dict:
     """Compatibility entry point: the board head plan."""
@@ -791,6 +807,12 @@ def head_audit(m) -> dict:
         "underside_bands": 1,  # chin_box->jaw_crease only
         "all_faces_triangles": all(
             len(f) == 3 for f in plan["faces"]),
+        # v36 quad-plane proof + tucked jaw cap.
+        "quad_face_count": plan["quad_face_count"],
+        "cap_triangle_count": plan["cap_triangle_count"],
+        "face_triangulated": plan["triangulated"],
+        "underside_cap_z_frac": 0.17,
+        "underside_cap_y": 0.28 * hd,
         "jaw_temple_spike_m":
             plan["grid"][("jaw_crease", "temple_front")][0]
             - plan["grid"][("cheekbone", "temple_front")][0],
