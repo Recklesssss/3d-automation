@@ -1,6 +1,6 @@
 """Head review renders: front / profile / three-quarter.
 
-Reproducible visual gate for the board head (v24 anatomical
+Reproducible visual gate for the board head (v25 shape taper; v24 anatomical
 volumes). Run INSIDE Blender from the repo root:
 
     blender --background --factory-startup \
@@ -78,13 +78,13 @@ def main(argv):
     bg = scene.world.node_tree.nodes.get("Background")
     if bg:
         bg.inputs[0].default_value = (0.16, 0.17, 0.20, 1.0)
-        bg.inputs[1].default_value = 1.0
+        bg.inputs[1].default_value = 0.55
 
     # Warm key + cool rim, board studio direction.
     for name, loc, energy, color in (
-            ("ReviewKey", (1.2, -1.6, head_c.z + 0.7), 260,
+            ("ReviewKey", (1.2, -1.6, head_c.z + 0.7), 95,
              (1.0, 0.88, 0.76)),
-            ("ReviewRim", (-1.4, 1.2, head_c.z + 0.5), 180,
+            ("ReviewRim", (-1.4, 1.2, head_c.z + 0.5), 65,
              (0.65, 0.78, 1.0))):
         light = bpy.data.lights.new(name, "AREA")
         light.energy, light.color = energy, color
@@ -94,6 +94,14 @@ def main(argv):
         obj.location = loc
         _look_at(obj, head_c)
 
+    # v25: v24 review lights (260+180W) washed board tan
+    # skin pale pink; AgX + slight negative exposure.
+    try:
+        scene.view_settings.view_transform = "AgX"
+        scene.view_settings.look = "Medium High Contrast"
+        scene.view_settings.exposure = -0.35
+    except Exception:
+        pass
     cam_data = bpy.data.cameras.new("ReviewCam")
     cam_data.lens = 70
     cam = bpy.data.objects.new("ReviewCam", cam_data)
