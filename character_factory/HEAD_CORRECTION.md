@@ -218,3 +218,33 @@ Board match remains UNVERIFIED until Bruk reviews the
 v27 front/profile/three-quarter renders. Variables if
 still weak: jawline tilt/tuck, temple recess depth,
 sideburn length, top sweep volume.
+
+## v28 red outline: hair wrap + no jaw spikes (Bruk v27)
+
+Bruk drew the outline on the v27 profile/three-quarter:
+hair wraps down the sides/back around the ear, jawline
+is the diagonal chin->ear line with cheek plane above.
+v27 hair edge sat at 0.65-0.70 HH round the side/back
+(huge bare side wall, ear floating on it) and the jaw
+crease stood proud as pointed spikes at the front jaw
+sides (temple_front 0.92, side_mid 1.02x jaw).
+
+- Hair edge: sideburn 0.32 HH in front of the ear
+  (toward jaw-angle level), arch 0.60 over the ear top
+  so the ear emerges, behind-ear 0.34, side-back 0.31,
+  back 0.30, nape 0.29 taper. Temple recess kept.
+  Shell bulge/sector and slower upper close keep the
+  low wrap clear of the skull; coverage audit zero
+  outside, min clearance >=2.07mm on presets, all
+  10 hair styles pass. Audit exempts the ear-emergence
+  window (72-108deg, below 0.66 HH): cheek/ear column
+  there is intentionally exposed under the arch facet,
+  panels either side stay audited.
+- Jawline: crease widths smoothed into the diagonal
+  (temple_front 0.92->0.86, side_mid 1.02->0.99x jaw,
+  infraorbital/cheekbone likewise); spike excess over
+  the ring above now <1mm (was ~4.7mm), diagonal rise
+  22.6mm, silhouette 12.3mm, plane break ~113deg kept.
+
+Board match remains UNVERIFIED until Bruk reviews the
+v28 front/profile/three-quarter renders.
