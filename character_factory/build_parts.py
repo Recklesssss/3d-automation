@@ -44,7 +44,8 @@ from character_factory.wardrobe import (  # noqa: E402
     CLOTH_THICKNESS, FOREARM_PROFILE,
     NOSTRIL_PROJECTION_RATIO, NOSTRIL_WIDTH_RATIO,
     NOSTRIL_X_RATIO, UPPER_ARM_PROFILE, detail_features,
-    glasses_layout, hair_surface_points, leg_stations,
+    glasses_layout, hair_mesh_faces, hair_rings_t,
+    hair_surface_points, leg_stations,
     skin_torso_rings, skin_torso_stations,
     torso_skin_weights_at, wardrobe_for)
 
@@ -1217,38 +1218,23 @@ def _hair_continuous(ctx):
     differ per style. Front is -Y.
     """
     m, hair = ctx["m"], ctx["wardrobe"].hair
-    ring_count = _density(ctx)["hair_rings"]
-    rings_t = tuple(i / (ring_count - 1) for i in range(ring_count))
+    # v33: board = 4 large triangulated bands with diagonal
+    # sweep flow (hair_mesh_faces, shared with the coverage
+    # audit); smooth legacy keeps its quad loft.
     rings_pts, top_center, underside_center = \
-        hair_surface_points(m, hair, rings_t=rings_t)
-    verts, faces, rings = [], [], []
+        hair_surface_points(m, hair, rings_t=hair_rings_t(m))
+    verts, rings = [], []
     for ring_pts in rings_pts:
         ring = []
         for point in ring_pts:
             ring.append(len(verts))
             verts.append(tuple(point))
         rings.append(ring)
-    sides = hair.sides
-    # Loft edge -> crown (rings[0..-2]); last ring is the tuck.
-    for r in range(len(rings) - 2):
-        for i in range(sides):
-            j = (i + 1) % sides
-            faces.append((rings[r][i], rings[r][j],
-                          rings[r + 1][j], rings[r + 1][i]))
-    # Crown fan.
-    c = len(verts)
+    top_idx = len(verts)
     verts.append(tuple(top_center))
-    for i in range(sides):
-        faces.append((c, rings[-2][i], rings[-2][(i + 1) % sides]))
-    # Edge -> underside tuck ring, then underside fan (inside head).
-    for i in range(sides):
-        j = (i + 1) % sides
-        faces.append((rings[0][j], rings[0][i],
-                      rings[-1][i], rings[-1][j]))
-    c = len(verts)
+    under_idx = len(verts)
     verts.append(tuple(underside_center))
-    for i in range(sides):
-        faces.append((c, rings[-1][(i + 1) % sides], rings[-1][i]))
+    faces = hair_mesh_faces(m, rings, top_idx, under_idx)
     obj = make_custom_mesh(ctx, "Hair", verts, faces)
     plan_weights(ctx, obj, uniform_weights(obj, "head"))
     apply_rig(ctx, obj)
@@ -1529,7 +1515,9 @@ def _hair_extras(ctx):
             plan_weights(ctx, bump, uniform_weights(bump, "head"))
             apply_rig(ctx, bump)
             ctx["material_of"][bump.name] = "hair"
-    elif style == "quiff":
+    elif style == "quiff" and m.style_mode != "board":
+        # v33 board quiff volume lives in the triangulated
+        # hair mesh itself; an ellipsoid mass would blob it.
         mass = make_ellipsoid(
             ctx, "HairQuiff",
             (0, -m.head_depth * 0.30,
@@ -1628,11 +1616,8 @@ def step_10_hair(ctx):
             # Strand grooves (v8): darker strips following the
             # continuous surface from hairline over the crown,
             # swept direction = angle drift toward the fringe side.
-            ring_count = _density(ctx)["hair_rings"]
-            rings_t = tuple(i / (ring_count - 1)
-                            for i in range(ring_count))
             rings_pts, _, _ = hair_surface_points(
-                m, hair, rings_t=rings_t)
+                m, hair, rings_t=hair_rings_t(m))
             sides = hair.sides
             for g in range(grooves):
                 # Spread across front/top angles (-100..+100deg).
