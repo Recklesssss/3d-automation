@@ -377,12 +377,17 @@ def shading_policy(level: str) -> dict:
 # facets) -- at 12x5 the back-top chord cut inside the skull
 # (skin patch through hair, Bruk v25 profile) and the 30deg
 # chords read as a wig rim. Density is coverage, not smoothing.
+# v33 hair topology guide: 24 edge vertices stay (hairline
+# definition) but only 5 ring levels = 4 large triangulated
+# bands with diagonal sweep flow (wardrobe_extract
+# BOARD_HAIR_RINGS_T); groove strips off -- facet flow
+# replaces drawn-on strands.
 BOARD_DENSITY = dict(
     torso_sides=18, garment_sides=18, head_sides=18,
-    limb_sides=12, hair_sides=24, hair_rings=7,
+    limb_sides=12, hair_sides=24, hair_rings=5,
     panel_cols=9, tube_sides=8, ellipsoid_segments=14,
     ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
-    smooth_angle_deg=55.0, hair_grooves=2,
+    smooth_angle_deg=55.0, hair_grooves=0,
     stitch_strips=1, lace_pairs=2, face_detail=1)
 
 
