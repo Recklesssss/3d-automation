@@ -26,7 +26,7 @@ BOARD_MAN = {"gender": 1.0, "age_years": 30, "height_m": 1.8,
 
 
 def _src(*parts):
-    with open(os.path.join(ROOT, *parts)) as f:
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
         return f.read()
 
 
