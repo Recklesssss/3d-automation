@@ -1,4 +1,4 @@
-# Head model correction (v24 volumes, v25 shape taper)
+# Head model correction (v24 volumes, v25 taper, v26 jawline/hair)
 
 Reference: Low-Poly Character Customization Board (head close-up,
 face/nose/brow/eye panels). Failure: Bruk's Blender screenshot —
@@ -132,3 +132,55 @@ hair sweep as listed above; chin/jaw taper strength and hair
 side height are the v25 variables if it still reads slab/cap.
 Board match remains UNVERIFIED until Bruk reviews the new
 front/profile/three-quarter renders.
+
+## v26 jawline + hair (Bruk v25 verdict, 2027-01-02)
+
+Bruk: "almost there the jaw line is not defined the hair
+line isn't normal and there no hair in some parts and the
+hair look like a ridiculous wig". One gate, jaw + hair only
+(body/rig/gait/hands/smooth legacy untouched):
+
+- Defined jawline: new `jaw_crease` ring (head now
+  20 stations x 19 rings, 382v/400f). Underside rings tuck
+  sharply in below the crease (board_man crease 93.8mm
+  half-width vs jaw_body 77.7mm, tuck 16.2mm), masseter
+  plane leans in above the jaw-angle corner (corner drop
+  9.4mm to mouth side), angle stays the posterior corner.
+  Facet-normal break across the crease ~108deg -- flat
+  shading breaks light along angle->chin, no smooth blend.
+- Normal hairline: board hairline controls replace the cap
+  edge -- front level with slight centre dip (z 0.812),
+  temples recessed (0.848 at 42deg, highest), sideburn
+  point tapering down (0.655 at 72deg), above-ear side
+  0.700, nape 0.502. Sweep asymmetry gentled (0.22x) so
+  the fringe is not a straight diagonal cap line. Edge
+  radius close to the skull at front/side (1.012-1.026,
+  thin hairline, no floating rim/shadow gap); back edge
+  prouder (1.068-1.072) for coverage where it is unseen.
+- No skin through hair: root cause of the back-top patch
+  was geometry, not colour -- the skull's back corners are
+  boxy (diagonal radial ~1.10) and the 12x5 ellipse hair
+  loft chorded inside them. Board hair is now 18 sides x
+  7 rings (still flat-shaded facets), superellipse
+  cross-section (exponent 0.72, fattened diagonals =
+  facet planes), slower upper close, width ratio floored
+  so narrow styles cannot shrink below the skull.
+  `hair_coverage_audit()` proves every covered skull
+  vertex (above the hairline at its own angle) lies
+  inside the closed hair mesh: all 8 presets + all 10
+  hair styles outside=0, min clearance >=1.8mm on presets.
+- Not a wig: tapered thickness (thin at hairline, volume
+  builds above it: ring factor 1.0 -> 1.05 mid -> slow
+  close), underside tuck thin (0.93 scale / 0.028 drop,
+  was 0.80/0.07 rim band), side/back taper into the head,
+  swept ridge lift on the front-left sector, grooves
+  unchanged (2, subtle).
+
+Remaining differences to judge from the next renders:
+facet placement still procedural; hair is a shaped shell,
+not sculpted strands (fringe/sweep read is the variable);
+socket/lids and nostril grooves as listed above; jawline
+strength and temple recess depth are the v26 variables if
+either still reads weak. Board match remains UNVERIFIED
+until Bruk reviews the new front/profile/three-quarter
+renders.
