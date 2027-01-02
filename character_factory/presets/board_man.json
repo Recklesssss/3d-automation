@@ -44,14 +44,14 @@
     "proportion_style": "stylized",
     "outer_sleeve": "rolled",
     "colors": {
-      "skin": "#c98e6a",
+      "skin": "#bf855c",
       "top": "#4a6b96",
       "inner_top": "#f2f0ea",
       "bottom": "#232428",
       "belt": "#17181a",
       "shoes": "#f4f2ec",
       "sole": "#d8d4ca",
-      "hair": "#241610",
+      "hair": "#191008",
       "eyes": "#2a1c12"
     },
     "style_mode": "board"
