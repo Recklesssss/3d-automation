@@ -1,4 +1,4 @@
-"""Board head v27 (v24 volumes, v25 taper, v27 diagonal jawline): distinct anatomical volumes, planar facets.
+"""Board head v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -198,13 +198,19 @@ def _rings(m, b):
           "side_mid": (jaw_x * 0.74, 0.25),
           **back(0.60, 0.54, 0.52, 0.66, 0.30, 0.72, 0.73)}),
         # Jawline crease: proud lower border of the mandible.
+        # v28 (Bruk red outline): crease is the diagonal
+        # chin->ear silhouette, NOT a proud spike -- v27
+        # temple_front 0.92 / side_mid 1.02x jaw stood
+        # proud of every ring above and below, reading as
+        # pointed spikes at the front jaw sides. Widths
+        # now run monotonic into the cheek plane above.
         ("jaw_crease", 0.085, 0.82, 0.80, 0.00, -0.82,
          {"front_inner": (0.36, -0.82),
           "eye_socket": (0.56, -0.66),
-          "infraorbital": (0.68, -0.55),
-          "cheekbone": (0.78, -0.38),
-          "temple_front": (0.92, -0.06),
-          "side_mid": (jaw_x * 1.02, 0.29),
+          "infraorbital": (0.64, -0.55),
+          "cheekbone": (0.76, -0.38),
+          "temple_front": (0.86, -0.06),
+          "side_mid": (jaw_x * 0.99, 0.29),
           **back(0.74, 0.58, 0.65, 0.72, 0.38, 0.79, 0.80)}),
         # Jaw angle: posterior corner near ear, raised (v25)
         # so the underside diagonals up from chin to ear;
@@ -212,10 +218,10 @@ def _rings(m, b):
         ("jaw_angle", 0.115 + 0.50 * (b["jaw_angle_z"] - 0.155), 0.82, 0.80, 0.00, -0.86,
          {"front_inner": (0.36, -0.83),
           "eye_socket": (0.57, -0.68),
-          "infraorbital": (0.69, -0.56),
-          "cheekbone": (0.76, -0.40),
-          "temple_front": (0.90, -0.08),
-          "side_mid": (jaw_x * 0.97, 0.31),
+          "infraorbital": (0.63, -0.56),
+          "cheekbone": (0.75, -0.40),
+          "temple_front": (0.87, -0.08),
+          "side_mid": (jaw_x * 0.98, 0.31),
           **back(0.78, 0.60, 0.68, 0.74, 0.40, 0.81, 0.82)}),
         # Muzzle barrel: centre forward, corners wrap back.
         # side_mid tucks in above the jaw corner (masseter
@@ -666,6 +672,14 @@ def head_audit(m) -> dict:
         - lm["jaw_crease_front"][2],
         "jawline_silhouette_m": lm["jaw_crease"][0]
         - lm["masseter_side"][0],
+        # v28 no-spike: crease excess over the jaw-angle
+        # ring above it at the side column (v27 ~4.7mm
+        # spike; diagonal edge should be ~flush).
+        "jaw_crease_spike_m": lm["jaw_crease"][0]
+        - lm["jaw_angle"][0],
+        "jaw_temple_spike_m":
+            plan["grid"][("jaw_crease", "temple_front")][0]
+            - plan["grid"][("jaw_angle", "temple_front")][0],
     }
 
 
