@@ -642,10 +642,20 @@ def step_03_head_face(ctx):
         plan_weights(ctx, white, uniform_weights(white, "head"))
         ctx["material_of"][white.name] = "eye_white"
 
+        # v25: socket surface curves forward toward the nose,
+        # burying the iris inner half so it read at the outer
+        # corner. Board iris seats on the FORWARD surface at
+        # its inner edge, centred in the almond.
+        _board_eye = m.style_mode == "board"
+        iris_y = (surface_y_at(
+            m, ex - sign * m.iris_width / 2, m.eye_z) - 0.0005
+            if _board_eye
+            else eye_front_y - m.eye_protrusion * 0.4)
         iris = make_ellipsoid(
             ctx, f"Iris.{side}",
-            (ex, eye_front_y - m.eye_protrusion * 0.4, m.eye_z),
-            (m.iris_width / 2, m.eye_protrusion * 1.6,
+            (ex, iris_y, m.eye_z),
+            (m.iris_width / 2 * (0.92 if _board_eye else 1.0),
+             m.eye_protrusion * 1.6,
              m.iris_height / 2 * m.eyelid_openness))
         plan_weights(ctx, iris, uniform_weights(iris, "head"))
         ctx["material_of"][iris.name] = "eyes"
@@ -654,20 +664,20 @@ def step_03_head_face(ctx):
             # pupil, catchlight — board eyes are glossy/modelled.
             ring = make_ellipsoid(
                 ctx, f"IrisRing.{side}",
-                (ex, eye_front_y - m.eye_protrusion * 0.2, m.eye_z),
+                (ex, iris_y + m.eye_protrusion * 0.2, m.eye_z),
                 (m.iris_width * 0.56, m.eye_protrusion * 1.2,
                  m.iris_height * 0.56 * m.eyelid_openness))
             _detail(ctx, ring.name, ring, "pupil", "head")
             pupil = make_ellipsoid(
                 ctx, f"Pupil.{side}",
-                (ex, eye_front_y - m.eye_protrusion * 1.1, m.eye_z),
+                (ex, iris_y - m.eye_protrusion * 0.7, m.eye_z),
                 (m.iris_width * 0.20, m.eye_protrusion * 0.9,
                  m.iris_height * 0.24 * m.eyelid_openness))
             _detail(ctx, pupil.name, pupil, "pupil", "head")
             hl = make_ellipsoid(
                 ctx, f"EyeHighlight.{side}",
                 (ex - sign * m.iris_width * 0.16,
-                 eye_front_y - m.eye_protrusion * 1.8,
+                 iris_y - m.eye_protrusion * 1.4,
                  m.eye_z + m.iris_height * 0.22),
                 (m.iris_width * 0.09, 0.0012, m.iris_height * 0.09))
             _detail(ctx, hl.name, hl, "highlight", "head")
@@ -727,28 +737,33 @@ def step_03_head_face(ctx):
             return brow_y
         inner_dz = math.tan(math.radians(
             m.brow_angle_deg + m.brow_base_angle_deg)) * m.brow_width * 0.5
+        # v25: board brows were slabs; thinner + stronger
+        # inner-high/outer-low angle following the shelf.
+        _bt = 0.62 if m.style_mode == "board" else 1.0
+        if m.style_mode == "board":
+            inner_dz += hh * 0.012
         brow, brow_rings = tapered_tube(ctx, f"Brow.{side}", [
             ((ex - sign * m.brow_width * 0.48,
               _brow_y_at(ex - sign * m.brow_width * 0.48,
                          m.brow_z + brow_raise + inner_dz),
               m.brow_z + brow_raise + inner_dz),
-             m.brow_thickness * 0.50, 0.006),
+             m.brow_thickness * 0.50 * _bt, 0.0045),
             ((ex - sign * m.brow_width * 0.10,
               _brow_y_at(ex - sign * m.brow_width * 0.10,
                          m.brow_z + brow_raise),
               m.brow_z + brow_raise + inner_dz * 0.35
               + m.brow_arch * 0.7),
-             m.brow_thickness * 0.48, 0.0065),
+             m.brow_thickness * 0.48 * _bt, 0.005),
             ((ex + sign * m.brow_width * 0.34,
               _brow_y_at(ex + sign * m.brow_width * 0.34,
-                         m.brow_z + brow_raise - hh * 0.014),
-              m.brow_z + brow_raise - hh * 0.014 + m.brow_arch),
-             m.brow_thickness * 0.36, 0.005),
+                         m.brow_z + brow_raise - hh * (0.022 if _bt < 1 else 0.014)),
+              m.brow_z + brow_raise - hh * (0.022 if _bt < 1 else 0.014) + m.brow_arch),
+             m.brow_thickness * 0.36 * _bt, 0.004),
             ((ex + sign * m.brow_width * 0.52,
               _brow_y_at(ex + sign * m.brow_width * 0.52,
-                         m.brow_z + brow_raise - hh * 0.036),
-              m.brow_z + brow_raise - hh * 0.036),
-             m.brow_thickness * 0.16, 0.0025),
+                         m.brow_z + brow_raise - hh * (0.048 if _bt < 1 else 0.036)),
+              m.brow_z + brow_raise - hh * (0.048 if _bt < 1 else 0.036)),
+             m.brow_thickness * 0.16 * _bt, 0.002),
         ], Vector((0, 0, 1)), Vector((0, 1, 0)))
         plan_weights(ctx, brow, ring_weights(
             brow_rings, [{"head": 1.0}] * len(brow_rings),
@@ -761,13 +776,16 @@ def step_03_head_face(ctx):
         # float the ear off the subdiv blob's side.
         if m.style_mode == "board":
             temple_x = head_planes(m)["landmarks"]["temple_mid"][0]
-            ear_cx = temple_x - 0.004
+            # v25: side wall tapers at ear height; seat ear
+            # into it instead of floating off the temple width.
+            ear_cx = min(temple_x - 0.004, m.head_width * 0.44)
         else:
             ear_cx = m.head_width / 2 - 0.009
         ear = make_ellipsoid(
             ctx, f"Ear.{side}",
             (sign * ear_cx, m.head_depth * 0.02, m.ear_z),
-            (0.0075, m.ear_width / 2, m.ear_height / 2))
+            ((0.0055 if m.style_mode == "board" else 0.0075),
+             m.ear_width / 2, m.ear_height / 2))
         plan_weights(ctx, ear, uniform_weights(ear, "head"))
         ctx["material_of"][ear.name] = "skin"
         inner = make_ellipsoid(
@@ -853,7 +871,7 @@ def step_03_head_face(ctx):
     # expression curve/open. Never a floating slab.
     mouth_w = m.mouth_width * m.mouth_width_scale
     if m.style_mode == "board":
-        mouth_w *= 0.88  # v24: board mouth ~35% head width
+        mouth_w *= 0.78  # v25: ~31% head width (v24 pink slab)
     open_drop = m.mouth_open * hh * 0.055
     if m.mouth_open > 0.05:  # dark interior behind parted lips
         interior = make_ellipsoid(
@@ -886,7 +904,7 @@ def step_03_head_face(ctx):
             rings, [{"jaw": 1.0}] * len(rings), len(obj.data.vertices)))
         ctx["material_of"][name] = material
 
-    _lip_f = 1.02 if m.style_mode == "board" else 1.0
+    _lip_f = 0.82 if m.style_mode == "board" else 1.0
     lip("UpperLip", m.mouth_z + m.mouth_height * 0.24,
         m.mouth_height * 0.27 * _lip_f, "lips")
     lip("LowerLip", m.mouth_z - m.mouth_height * 0.26 - open_drop,
