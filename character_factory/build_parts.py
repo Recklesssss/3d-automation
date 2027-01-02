@@ -401,22 +401,50 @@ def step_02_body(ctx):
 
     # Neck with front/back shaping rings (v8): slight taper +
     # throat hollow (front depth < back via y shift in sections).
-    neck_rings = [
+    if m.style_mode == "board":
+        # v29 guide: solid neck-head connection, throat
+        # plane under jaw, trapezius slope at base, no
+        # subdiv bands. Top ring tucks up inside jaw.
+        neck_rings = [
+            (m.z_neck_base - 0.03, m.neck_radius * 1.18,
+             m.neck_radius * 1.08),
+            (m.z_neck_base + 0.02, m.neck_radius * 1.00,
+             m.neck_radius * 0.98),
+            ((m.z_neck_base + m.z_chin) / 2,
+             m.neck_radius * 0.97, m.neck_radius * 0.96),
+            (m.z_chin + 0.045, m.neck_radius * 1.04,
+             m.neck_radius * 1.00),
+        ]
+        neck_weights = [{"neck": 1.0}, {"neck": 1.0},
+                        {"neck": 0.8, "head": 0.2},
+                        {"neck": 0.4, "head": 0.6}]
+        obj, ring_idx = make_loft(
+            ctx, "Neck", vertical_sections(neck_rings),
+            d["limb_sides"])
+        plan_weights(ctx, obj, ring_weights(
+            ring_idx, neck_weights, len(obj.data.vertices)))
+        ctx["material_of"]["Neck"] = "skin"
+        neck_rings = None
+    else:
+        neck_rings = [
         (m.z_neck_base - 0.02, m.neck_radius * 1.06,
          m.neck_radius * 1.02),
         ((m.z_neck_base + m.z_chin) / 2, m.neck_radius * 0.96,
          m.neck_radius * 0.98),
         (m.z_chin + 0.02, m.neck_radius * 0.92, m.neck_radius * 0.94),
-    ]
-    neck_weights = [{"neck": 1.0}, {"neck": 0.8, "head": 0.2},
-                    {"neck": 0.5, "head": 0.5}]
-    neck_rings, neck_weights = _subdivide(
-        neck_rings, neck_weights, d["ring_subdiv"])
-    obj, ring_idx = make_loft(ctx, "Neck", vertical_sections(neck_rings),
-                              d["limb_sides"])
-    plan_weights(ctx, obj, ring_weights(ring_idx, neck_weights,
-                                        len(obj.data.vertices)))
-    ctx["material_of"]["Neck"] = "skin"
+        ]
+    if neck_rings is not None:
+        neck_weights = [{"neck": 1.0},
+                        {"neck": 0.8, "head": 0.2},
+                        {"neck": 0.5, "head": 0.5}]
+        neck_rings, neck_weights = _subdivide(
+            neck_rings, neck_weights, d["ring_subdiv"])
+        obj, ring_idx = make_loft(
+            ctx, "Neck", vertical_sections(neck_rings),
+            d["limb_sides"])
+        plan_weights(ctx, obj, ring_weights(
+            ring_idx, neck_weights, len(obj.data.vertices)))
+        ctx["material_of"]["Neck"] = "skin"
     # v9.2: collarbone detail tubes REMOVED. They sat proud of
     # the chest at fixed y (neck_radius*1.55) with no relation to
     # the garment surface, so they poked through the tee/collar
