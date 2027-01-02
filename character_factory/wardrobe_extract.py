@@ -761,6 +761,23 @@ def hair_edge_profile(style: str, theta: float) -> tuple[float, float]:
     return z_frac + params["edge_lift"], radius
 
 
+def _board_hair_edge(theta, edge_z, edge_r):
+    """v25: swept volume lower at sides/back, proud at back.
+
+    v24 hair read as a brown cap with a skin gap at the back
+    of the skull: edge sat high and the back radius crossed
+    inside the occiput. Front hairline unchanged.
+    """
+    deg = abs(math.degrees(theta)) % 360.0
+    if deg > 180.0:
+        deg = 360.0 - deg
+    side = _smoothstep((deg - 55.0) / 40.0)
+    back = _smoothstep((deg - 95.0) / 60.0)
+    edge_z -= 0.035 * side + 0.045 * back
+    edge_r *= 1.03 + 0.05 * back
+    return edge_z, edge_r
+
+
 def hair_surface_points(m: Measurements, hair: HairSpec,
                         rings_t=(0.0, 0.30, 0.55, 0.78, 0.92, 1.0)):
     """Loft rings of (x, y, z) points for the continuous hair mesh.
@@ -788,8 +805,8 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                 # v24 swept volume: fringe sits lower/diagonal
                 # and the mass stands proud of the skull (v20
                 # raise+tighten read as a cap in Bruk screenshot).
-                edge_z += 0.012 * max(0.0, math.cos(theta)) ** 1.5
-                edge_r *= 1.025
+                edge_z, edge_r = _board_hair_edge(
+                    theta, edge_z, edge_r)
             # Crown height: full volume at front, flattening back.
             top_z = 1.0 + volume * (0.72 + 0.28 * math.cos(theta))
             z_frac = edge_z + (top_z - edge_z) * _smoothstep(t)
@@ -827,8 +844,8 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
         theta = 2.0 * math.pi * i / sides
         edge_z, edge_r = hair_edge_profile(hair.style, theta)
         if m.style_mode == "board":
-            edge_z += 0.012 * max(0.0, math.cos(theta)) ** 1.5
-            edge_r *= 1.025
+            edge_z, edge_r = _board_hair_edge(
+                theta, edge_z, edge_r)
         tuck.append((math.sin(theta) * hw * edge_r * 0.80,
                      -math.cos(theta) * hd * edge_r * 0.80,
                      m.z_chin + hh * (edge_z - 0.07)))
