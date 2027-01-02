@@ -248,3 +248,27 @@ sides (temple_front 0.92, side_mid 1.02x jaw).
 
 Board match remains UNVERIFIED until Bruk reviews the
 v28 front/profile/three-quarter renders.
+
+## v29 guide planes (Bruk guide images + instructions)
+
+Keep upper skull/hair/eyes/nose/mouth/ear; reshape cheek/
+lower face/jaw/chin/neck; large deliberate planes, no
+horizontal bands, no cubes, no Pixar softness.
+
+- Lower face bands collapsed: cheek_hollow, upper_jaw and
+  jaw_body rings removed (19->16 rings, 382v->322v). Below
+  the cheekbone there are now single large facets:
+  cheekbone->nose-base->mouth (angular cheek plane,
+  cheekbone station widened at mouth ring), mouth->jaw
+  angle->crease (jaw plane, diagonal chin->under-ear),
+  crease->chin box (chin/throat plane).
+- Neck (board): 4 rings, no subdiv bands, top ring wider
+  tucking up inside the jaw, trapezius flare at base --
+  solid neck-head connection, throat plane under jaw.
+- Hair per guide (v28 low wrap was too low): short sides,
+  arch 0.66 HH above the ear, sideburn point 0.48 in
+  front of ear, behind-ear 0.50, nape 0.40. Ear emerges
+  cleanly below the arch. Coverage audit zero outside.
+- Upper head, eyes, nose, mouth unchanged.
+
+Board/guide match UNVERIFIED until Bruk reviews renders.
