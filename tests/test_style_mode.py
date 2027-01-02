@@ -53,9 +53,11 @@ class StyleModeTests(unittest.TestCase):
         self.assertEqual(d["garment_sides"], 18)
         self.assertEqual(d["head_sides"], 18)
         self.assertEqual(d["limb_sides"], 12)
-        # v26 hair 18x7 flat-shaded: 12x5 chorded inside
-        # the skull (skin patch through hair, Bruk v25).
-        self.assertEqual(d["hair_sides"], 18)
+        # v27 hair 24x7 flat-shaded: 15deg steps land on
+        # the temple (45deg) and sideburn (75deg) hairline
+        # controls -- at 18 sides they fell between
+        # vertices and the hairline read as a cap edge.
+        self.assertEqual(d["hair_sides"], 24)
         self.assertEqual(d["hair_rings"], 7)
         self.assertEqual(d["ring_subdiv"], 1)
         self.assertEqual(d["head_subdiv"], 1)
