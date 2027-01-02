@@ -305,3 +305,30 @@ neck rings flared 1.18->1.00->0.97->1.04.
 - Upper skull/eyes/nose/mouth/ear kept.
 
 Board/guide match UNVERIFIED until Bruk reviews renders.
+
+## v31 close fixes (Bruk v30: "indeed little close")
+
+Remaining vs guide: profile back spike at nape, chin
+narrow/pointed with steep front diagonal, neck wide
+smooth cylinder + flat throat, sideburn triangle point.
+Cheek plane / upper / eyes / nose / mouth kept.
+
+- Nape/jaw back: jaw angle moved under the ear
+  (depth 42.5 -> 32.4mm), jawline back stations tapered
+  in (nape y 85 -> 74.9mm, taper from occiput 40.3mm),
+  back ring tilt eased so the nape rounds down to the
+  neck instead of a pointed wedge behind the ear.
+- Chin/jaw: chin half-width 29.0 -> 33.8mm
+  (chin/jaw 0.31 -> 0.35), jaw angle squarer
+  (jaw/cheek 0.91 -> 0.935, flush with cheek plane top),
+  jawline tilt 0.260 -> 0.235 (rise 58.8 -> 53.2mm,
+  less steep front diagonal). Mouth corners still wrap
+  the muzzle (curvature 8.1mm).
+- Neck: narrower than jaw (top half-width 57.6mm vs
+  jaw 96.3mm), shifted back (throat diagonal), 8 sides
+  = large angular planes, no step ring.
+- Hair: sideburn dip softened (0.560 -> 0.585, flush
+  radius), arch 0.65, behind-ear 0.54; max edge step
+  0.148 HH. Coverage audit zero outside, all presets.
+
+Board/guide match UNVERIFIED until Bruk reviews renders.
