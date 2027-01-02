@@ -654,8 +654,53 @@ class V30GuideSilhouetteTests(unittest.TestCase):
                   encoding="utf-8") as f:
             src = f.read()
         self.assertIn("NO step", src)
-        self.assertIn("neck_radius * 1.10", src)
+        self.assertIn("neck_radius * 1.04", src)  # v31 narrower
         self.assertNotIn("neck_radius * 1.18", src)
+
+
+class V31CloseFixTests(unittest.TestCase):
+    """Bruk v30: indeed little close -- nape back spike,
+    chin narrow/pointed + steep diagonal, neck wide
+    smooth cylinder + flat throat, sideburn triangle."""
+
+    def test_nape_taper_no_back_spike(self):
+        a = head_audit(_board("square"))
+        # Jaw angle under the ear, not pointed back;
+        # nape tapered well inside the occiput.
+        self.assertLess(a["jaw_angle_depth"], 0.040)
+        self.assertGreater(a["nape_taper_m"], 0.035)
+        self.assertLess(a["lower_occiput_y"], 0.080)
+        self.assertGreater(a["nape_z_frac"],
+                           a["jaw_angle_side_z_frac"])
+
+    def test_chin_wider_jaw_squarer_less_steep(self):
+        a = head_audit(_board("square"))
+        self.assertGreater(a["chin_half_width"], 0.032)
+        self.assertGreater(a["chin_jaw_ratio"], 0.33)
+        self.assertLess(a["chin_jaw_ratio"], 0.40)
+        self.assertGreater(a["jaw_cheek_ratio"], 0.92)
+        self.assertLess(a["jaw_cheek_ratio"], 0.95)
+        self.assertLess(a["jawline_rise_m"], 0.056)
+        self.assertGreater(a["mouth_curvature_m"], 0.006)
+
+    def test_neck_narrower_angular_throat_diagonal(self):
+        with open(os.path.join(ROOT, "character_factory",
+                               "build_parts.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("neck_radius * 0.95", src)
+        self.assertIn("neck_radius * 0.20", src)  # throat shift
+        self.assertIn('vertical_sections(neck_rings), 8)', src)
+        self.assertNotIn("neck_radius * 1.10", src)
+
+    def test_sideburn_softened_arch_clean(self):
+        a = hair_coverage_audit(_board("square"))
+        self.assertGreater(a["edge_sideburn_z"], 0.55)
+        self.assertLess(a["edge_sideburn_z"], 0.60)
+        self.assertLess(a["edge_max_step"], 0.16)
+        self.assertGreater(a["edge_side_z"],
+                           a["edge_sideburn_z"] + 0.05)
+        self.assertEqual(a["outside"], 0)
 
 
 if __name__ == "__main__":
