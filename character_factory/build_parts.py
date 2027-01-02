@@ -403,26 +403,26 @@ def step_02_body(ctx):
     # throat hollow (front depth < back via y shift in sections).
     if m.style_mode == "board":
         # v30 guide: solid neck-head connection, NO step
-        # ring (v29 flare 1.18->1.00->0.97->1.04 read as a
-        # ring above the collar). One gentle taper, wider
-        # toward jaw-angle width, shifted back so the
-        # throat diagonals chin->neck front and the neck
-        # back runs vertical under the nape. Top ring
-        # tucks up inside the jaw underside.
+        # ring. v31 (Bruk: neck too wide smooth cylinder,
+        # throat flat): narrower than the jaw, shifted
+        # back so the throat diagonals chin->neck front
+        # and the neck back runs vertical under the nape,
+        # 8 sides = large angular planes (guide), not a
+        # 12-side ellipse cylinder. Top ring tucks up
+        # inside the jaw underside.
         neck_rings = [
-            (m.z_neck_base - 0.04, m.neck_radius * 1.10,
-             m.neck_radius * 1.06, m.neck_radius * 0.10),
-            (m.z_chin - 0.010, m.neck_radius * 1.08,
-             m.neck_radius * 1.04, m.neck_radius * 0.12),
-            (m.z_chin + 0.070, m.neck_radius * 1.04,
+            (m.z_neck_base - 0.04, m.neck_radius * 1.04,
              m.neck_radius * 1.00, m.neck_radius * 0.14),
+            (m.z_chin - 0.010, m.neck_radius * 0.98,
+             m.neck_radius * 0.96, m.neck_radius * 0.17),
+            (m.z_chin + 0.070, m.neck_radius * 0.95,
+             m.neck_radius * 0.92, m.neck_radius * 0.20),
         ]
         neck_weights = [{"neck": 1.0},
                         {"neck": 0.8, "head": 0.2},
                         {"neck": 0.4, "head": 0.6}]
         obj, ring_idx = make_loft(
-            ctx, "Neck", vertical_sections(neck_rings),
-            d["limb_sides"])
+            ctx, "Neck", vertical_sections(neck_rings), 8)
         plan_weights(ctx, obj, ring_weights(
             ring_idx, neck_weights, len(obj.data.vertices)))
         ctx["material_of"]["Neck"] = "skin"
