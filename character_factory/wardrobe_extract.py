@@ -796,20 +796,22 @@ def hair_edge_profile(style: str, theta: float) -> tuple[float, float]:
 # sideburn point just in front of the ear top-third
 # (ear 0.36-0.62 HH, point 0.56), arch over the ear,
 # down behind the ear to the nape. No step >0.16 HH.
+# v34 reference (Bruk: nowhere close): hair sides cover
+# down BEHIND the ear to a low nape, sideburn point in
+# front of the ear at ear-mid height, ear exposed in the
+# arch notch between them, pointed fringe planes front.
 _BOARD_HAIR_EDGE = (
-    (0.0,   0.788, 1.014),   # front centre (lowest, dip)
-    (15.0,  0.798, 1.014),   # front hairline
-    (30.0,  0.828, 1.012),   # rising into temple recess
-    (45.0,  0.858, 1.012),   # temple recessed (highest)
-    # v31 sideburn softened (v30 still a triangle point):
-    # shallower dip, flush radius, cleaner arch.
-    (60.0,  0.710, 1.014),   # diagonal down temple corner
-    (75.0,  0.585, 1.012),   # narrow sideburn point
-    (90.0,  0.650, 1.006),   # arch above ear
-    (105.0, 0.540, 1.036),   # behind ear
-    (120.0, 0.500, 1.056),   # side-back
-    (135.0, 0.440, 1.075),   # back
-    (180.0, 0.400, 1.080),   # nape taper
+    (0.0,   0.800, 1.016),   # front centre fringe point
+    (15.0,  0.790, 1.014),   # pointed fringe plane
+    (30.0,  0.815, 1.012),   # rising into temple recess
+    (45.0,  0.875, 1.012),   # temple recessed (highest)
+    (60.0,  0.680, 1.014),   # diagonal down temple corner
+    (75.0,  0.460, 1.012),   # sideburn in front of ear
+    (90.0,  0.635, 1.008),   # arch notch over ear top
+    (105.0,  0.400, 1.045),  # behind ear, low cover
+    (120.0,  0.350, 1.065),  # side-back to jaw/neck
+    (135.0,  0.315, 1.085),  # back planes
+    (180.0,  0.285, 1.090),  # low nape taper
 )
 
 
@@ -994,7 +996,7 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                 # sits lower, so v27's close chorded inside
                 # the back-top skull corner / temple-front.
                 factor = _interp(t, ((0.0, 1.0), (0.24, 1.058),
-                                     (0.52, 1.052), (0.78, 1.020), (0.92, 0.952),
+                                     (0.52, 1.052), (0.78, 1.034), (0.92, 0.970),
                                      (1.0, 0.58))) \
                     * max(1.0, hair.width_ratio / 1.075)
                 if factor > 1.0:
@@ -1070,7 +1072,11 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                                          else 0.45),
                   m.z_crown + hair.volume_height
                   * (0.98 if _quiff else 0.86))
-    underside_center = (0.0, 0.0, m.z_chin + hh * 0.55)
+    # v34 low nape: underside closure centre drops with
+    # the wrap, else its fan cuts across the jaw back and
+    # covered skull reads outside the closed hair mesh.
+    underside_center = (0.0, 0.0, m.z_chin + hh * (
+        0.32 if m.style_mode == "board" else 0.55))
     return rings, top_center, underside_center
 
 
