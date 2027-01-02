@@ -44,7 +44,7 @@ class ShotPlanTests(unittest.TestCase):
         self.assertIn("covered dish", sp.VOICE_OVER[6])
         self.assertIn("were you always this rude", sp.VOICE_OVER[7])
         # SCRIPT.md recording copy carries the same hook twice.
-        with open(os.path.join(HB, "SCRIPT.md")) as fh:
+        with open(os.path.join(HB, "SCRIPT.md"), encoding="utf-8") as fh:
             script = fh.read()
         self.assertGreaterEqual(script.count(APPROVED_HOOK), 2)
 
@@ -106,7 +106,7 @@ class ShotPlanTests(unittest.TestCase):
 class BuilderStructureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(HB, "build_scenes.py")) as fh:
+        with open(os.path.join(HB, "build_scenes.py"), encoding="utf-8") as fh:
             cls.source = fh.read()
         cls.tree = ast.parse(cls.source)
 
@@ -124,7 +124,7 @@ class BuilderStructureTests(unittest.TestCase):
         # Locked gait is the proven Trinity implementation.
         with open(os.path.join(
                 ROOT, "production", "trinity_killer",
-                "build_scenes.py")) as fh:
+                "build_scenes.py"), encoding="utf-8") as fh:
             trinity = fh.read()
 
         def seg(src):
@@ -149,7 +149,7 @@ class BuilderStructureTests(unittest.TestCase):
             self.assertIn(token, self.source, token)
 
     def test_readme_commands(self):
-        with open(os.path.join(HB, "README.md")) as fh:
+        with open(os.path.join(HB, "README.md"), encoding="utf-8") as fh:
             readme = fh.read()
         for token in ("production/hannibal/build_scenes.py",
                       "--preview --stills", "vo.wav", "loudnorm",
