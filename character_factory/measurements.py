@@ -384,7 +384,7 @@ def shading_policy(level: str) -> dict:
 # replaces drawn-on strands.
 BOARD_DENSITY = dict(
     torso_sides=18, garment_sides=18, head_sides=18,
-    limb_sides=12, hair_sides=24, hair_rings=5,
+    limb_sides=12, hair_sides=20, hair_rings=5,  # v35 back grid cols
     panel_cols=9, tube_sides=8, ellipsoid_segments=14,
     ellipsoid_rings=8, ring_subdiv=1, head_subdiv=1,
     smooth_angle_deg=55.0, hair_grooves=0,
