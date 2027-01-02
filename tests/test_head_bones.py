@@ -530,5 +530,47 @@ class V27DiagonalJawlineHairTests(unittest.TestCase):
         self.assertGreater(a["min_clearance_m"], 0.001)
 
 
+class V28RedOutlineTests(unittest.TestCase):
+    """Bruk red outline on v27: hair wraps sides/back
+    around the ear (sideburn front of ear, low behind
+    ear to nape, no bare side wall), jawline diagonal
+    chin->ear with cheek plane above, no front spikes."""
+
+    def test_hair_wraps_around_ear(self):
+        a = hair_coverage_audit(_board("square"))
+        # Sideburn + behind-ear + back + nape all low
+        # (v27: 0.60/0.65/0.56/0.50 bare wall), arch over
+        # the ear between them, temple recess kept.
+        self.assertLess(a["edge_sideburn_z"], 0.36)
+        self.assertLess(a["edge_behind_ear_z"], 0.38)
+        self.assertLess(a["edge_back_z"], 0.34)
+        self.assertLess(a["edge_nape_z"], 0.33)
+        self.assertGreater(a["edge_side_z"],
+                           a["edge_sideburn_z"] + 0.20)
+        self.assertGreater(a["edge_side_z"],
+                           a["edge_behind_ear_z"] + 0.20)
+        self.assertGreater(a["edge_temple_z"],
+                           a["edge_front_z"] + 0.05)
+        self.assertEqual(a["outside"], 0)
+        self.assertGreater(a["min_clearance_m"], 0.001)
+
+    def test_jawline_diagonal_no_spikes(self):
+        for face in FACE_BONE_PARAMS:
+            a = head_audit(_board(face))
+            # Diagonal chin->ear edge kept ...
+            self.assertGreater(a["jawline_rise_m"], 0.018,
+                               face)
+            self.assertGreater(a["jawline_silhouette_m"],
+                               0.008, face)
+            self.assertGreater(a["jaw_plane_break_deg"],
+                               90.0, face)
+            # ... but crease no longer spikes proud of
+            # the ring above at side/temple columns.
+            self.assertLess(a["jaw_crease_spike_m"],
+                            0.002, face)
+            self.assertLess(a["jaw_temple_spike_m"],
+                            0.002, face)
+
+
 if __name__ == "__main__":
     unittest.main()
