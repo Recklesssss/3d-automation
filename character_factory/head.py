@@ -1,4 +1,4 @@
-"""Board head v25 (v24 volumes, v25 shape taper): distinct anatomical volumes, planar facets.
+"""Board head v26 (v24 volumes, v25 taper, v26 jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -170,49 +170,68 @@ def _rings(m, b):
         return {"side_back": (x1, y1), "back_oblique": (x2, y2),
                 "back_edge": (x3, y3), "back_center": (0.0, y4)}
     return [
-        ("chin_underside", 0.000, 0.40, 0.48, 0.10, -0.58,
-         {"front_inner": (chin_x * 0.8, -0.56),
-          "side_mid": (0.40, 0.26),
-          **back(0.38, 0.42, 0.30, 0.50, 0.18, 0.54, 0.55)}),
-        ("chin_box", 0.045, 0.54, 0.62, 0.04, chin_y,
+        # v26 defined jawline (Bruk v25: "jaw line is not
+        # defined"): the mandible lower border is a CREASE
+        # ring, not a gradual widening. Underside rings tuck
+        # sharply in below the crease, the masseter plane
+        # leans in above it, and the jaw angle is a posterior
+        # corner -- flat shading then breaks light along
+        # angle->chin with no smooth blend.
+        ("chin_underside", 0.000, 0.36, 0.44, 0.10, -0.56,
+         {"front_inner": (chin_x * 0.8, -0.54),
+          "side_mid": (0.34, 0.24),
+          **back(0.34, 0.40, 0.27, 0.48, 0.16, 0.52, 0.53)}),
+        ("chin_box", 0.045, 0.50, 0.60, 0.04, chin_y,
          {"front_inner": (chin_x, chin_y + 0.02),
-          "eye_socket": (0.44, -0.62),
-          "cheekbone": (0.58, -0.32),
-          "side_mid": (0.56, 0.26),
-          **back(0.50, 0.50, 0.42, 0.60, 0.24, 0.65, 0.66)}),
-        ("jaw_body", 0.115, 0.68, 0.72, 0.01, chin_y - 0.02,
-         {"front_inner": (chin_x + 0.03, chin_y),
-          "eye_socket": (0.50, -0.66),
-          "cheekbone": (0.68, -0.36),
-          "side_mid": (jaw_x * 0.88, 0.28),
-          **back(0.64, 0.56, 0.55, 0.68, 0.32, 0.74, 0.75)}),
-        # Jaw angle: posterior near ear, raised (v25) so the
-        # mandible underside diagonals up from chin to ear.
+          "eye_socket": (0.42, -0.60),
+          "cheekbone": (0.52, -0.30),
+          "side_mid": (0.49, 0.23),
+          **back(0.46, 0.48, 0.39, 0.58, 0.22, 0.63, 0.64)}),
+        # Underside below the crease: tucked in, so the
+        # facet jaw_body->jaw_crease faces down/out.
+        ("jaw_body", 0.110, 0.64, 0.70, 0.01, chin_y - 0.02,
+         {"front_inner": (chin_x + 0.02, chin_y),
+          "eye_socket": (0.47, -0.64),
+          "cheekbone": (0.62, -0.34),
+          "side_mid": (jaw_x * 0.82, 0.25),
+          **back(0.60, 0.54, 0.52, 0.66, 0.30, 0.72, 0.73)}),
+        # Jawline crease: proud lower border of the mandible.
+        ("jaw_crease", 0.150, 0.78, 0.78, 0.00, -0.85,
+         {"front_inner": (0.34, -0.82),
+          "eye_socket": (0.53, -0.66),
+          "cheekbone": (0.72, -0.38),
+          "side_mid": (jaw_x * 0.99, 0.29),
+          **back(0.74, 0.58, 0.65, 0.72, 0.38, 0.79, 0.80)}),
+        # Jaw angle: posterior corner near ear, raised (v25)
+        # so the underside diagonals up from chin to ear;
+        # widest lower point, masseter tucks in above it.
         ("jaw_angle", 0.185 + 0.50 * (b["jaw_angle_z"] - 0.155), 0.82, 0.80, 0.00, -0.86,
          {"front_inner": (0.36, -0.83),
           "eye_socket": (0.56, -0.68),
-          "cheekbone": (0.76, -0.40),
-          "side_mid": (jaw_x, 0.30),
+          "cheekbone": (0.75, -0.40),
+          "side_mid": (jaw_x, 0.31),
           **back(0.78, 0.60, 0.68, 0.74, 0.40, 0.81, 0.82)}),
         # Muzzle barrel: centre forward, corners wrap back.
-        ("mouth_muzzle", 0.210, 0.84, 0.86, 0.00, muzzle_y,
+        # side_mid tucks in above the jaw corner (masseter
+        # plane), keeping the angle a crisp silhouette break.
+        ("mouth_muzzle", 0.215, 0.84, 0.86, 0.00, muzzle_y,
          {"front_inner": (0.38, muzzle_y + 0.10),
           "eye_socket": (0.60, -0.66),
-          "cheekbone": (0.78, -0.42),
-          "side_mid": (0.86, 0.20),
+          "cheekbone": (0.77, -0.42),
+          "side_mid": (min(0.82, jaw_x * 0.92), 0.17),
           **back(0.82, 0.62, 0.72, 0.78, 0.42, 0.85, 0.86)}),
         ("upper_jaw", 0.270, 0.88, 0.90, 0.00, -0.83,
          {"front_inner": (0.37, -0.81),
           "eye_socket": (0.62, -0.66),
-          "cheekbone": (0.82, -0.44),
-          "side_mid": (0.86, 0.18),
+          "cheekbone": (0.81, -0.44),
+          "side_mid": (min(0.825, jaw_x * 0.94), 0.16),
           **back(0.84, 0.64, 0.74, 0.80, 0.44, 0.87, 0.88)}),
         # Cheek hollow tucked in below the cheekbone.
         ("cheek_hollow", 0.315, 0.88, 0.92, 0.00, -0.81,
          {"front_inner": (0.36, -0.79),
           "infraorbital": (0.66, -0.64),
           "cheekbone": (cheek_x * 0.84, cheek_y + 0.10),
-          "side_mid": (0.84, 0.16),
+          "side_mid": (min(0.825, jaw_x * 0.97), 0.15),
           **back(0.85, 0.66, 0.76, 0.82, 0.45, 0.89, 0.90)}),
         ("nose_base_maxilla", 0.360, 0.92, 0.95, 0.00, -0.83,
          {"front_inner": (0.34, -0.81),
@@ -438,7 +457,9 @@ def _landmarks(m, plan):
                          m.mouth_z),
         "masseter": widest(0.18, 0.32, y_hi=0.0),
         "jaw_angle": grid[("jaw_angle", "side_mid")],
+        "jaw_crease": grid[("jaw_crease", "side_mid")],
         "jaw_body": grid[("jaw_body", "side_mid")],
+        "masseter_side": grid[("mouth_muzzle", "side_mid")],
         "jaw_underside": min((p for p in verts if p[1] > 0),
                              key=lambda p: p[2]),
         "chin": (0.0, surf(0.0, chin_z), chin_z),
@@ -579,7 +600,8 @@ def head_audit(m) -> dict:
         / max(lm["cheekbone"][0], 1e-9),
         "side_mid_widths": {
             name: plan["grid"][(name, "side_mid")][0]
-            for name in ("chin_box", "jaw_body", "jaw_angle",
+            for name in ("chin_box", "jaw_body", "jaw_crease",
+                         "jaw_angle", "mouth_muzzle",
                          "cheek_hollow", "cheekbone",
                          "eye_socket", "forehead")},
         "lower_occiput_y": plan["grid"][("jaw_angle",
@@ -587,4 +609,40 @@ def head_audit(m) -> dict:
         "occiput_y": lm["occiput"][1],
         "underside_slope": (lm["jaw_angle"][2] - lm["chin"][2])
         / max(lm["jaw_angle"][1] - lm["chin"][1], 1e-9),
+        # v26 jawline definition: crease proud of the tucked
+        # underside below and the masseter plane above, with
+        # a hard facet-normal break across the crease.
+        "jaw_crease_half_width": lm["jaw_crease"][0],
+        "jaw_underside_tuck_m": lm["jaw_crease"][0]
+        - lm["jaw_body"][0],
+        "jaw_corner_drop_m": lm["jaw_angle"][0]
+        - lm["masseter_side"][0],
+        "jaw_plane_break_deg": _jaw_plane_break_deg(lm),
     }
+
+
+def _jaw_plane_break_deg(lm) -> float:
+    """Angle between underside and masseter facet normals
+    at the side_mid column across the jawline crease.
+    0 = one smooth wall (v25 undefined jawline)."""
+    def sub(a, b):
+        return tuple(x - y for x, y in zip(a, b))
+
+    def cross(a, b):
+        return (a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0])
+
+    # Column direction (around the head, approx +Y at side)
+    # crossed with the ring-to-ring direction gives the
+    # facet normal of each band at side_mid.
+    around = (0.0, 1.0, 0.0)
+    under = cross(around, sub(lm["jaw_crease"],
+                              lm["jaw_body"]))
+    mass = cross(around, sub(lm["masseter_side"],
+                             lm["jaw_angle"]))
+    dot = sum(a * b for a, b in zip(under, mass))
+    norm = math.sqrt(sum(a * a for a in under)
+                     * sum(b * b for b in mass)) or 1.0
+    return math.degrees(math.acos(max(-1.0, min(1.0,
+                                                dot / norm))))
