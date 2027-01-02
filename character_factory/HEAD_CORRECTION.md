@@ -272,3 +272,36 @@ horizontal bands, no cubes, no Pixar softness.
 - Upper head, eyes, nose, mouth unchanged.
 
 Board/guide match UNVERIFIED until Bruk reviews renders.
+
+## v30 guide silhouette (Bruk v29: "didn't change")
+
+v29 PNGs vs guide: sideburn huge triangle spike, jaw
+underside slab, neck step ring, cheek horizontal bands,
+profile not the red/green outline. Root causes were
+structural: ring topology forced the back column down to
+chin height at full occiput depth (slab over a narrow
+neck), stacked jaw/mouth/nose-base rings banded the side
+wall, hair edge dropped 0.72->0.48 in one 15deg step,
+neck rings flared 1.18->1.00->0.97->1.04.
+
+- Lower head is now 4 rings (13 total, 262v/280f):
+  chin underside/throat, chin box, jawline, cheekbone.
+  Ring z rises front->side->back along the guide
+  outline: chin front point low (behind lips), diagonal
+  jawline to jaw angle under the ear (z-frac 0.35, ear
+  0.36-0.62), back column ends at the nape (0.38),
+  throat diagonal chin->neck front. Jaw-angle/mouth/
+  nose-base rings merged: ONE cheek facet band
+  jawline->cheekbone, mouth/nose seat by sampling.
+- Hair green outline: gradual diagonal temple recess
+  (0.858) -> narrow sideburn point 0.56 in front of ear
+  top-third -> arch 0.64 over ear -> behind ear 0.52 ->
+  nape 0.40. Max edge step 0.158 HH (was 0.24 + jump).
+  Coverage audit zero outside, all presets/styles.
+- Neck: 3 rings, one gentle taper (1.10->1.08->1.04 x
+  neck radius, wider toward jaw width), shifted back,
+  top tucked inside jaw underside -- no step ring,
+  neck back vertical under the nape.
+- Upper skull/eyes/nose/mouth/ear kept.
+
+Board/guide match UNVERIFIED until Bruk reviews renders.
