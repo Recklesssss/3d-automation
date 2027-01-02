@@ -423,3 +423,57 @@ v33 executed (blind build, Bruk renders are the gate):
 
 Guide match UNVERIFIED until Bruk reviews front/
 profile/three-quarter (+ back/top if possible) renders.
+
+## v34 reference match (Bruk v33: "nowhere close")
+
+New reference (front/three-quarter/profile): warm tan skin
+with strong plane shading, near-black brown large-facet
+hair, swept quiff with pointed fringe planes, sides
+covering down behind the ear to a low nape, sideburn in
+front of the ear, large prominent detailed ear at jaw
+level, very thick straight horizontal black brows, smaller
+dark deep eyes, straight angular smaller nose, thin
+straight mouth line, square jaw diagonal chin->angle under
+ear with NO dark underside band, flat chin, thick neck
+with throat diagonal + trapezius, large cheek/temple
+planes. v33 gaps: pale pink skin + medium-brown hair under
+review lights, hair arch high with bare side wall, ear a
+small sunk oval, thin sloped sad brows, huge glossy eyes,
+pink lip slab, dark underside strip in profile, narrow
+neck cylinder.
+
+Plan vs reference, executed board-only (smooth legacy,
+gait, hands untouched):
+1. Colour: board_blue + board_man skin #bf855c -> #a96b45
+   (warm tan albedo; v33 albedo rendered pale pink), hair
+   #191008 -> #120a06 near-black, lips #8a4a42 -> #6e3f30,
+   eyes near-black, eye_white dimmed #d8d2c8, shirt deeper
+   blue #365f92. Flat matte board material kept, so plane
+   values separate by facet angle.
+2. Hair: edge wraps the ear -- sideburn 0.46 HH in front
+   of the ear, arch notch 0.635 over the ear top, behind
+   ear 0.40, side-back 0.35, back 0.315, nape 0.285;
+   temple recess 0.875, pointed fringe front. Underside
+   closure centre drops to 0.32 HH so the low wrap's fan
+   does not cut the jaw back. Coverage zero outside, all
+   presets + styles, min clearance >=1.0mm.
+3. Ear: measurement 1.22x height / 1.30x width (board),
+   seated proud of the side wall (temple+2mm, 10mm thick),
+   inner ear + helix rim enlarged (5mm rim tube).
+4. Brows/eyes: brow base angle ~0 (straight horizontal),
+   thickness up, builder bar thick with squared ends and
+   no inner-high slope; eyes 0.72x width / 0.82x height,
+   iris 0.80x, thinner lids -- small, dark, deep.
+5. Nose/mouth: nose 0.88x width/projection, tip/wings
+   narrower in nose_mesh; mouth 0.82x measurement x 0.72
+   builder, lip factor 0.38, curve flattened -- a thin
+   straight dark line, minimal lips.
+6. Jaw/neck: jaw 0.96x cheek (square, flush cheek plane),
+   chin wider/flat (cap 0.36 HW); chin_box ring rises to
+   just under the jawline at sides/back (underside band
+   22mm -> ~9mm in throat shadow, plane break ~72deg),
+   throat recessed; neck radius 1.10x board + trapezius
+   base flare 1.18, 8 angular sides kept.
+
+308 tests pass. Guide match UNVERIFIED until Bruk reviews
+front/profile/three-quarter renders.
