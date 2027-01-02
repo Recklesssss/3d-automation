@@ -9,6 +9,11 @@ volumes). Run INSIDE Blender from the repo root:
 Builds the board_man preset, then renders three head
 close-ups (Eevee, 720x720) to build_output/head_review/:
 head_front.png, head_profile.png, head_three_quarter.png.
+Old PNGs in that folder are deleted first (so a stale
+render can never be mistaken for a fresh one), each
+render is written to its explicit filename above (no
+frame-number suffix), and the full path, file size and
+modification timestamp are printed after each render.
 Optional args after ``--``: ``--preset NAME --out DIR``.
 
 No GitHub Actions workflow exists in this repo, so these
@@ -19,6 +24,8 @@ UNVERIFIED.
 
 from __future__ import annotations
 
+import datetime
+import glob
 import math
 import os
 import sys
@@ -40,6 +47,36 @@ def _look_at(obj, target):
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+def _clear_old_pngs(out_dir):
+    """Delete stale review PNGs so old renders (same names)
+    can never be mistaken for fresh ones. Top level only;
+    the build/ subfolder is left alone."""
+    removed = []
+    for path in sorted(glob.glob(os.path.join(out_dir, "*.png"))):
+        os.remove(path)
+        removed.append(os.path.abspath(path))
+    print(f"REVIEW CLEAR removed {len(removed)} old PNG(s) "
+          f"from {os.path.abspath(out_dir)}")
+    for path in removed:
+        print(f"REVIEW CLEAR deleted {path}")
+    return removed
+
+
+def _report_fresh(path):
+    """Print full path + size + timestamp proving freshness,
+    and fail loud if the explicit file was not written."""
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise RuntimeError(
+            f"review render missing, expected explicit file: {path}")
+    stat = os.stat(path)
+    stamp = datetime.datetime.fromtimestamp(
+        stat.st_mtime).isoformat(timespec="seconds")
+    print(f"REVIEW RENDER {path} size={stat.st_size} bytes "
+          f"modified={stamp}")
+    return path
+
+
 def main(argv):
     preset, out_dir = "board_man", os.path.join(
         _REPO_ROOT, "build_output", "head_review")
@@ -49,7 +86,9 @@ def main(argv):
             preset = next(it)
         elif arg == "--out":
             out_dir = next(it)
+    out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
+    _clear_old_pngs(out_dir)
 
     build_out = os.path.join(out_dir, "build")
     blender_build.main(["--preset", preset, "--out", build_out])
@@ -71,6 +110,9 @@ def main(argv):
     scene.render.resolution_y = 720
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
+    # Explicit .png filenames below are written as-is,
+    # never with a frame-number suffix appended.
+    scene.render.use_file_extension = True
     scene.render.film_transparent = False
     if scene.world is None:
         scene.world = bpy.data.worlds.new("World")
@@ -78,13 +120,22 @@ def main(argv):
     bg = scene.world.node_tree.nodes.get("Background")
     if bg:
         bg.inputs[0].default_value = (0.16, 0.17, 0.20, 1.0)
-        bg.inputs[1].default_value = 0.55
+        bg.inputs[1].default_value = 0.35  # v36 less wash
 
+    # v36 pale-skin root cause: blender_build step 11
+    # already added the preset studio rig (650+180+420W
+    # warm_key); review then added MORE lights on top,
+    # washing tan albedo pale pink. Disable every built
+    # light; review owns exactly two lights below.
+    for obj in list(bpy.data.objects):
+        if obj.type == "LIGHT":
+            obj.hide_render = True
+            obj.hide_viewport = True
     # Warm key + cool rim, board studio direction.
     for name, loc, energy, color in (
-            ("ReviewKey", (1.2, -1.6, head_c.z + 0.7), 95,
+            ("ReviewKey", (1.2, -1.6, head_c.z + 0.7), 55,
              (1.0, 0.88, 0.76)),
-            ("ReviewRim", (-1.4, 1.2, head_c.z + 0.5), 65,
+            ("ReviewRim", (-1.4, 1.2, head_c.z + 0.5), 35,
              (0.65, 0.78, 1.0))):
         light = bpy.data.lights.new(name, "AREA")
         light.energy, light.color = energy, color
@@ -94,12 +145,13 @@ def main(argv):
         obj.location = loc
         _look_at(obj, head_c)
 
-    # v25: v24 review lights (260+180W) washed board tan
-    # skin pale pink; AgX + slight negative exposure.
+    # v36: AgX + negative exposure; with studio rig
+    # disabled and darker tan albedo, skin must read
+    # warm tan, not pale pink (Bruk v35 screenshot).
     try:
         scene.view_settings.view_transform = "AgX"
         scene.view_settings.look = "Medium High Contrast"
-        scene.view_settings.exposure = -0.35
+        scene.view_settings.exposure = -0.55
     except Exception:
         pass
     cam_data = bpy.data.cameras.new("ReviewCam")
@@ -119,9 +171,20 @@ def main(argv):
     for name, loc in views.items():
         cam.location = loc
         _look_at(cam, head_c)
-        scene.render.filepath = os.path.join(out_dir, name + ".png")
+        # Explicit final filename, e.g. .../head_front.png
+        # (no #### placeholder, no frame suffix).
+        target = os.path.join(out_dir, name + ".png")
+        scene.render.filepath = target
         bpy.ops.render.render(write_still=True)
-        print(f"REVIEW RENDER {scene.render.filepath}")
+        # If a Blender build still appended a frame number
+        # (head_front0001.png), move it onto the explicit
+        # name so only the expected file remains.
+        if not os.path.isfile(target):
+            suffixed = sorted(glob.glob(
+                os.path.join(out_dir, name + "[0-9]*.png")))
+            if suffixed:
+                os.replace(suffixed[-1], target)
+        _report_fresh(target)
     print("HEAD REVIEW OK - visual verdict is Bruk's, "
           "board match UNVERIFIED until reviewed")
 
