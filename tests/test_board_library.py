@@ -31,7 +31,7 @@ def _builder_source():
     parts = []
     for name in ("blender_build.py", "build_parts.py"):
         with open(os.path.join(ROOT, "character_factory",
-                               name)) as fh:
+                               name), encoding="utf-8") as fh:
             parts.append(fh.read())
     parts[1] = parts[1].replace(
         "from __future__ import annotations\n", "", 1)
