@@ -1,4 +1,4 @@
-"""Board head v24: distinct anatomical volumes, planar facets.
+"""Board head v25 (v24 volumes, v25 shape taper): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -151,59 +151,75 @@ def _rings(m, b):
     """
     hw = m.head_width / 2
     cheek_x = m.cheek_half_width / hw
-    jaw_x = min(m.jaw_half_width, m.cheek_half_width * 0.99) / hw
-    chin_x = min(m.chin_half_width, hw * 0.37) / hw \
-        * (0.92 + 0.08 * b["chin_box_x"])
+    # v25: jaw clearly inside cheekbone (v24 slab: jaw~=cheek)
+    jaw_x = min(m.jaw_half_width, m.cheek_half_width * 0.92) / hw
+    chin_x = min(m.chin_half_width, hw * 0.30) / hw \
+        * (0.84 + 0.08 * b["chin_box_x"])  # v25 narrower chin
     socket_y = -0.79 - 0.02 * (b["socket_recess"] - 1.0)
     brow_y = -0.93 - 0.02 * (b["brow_shelf"] - 1.0)
     cheek_y = -0.50 + 0.10 * b["cheek_turn_y"]
     muzzle_y = -0.88 - 0.03 * (b["muzzle"] - 1.0)
     chin_y = -0.84 - 0.03 * (b["chin_forward"] - 1.0)
     temple_x = 0.97 * (0.96 + 0.04 * b["temple_x"])
+    # v25 shape taper (Bruk review PNGs): lower rings narrow
+    # chin<jaw<cheek<temple, back column rounds in below the
+    # occiput, jaw angle rises so the underside slopes up to
+    # the ear. v24 lower rings stayed near full width/depth,
+    # reading as a jaw slab + vertical side/back wall.
+    def back(x1, y1, x2, y2, x3, y3, y4):
+        return {"side_back": (x1, y1), "back_oblique": (x2, y2),
+                "back_edge": (x3, y3), "back_center": (0.0, y4)}
     return [
-        ("chin_underside", 0.000, 0.52, 0.58, 0.18, -0.60,
-         {"front_inner": (chin_x * 0.8, -0.58),
-          "side_mid": (0.52, 0.34)}),
-        ("chin_box", 0.045, 0.68, 0.74, 0.08, chin_y,
+        ("chin_underside", 0.000, 0.40, 0.48, 0.10, -0.58,
+         {"front_inner": (chin_x * 0.8, -0.56),
+          "side_mid": (0.40, 0.26),
+          **back(0.38, 0.42, 0.30, 0.50, 0.18, 0.54, 0.55)}),
+        ("chin_box", 0.045, 0.54, 0.62, 0.04, chin_y,
          {"front_inner": (chin_x, chin_y + 0.02),
-          "eye_socket": (0.54, -0.68),
-          "cheekbone": (0.70, -0.36),
-          "side_mid": (0.68, 0.30)}),
-        ("jaw_body", 0.100, 0.84, 0.84, 0.02, chin_y - 0.02,
-         {"front_inner": (chin_x + 0.04, chin_y),
-          "eye_socket": (0.60, -0.70),
-          "cheekbone": (0.80, -0.40),
-          "side_mid": (jaw_x * 0.94, 0.30)}),
-        # Jaw angle: posterior, near the ear column, widest
-        # point of the mandible; jaw body diagonals from here
-        # forward/down to the chin box.
-        ("jaw_angle", 0.130 + 0.60 * (b["jaw_angle_z"] - 0.155), 0.95, 0.90, 0.00, -0.87,
-         {"front_inner": (0.40, -0.84),
-          "eye_socket": (0.64, -0.70),
-          "cheekbone": (0.87, -0.42),
-          "side_mid": (jaw_x, 0.32)}),
+          "eye_socket": (0.44, -0.62),
+          "cheekbone": (0.58, -0.32),
+          "side_mid": (0.56, 0.26),
+          **back(0.50, 0.50, 0.42, 0.60, 0.24, 0.65, 0.66)}),
+        ("jaw_body", 0.115, 0.68, 0.72, 0.01, chin_y - 0.02,
+         {"front_inner": (chin_x + 0.03, chin_y),
+          "eye_socket": (0.50, -0.66),
+          "cheekbone": (0.68, -0.36),
+          "side_mid": (jaw_x * 0.88, 0.28),
+          **back(0.64, 0.56, 0.55, 0.68, 0.32, 0.74, 0.75)}),
+        # Jaw angle: posterior near ear, raised (v25) so the
+        # mandible underside diagonals up from chin to ear.
+        ("jaw_angle", 0.185 + 0.50 * (b["jaw_angle_z"] - 0.155), 0.82, 0.80, 0.00, -0.86,
+         {"front_inner": (0.36, -0.83),
+          "eye_socket": (0.56, -0.68),
+          "cheekbone": (0.76, -0.40),
+          "side_mid": (jaw_x, 0.30),
+          **back(0.78, 0.60, 0.68, 0.74, 0.40, 0.81, 0.82)}),
         # Muzzle barrel: centre forward, corners wrap back.
-        ("mouth_muzzle", 0.210, 0.92, 0.92, 0.00, muzzle_y,
-         {"front_inner": (0.40, muzzle_y + 0.10),
-          "eye_socket": (0.66, -0.68),
-          "cheekbone": (0.85, -0.42),
-          "side_mid": (jaw_x * 0.96, 0.20)}),
-        ("upper_jaw", 0.270, 0.94, 0.94, 0.00, -0.83,
-         {"front_inner": (0.38, -0.81),
-          "eye_socket": (0.66, -0.66),
-          "cheekbone": (0.87, -0.44),
-          "side_mid": (0.92, 0.18)}),
+        ("mouth_muzzle", 0.210, 0.84, 0.86, 0.00, muzzle_y,
+         {"front_inner": (0.38, muzzle_y + 0.10),
+          "eye_socket": (0.60, -0.66),
+          "cheekbone": (0.78, -0.42),
+          "side_mid": (0.86, 0.20),
+          **back(0.82, 0.62, 0.72, 0.78, 0.42, 0.85, 0.86)}),
+        ("upper_jaw", 0.270, 0.88, 0.90, 0.00, -0.83,
+         {"front_inner": (0.37, -0.81),
+          "eye_socket": (0.62, -0.66),
+          "cheekbone": (0.82, -0.44),
+          "side_mid": (0.86, 0.18),
+          **back(0.84, 0.64, 0.74, 0.80, 0.44, 0.87, 0.88)}),
         # Cheek hollow tucked in below the cheekbone.
-        ("cheek_hollow", 0.315, 0.91, 0.95, 0.00, -0.81,
+        ("cheek_hollow", 0.315, 0.88, 0.92, 0.00, -0.81,
          {"front_inner": (0.36, -0.79),
           "infraorbital": (0.66, -0.64),
           "cheekbone": (cheek_x * 0.84, cheek_y + 0.10),
-          "side_mid": (0.90, 0.16)}),
-        ("nose_base_maxilla", 0.360, 0.95, 0.97, 0.00, -0.83,
+          "side_mid": (0.84, 0.16),
+          **back(0.85, 0.66, 0.76, 0.82, 0.45, 0.89, 0.90)}),
+        ("nose_base_maxilla", 0.360, 0.92, 0.95, 0.00, -0.83,
          {"front_inner": (0.34, -0.81),
           "infraorbital": (0.68, -0.68),
           "cheekbone": (cheek_x * 0.92, cheek_y + 0.04),
-          "side_mid": (0.93, 0.16)}),
+          "side_mid": (0.88, 0.16),
+          **back(0.87, 0.68, 0.78, 0.84, 0.46, 0.91, 0.92)}),
         # Cheekbone projection + infraorbital rim.
         ("cheekbone", 0.440, 1.00, 0.99, 0.00, -0.81,
          {"front_inner": (0.32, -0.80),
@@ -211,42 +227,49 @@ def _rings(m, b):
           "infraorbital": (0.70, -0.76),
           "cheekbone": (cheek_x, cheek_y),
           "temple_front": (temple_x, -0.16),
-          "side_mid": (0.96, 0.15)}),
+          "side_mid": (0.92, 0.15)}),
         ("lower_socket", 0.500, 0.98, 1.00, 0.00, -0.85,
          {"eye_socket": (0.47, socket_y - 0.03),
           "infraorbital": (0.68, -0.74),
           "cheekbone": (cheek_x * 0.95, cheek_y + 0.02),
-          "temple_front": (temple_x, -0.15)}),
+          "temple_front": (temple_x, -0.15),
+          "side_mid": (0.93, 0.16)}),
         # Eye seated INSIDE the socket hollow.
         ("eye_socket", 0.530, 0.97, 1.00, 0.00, -0.88,
          {"front_inner": (0.26, -0.87),
           "eye_socket": (0.47, socket_y),
           "infraorbital": (0.67, -0.72),
           "cheekbone": (cheek_x * 0.93, cheek_y + 0.03),
-          "temple_front": (temple_x, -0.14)}),
+          "temple_front": (temple_x, -0.14),
+          "side_mid": (0.93, 0.16)}),
         ("upper_socket", 0.575, 0.97, 1.00, 0.00, -0.92,
          {"eye_socket": (0.47, socket_y - 0.07),
           "infraorbital": (0.68, -0.76),
           "cheekbone": (cheek_x * 0.93, cheek_y + 0.03),
-          "temple_front": (temple_x, -0.14)}),
+          "temple_front": (temple_x, -0.14),
+          "side_mid": (0.94, 0.16)}),
         # Brow shelf row forward of socket and forehead.
         ("brow_shelf", 0.605, 0.98, 1.00, 0.00, brow_y - 0.02,
          {"front_inner": (0.26, brow_y - 0.01),
           "eye_socket": (0.47, brow_y),
           "infraorbital": (0.68, -0.80),
           "cheekbone": (cheek_x * 0.94, cheek_y + 0.02),
-          "temple_front": (temple_x, -0.15)}),
+          "temple_front": (temple_x, -0.15),
+          "side_mid": (0.95, 0.16)}),
         ("forehead_low", 0.660, 0.97, 1.00, 0.01, -0.90,
          {"eye_socket": (0.47, -0.86),
           "infraorbital": (0.68, -0.76),
           "cheekbone": (cheek_x * 0.94, cheek_y + 0.04),
-          "temple_front": (temple_x, -0.13)}),
+          "temple_front": (temple_x, -0.13),
+          "side_mid": (0.95, 0.17)}),
         ("forehead", 0.760, 0.95, 0.99, 0.03, -0.86,
          {"eye_socket": (0.47, -0.82),
           "cheekbone": (cheek_x * 0.92, cheek_y + 0.07),
-          "temple_front": (temple_x * 0.98, -0.11)}),
+          "temple_front": (temple_x * 0.98, -0.11),
+          "side_mid": (0.94, 0.18)}),
         ("cranium", 0.860, 0.92, 0.97, 0.06, -0.74,
-         {"temple_front": (temple_x * 0.94, -0.08)}),
+         {"temple_front": (temple_x * 0.94, -0.08),
+          "side_mid": (0.90, 0.20)}),
         ("skull_top", 0.940, 0.78, 0.86, 0.09, -0.52, {}),
         ("crown", 1.000, 0.44, 0.58, 0.13, -0.24, {}),
     ]
@@ -444,11 +467,11 @@ def nose_mesh(m, plan=None) -> dict:
     sections = [
         (m.nose_bridge_z + hh * 0.03, 0.30, 0.05),
         (m.nose_bridge_z, 0.38, 0.22),
-        ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.52, 0.62),
-        (m.nose_tip_z, 0.72, 1.00),
-        (m.nose_base_z + hh * 0.012, 1.00, 0.78),   # wings widest
-        (m.nose_base_z, 0.92, 0.52),                # underside turn
-        (m.nose_base_z - hh * 0.028, 0.62, 0.18),   # tucked under
+        ((m.nose_bridge_z + m.nose_tip_z) / 2, 0.44, 0.62),
+        (m.nose_tip_z, 0.58, 1.00),  # v25 narrower tip
+        (m.nose_base_z + hh * 0.012, 0.88, 0.78),   # wings widest
+        (m.nose_base_z, 0.80, 0.52),                # underside turn
+        (m.nose_base_z - hh * 0.028, 0.54, 0.18),   # tucked under
     ]
     # Arc across: (x / half-width, y from ridge toward root)
     arc = [(-1.0, 1.0), (-0.82, 0.45), (-0.45, 0.12), (0.0, 0.0),
@@ -548,4 +571,20 @@ def head_audit(m) -> dict:
         "mouth_front_y": lm["muzzle"][1],
         "chin_front_y": lm["chin"][1],
         "brow_front_y": lm["brow_shelf"][1],
+        # v25 taper audit: distinct temple/cheek/jaw/chin
+        # widths, underside slope, rounded lower occiput.
+        "chin_jaw_ratio": lm["chin_box_side"][0]
+        / max(lm["jaw_angle"][0], 1e-9),
+        "jaw_cheek_ratio": lm["jaw_angle"][0]
+        / max(lm["cheekbone"][0], 1e-9),
+        "side_mid_widths": {
+            name: plan["grid"][(name, "side_mid")][0]
+            for name in ("chin_box", "jaw_body", "jaw_angle",
+                         "cheek_hollow", "cheekbone",
+                         "eye_socket", "forehead")},
+        "lower_occiput_y": plan["grid"][("jaw_angle",
+                                         "back_center")][1],
+        "occiput_y": lm["occiput"][1],
+        "underside_slope": (lm["jaw_angle"][2] - lm["chin"][2])
+        / max(lm["jaw_angle"][1] - lm["chin"][1], 1e-9),
     }
