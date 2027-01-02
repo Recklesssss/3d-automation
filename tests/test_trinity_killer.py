@@ -33,7 +33,7 @@ def _builder_source(root):
     concatenation still parses as one module for AST audits."""
     parts = []
     for name in ("blender_build.py", "build_parts.py"):
-        with open(os.path.join(root, "character_factory", name)) as fh:
+        with open(os.path.join(root, "character_factory", name), encoding="utf-8") as fh:
             parts.append(fh.read())
     parts[1] = parts[1].replace(
         "from __future__ import annotations\n", "", 1)
@@ -105,7 +105,7 @@ class ShotPlanTests(unittest.TestCase):
 class BuilderStructureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(TK, "build_scenes.py")) as f:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as f:
             cls.source = f.read()
         cls.tree = ast.parse(cls.source)
 
@@ -137,7 +137,7 @@ class ScreenshotPolishTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(TK, "build_scenes.py")) as f:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as f:
             cls.source = f.read()
 
     def test_armatures_and_helpers_hidden(self):
@@ -194,10 +194,10 @@ class EmptyRenderFixTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(TK, "build_scenes.py")) as f:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as f:
             cls.source = f.read()
         cls.tree = ast.parse(cls.source)
-        with open(os.path.join(TK, "README.md")) as f:
+        with open(os.path.join(TK, "README.md"), encoding="utf-8") as f:
             cls.readme = f.read()
 
     def _func_source(self, name):
@@ -301,7 +301,7 @@ class StillGateFixTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(TK, "build_scenes.py")) as f:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as f:
             cls.source = f.read()
         cls.tree = ast.parse(cls.source)
         cls.factory = _builder_source(ROOT)
@@ -444,9 +444,9 @@ class RenderPresetTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(TK, "build_scenes.py")) as fh:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as fh:
             cls.source = fh.read()
-        with open(os.path.join(TK, "README.md")) as fh:
+        with open(os.path.join(TK, "README.md"), encoding="utf-8") as fh:
             cls.readme = fh.read()
         tree = ast.parse(cls.source)
         for node in tree.body:
@@ -513,7 +513,7 @@ if __name__ == "__main__":
 
 def _load_gait():
     """Extract pure gait functions from build_scenes (imports bpy)."""
-    with open(os.path.join(TK, "build_scenes.py")) as fh:
+    with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
     keep = {"gait_phase", "walk_cycle_params", "lateral_axis",
             "facing_vector", "facing_deg_for_direction",
@@ -539,10 +539,10 @@ class WalkClothFaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.gait = _load_gait()
-        with open(os.path.join(TK, "build_scenes.py")) as fh:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as fh:
             cls.source = fh.read()
         cls.factory = _builder_source(ROOT)
-        with open(os.path.join(TK, "SCRIPT.md")) as fh:
+        with open(os.path.join(TK, "SCRIPT.md"), encoding="utf-8") as fh:
             cls.script = fh.read()
 
     def test_gait_opposite_legs_and_arms(self):
@@ -640,7 +640,7 @@ class WalkAxisTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.g = _load_gait()
-        with open(os.path.join(TK, "build_scenes.py")) as fh:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as fh:
             cls.source = fh.read()
 
     def test_lateral_axis_is_hinge(self):
@@ -799,7 +799,7 @@ class Frame632597Tests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(TK, "build_scenes.py")) as fh:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as fh:
             cls.source = fh.read()
         cls.factory = _builder_source(ROOT)
 
@@ -973,7 +973,7 @@ class WalkFacingAuditTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.g = _load_gait()
-        with open(os.path.join(TK, "build_scenes.py")) as fh:
+        with open(os.path.join(TK, "build_scenes.py"), encoding="utf-8") as fh:
             cls.source = fh.read()
         cls.tree = ast.parse(cls.source)
 
@@ -1042,7 +1042,7 @@ class WalkFacingAuditTests(unittest.TestCase):
     def test_gait_locked(self):
         self.assertIn("GAIT_LOCKED = True", self.source)
         self.assertIn("GAIT LOCKED", self.source)
-        with open(os.path.join(TK, "PRODUCTION_BIBLE.md")) as fh:
+        with open(os.path.join(TK, "PRODUCTION_BIBLE.md"), encoding="utf-8") as fh:
             self.assertIn("GAIT LOCKED", fh.read())
 
 
@@ -1079,7 +1079,7 @@ class ActualAudioTimingTests(unittest.TestCase):
     def test_captions_srt_exists_and_ordered(self):
         path = os.path.join(TK, "captions.srt")
         self.assertTrue(os.path.exists(path))
-        with open(path) as fh:
+        with open(path, encoding="utf-8") as fh:
             srt = fh.read()
         blocks = [b for b in srt.strip().split("\n\n") if b]
         self.assertEqual(len(blocks), len(sp.CAPTION_LINES))
@@ -1120,7 +1120,7 @@ class PreviewPolishTests(unittest.TestCase):
     def _src(self, *parts):
         if parts[-1] == "blender_build.py":
             return _builder_source(ROOT)
-        with open(os.path.join(ROOT, *parts)) as f:
+        with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
             return f.read()
 
     def test_shoulder_cap_rounded_not_pointed(self):
