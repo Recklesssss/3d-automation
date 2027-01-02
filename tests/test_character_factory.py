@@ -44,7 +44,7 @@ def _builder_source(root):
     concatenation still parses as one module for AST audits."""
     parts = []
     for name in ("blender_build.py", "build_parts.py"):
-        with open(os.path.join(root, "character_factory", name)) as fh:
+        with open(os.path.join(root, "character_factory", name), encoding="utf-8") as fh:
             parts.append(fh.read())
     parts[1] = parts[1].replace(
         "from __future__ import annotations\n", "", 1)
@@ -473,7 +473,7 @@ class V4FaceTests(unittest.TestCase):
         for name in ("example_spec", "example_female", "example_child",
                      "example_elder", "example_elder_female"):
             with open(os.path.join(root, "character_factory",
-                                   name + ".json")) as f:
+                                   name + ".json"), encoding="utf-8") as f:
                 m = measure(json.load(f))
             json.dumps(m.to_dict())
             json.dumps(wardrobe_for(m).to_dict())
@@ -993,7 +993,7 @@ class V7OutfitTests(unittest.TestCase):
         }
         for name, (top_style, bottom_style) in expected.items():
             with open(os.path.join(root, "character_factory",
-                                   name + ".json")) as f:
+                                   name + ".json"), encoding="utf-8") as f:
                 spec = json.load(f)
             m = measure(spec)
             self.assertEqual((m.top_style, m.bottom_style),
@@ -1075,7 +1075,7 @@ class V8DetailTests(unittest.TestCase):
         for name in ("example_spec", "example_female", "example_child",
                      "example_elder", "example_elder_female"):
             with open(os.path.join(root, "character_factory",
-                                   name + ".json")) as f:
+                                   name + ".json"), encoding="utf-8") as f:
                 spec = json.load(f)
             self.assertEqual(measure(spec).detail_level, "high", name)
 
@@ -1252,12 +1252,12 @@ class V9PolishTests(unittest.TestCase):
         for name in ("example_spec", "example_female", "example_child",
                      "example_elder", "example_elder_female"):
             with open(os.path.join(root, "character_factory",
-                                   name + ".json")) as f:
+                                   name + ".json"), encoding="utf-8") as f:
                 spec = json.load(f)
             self.assertEqual(measure(spec).proportion_style,
                              "stylized", name)
         with open(os.path.join(root, "character_factory",
-                               "example_spec.json")) as f:
+                               "example_spec.json"), encoding="utf-8") as f:
             hero = measure(json.load(f))
         self.assertEqual(hero.outer_sleeve, "rolled")
         self.assertAlmostEqual(hero.head_units, 6.8, places=2)
