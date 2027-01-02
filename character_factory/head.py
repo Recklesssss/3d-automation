@@ -1,4 +1,4 @@
-"""Board head v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
+"""Board head v29 (guide: large lower-face planes, no bands; v28 (v24 volumes, v25 taper, v28 diagonal jawline): distinct anatomical volumes, planar facets.
 
 HEAD MODEL CORRECTION (Bruk screenshot vs customization board).
 Root cause of the v21/v22 failure, found by inspection:
@@ -189,21 +189,6 @@ def _rings(m, b):
           **back(0.46, 0.48, 0.39, 0.58, 0.22, 0.63, 0.64)}),
         # Underside below the crease: tucked in, so the
         # facet jaw_body->jaw_crease faces down/out.
-        ("jaw_body", 0.045, 0.58, 0.66, 0.01, chin_y + 0.01,
-         {"front_inner": (chin_x + 0.01, chin_y),
-          "eye_socket": (0.44, -0.62),
-          "infraorbital": (0.56, -0.50),
-          "cheekbone": (0.58, -0.32),
-          "temple_front": (0.72, -0.08),
-          "side_mid": (jaw_x * 0.74, 0.25),
-          **back(0.60, 0.54, 0.52, 0.66, 0.30, 0.72, 0.73)}),
-        # Jawline crease: proud lower border of the mandible.
-        # v28 (Bruk red outline): crease is the diagonal
-        # chin->ear silhouette, NOT a proud spike -- v27
-        # temple_front 0.92 / side_mid 1.02x jaw stood
-        # proud of every ring above and below, reading as
-        # pointed spikes at the front jaw sides. Widths
-        # now run monotonic into the cheek plane above.
         ("jaw_crease", 0.085, 0.82, 0.80, 0.00, -0.82,
          {"front_inner": (0.36, -0.82),
           "eye_socket": (0.56, -0.66),
@@ -229,26 +214,13 @@ def _rings(m, b):
         ("mouth_muzzle", 0.215, 0.84, 0.86, 0.00, muzzle_y,
          {"front_inner": (0.38, muzzle_y + 0.10),
           "eye_socket": (0.60, -0.66),
-          "cheekbone": (0.77, -0.42),
+          "cheekbone": (0.82, -0.42),  # v29 angular cheek plane
           "side_mid": (min(0.80, jaw_x * 0.86), 0.17),
           **back(0.82, 0.62, 0.72, 0.78, 0.42, 0.85, 0.86)}),
-        ("upper_jaw", 0.270, 0.88, 0.90, 0.00, -0.83,
-         {"front_inner": (0.37, -0.81),
-          "eye_socket": (0.62, -0.66),
-          "cheekbone": (0.81, -0.44),
-          "side_mid": (min(0.81, jaw_x * 0.90), 0.16),
-          **back(0.84, 0.64, 0.74, 0.80, 0.44, 0.87, 0.88)}),
-        # Cheek hollow tucked in below the cheekbone.
-        ("cheek_hollow", 0.315, 0.88, 0.92, 0.00, -0.81,
-         {"front_inner": (0.36, -0.79),
-          "infraorbital": (0.66, -0.64),
-          "cheekbone": (cheek_x * 0.84, cheek_y + 0.10),
-          "side_mid": (min(0.82, jaw_x * 0.94), 0.15),
-          **back(0.85, 0.66, 0.76, 0.82, 0.45, 0.89, 0.90)}),
         ("nose_base_maxilla", 0.360, 0.92, 0.95, 0.00, -0.83,
          {"front_inner": (0.34, -0.81),
           "infraorbital": (0.68, -0.68),
-          "cheekbone": (cheek_x * 0.92, cheek_y + 0.04),
+          "cheekbone": (cheek_x * 0.94, cheek_y + 0.04),
           "side_mid": (0.88, 0.16),
           **back(0.87, 0.68, 0.78, 0.84, 0.46, 0.91, 0.92)}),
         # Cheekbone projection + infraorbital rim.
@@ -329,9 +301,8 @@ _STATION_TILT = {
 }
 _RING_TILT = {
     "chin_underside": 0.020, "chin_box": 0.040,
-    "jaw_body": 0.090, "jaw_crease": 0.100,
+"jaw_crease": 0.100,
     "jaw_angle": 0.095, "mouth_muzzle": 0.030,
-    "upper_jaw": 0.014, "cheek_hollow": 0.006,
 }
 
 
@@ -488,7 +459,7 @@ def _landmarks(m, plan):
         "temple_front": grid[("forehead", "temple_front")],
         "temple_back": widest(0.64, 0.76, y_lo=0.2 * hd),
         "cheekbone": grid[("cheekbone", "cheekbone")],
-        "cheek_hollow": grid[("cheek_hollow", "cheekbone")],
+        "cheek_hollow": grid[("mouth_muzzle", "cheekbone")],  # v29 band collapsed
         "infraorbital": grid[("cheekbone", "infraorbital")],
         "muzzle": (0.0, surf(0.0, m.mouth_z), m.mouth_z),
         "mouth_corner": (m.mouth_width / 2,
@@ -501,7 +472,7 @@ def _landmarks(m, plan):
                                   "front_inner")],
         "jaw_crease_cheek": grid[("jaw_crease",
                                   "cheekbone")],
-        "jaw_body": grid[("jaw_body", "side_mid")],
+        "jaw_body": grid[("chin_box", "side_mid")],  # v29 band collapsed
         "masseter_side": grid[("mouth_muzzle", "side_mid")],
         "jaw_underside": min((p for p in verts if p[1] > 0),
                              key=lambda p: p[2]),
@@ -642,11 +613,16 @@ def head_audit(m) -> dict:
         "jaw_cheek_ratio": lm["jaw_angle"][0]
         / max(lm["cheekbone"][0], 1e-9),
         "side_mid_widths": {
-            name: plan["grid"][(name, "side_mid")][0]
-            for name in ("chin_box", "jaw_body", "jaw_crease",
-                         "jaw_angle", "mouth_muzzle",
-                         "cheek_hollow", "cheekbone",
-                         "eye_socket", "forehead")},
+            **{name: plan["grid"][(name, "side_mid")][0]
+               for name in ("chin_box", "jaw_crease",
+                            "jaw_angle", "mouth_muzzle",
+                            "cheekbone", "eye_socket",
+                            "forehead")},
+            # v29 collapsed bands keep audit names
+            "jaw_body": plan["grid"][("chin_box",
+                                      "side_mid")][0],
+            "cheek_hollow": plan["grid"][("mouth_muzzle",
+                                          "side_mid")][0]},
         "lower_occiput_y": plan["grid"][("jaw_angle",
                                          "back_center")][1],
         "occiput_y": lm["occiput"][1],
