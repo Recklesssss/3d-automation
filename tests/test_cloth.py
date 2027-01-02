@@ -54,7 +54,7 @@ def _builder_source(root):
     concatenation still parses as one module for AST audits."""
     parts = []
     for name in ("blender_build.py", "build_parts.py"):
-        with open(os.path.join(root, "character_factory", name)) as fh:
+        with open(os.path.join(root, "character_factory", name), encoding="utf-8") as fh:
             parts.append(fh.read())
     parts[1] = parts[1].replace(
         "from __future__ import annotations\n", "", 1)
@@ -241,7 +241,7 @@ class GarmentShellTests(unittest.TestCase):
         self.assertIn("garment_extraction_plan", src)
         self.assertIn("garment_layer_plan", src)
         with open(os.path.join(
-                root, "character_factory", "cloth.py")) as f:
+                root, "character_factory", "cloth.py"), encoding="utf-8") as f:
             cloth_src = f.read()
         self.assertIn("face_centroid_in_region", cloth_src)
         self.assertIn("offset_along_normal", cloth_src)
@@ -584,7 +584,7 @@ class GarmentExtractionTests(unittest.TestCase):
         self.assertIn("_skin_vertex_weights", src)
         self.assertIn("vertex_groups", src)
         with open(os.path.join(
-                root, "character_factory", "cloth.py")) as f:
+                root, "character_factory", "cloth.py"), encoding="utf-8") as f:
             cloth_src = f.read()
         self.assertIn("for face in skin[\"faces\"]", cloth_src)
         self.assertIn("face_centroid_in_region", cloth_src)
@@ -1257,7 +1257,7 @@ class ConnectedClothTests(unittest.TestCase):
         self.assertIn('"07_top": "top"', src)
         self.assertIn('"08_bottom": "bottom"', src)
         with open(os.path.join(root, "character_factory",
-                               "cloth.py")) as fh:
+                               "cloth.py"), encoding="utf-8") as fh:
             cloth_src = fh.read()
         for needle in ("def build_connected_cloth",
                        "def connected_components",
