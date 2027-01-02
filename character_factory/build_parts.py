@@ -29,7 +29,8 @@ if _REPO_ROOT not in sys.path:
 import bpy  # noqa: E402  (only available inside Blender)
 from mathutils import Matrix, Vector  # noqa: E402
 
-from character_factory.head import front_y_at, head_planes  # noqa: E402
+from character_factory.head import (front_y_at, head_planes,  # noqa: E402
+                                    nose_mesh, surface_y_at)
 from character_factory.measurements import (detail_density,  # noqa: E402
                                             measure,
                                             rig_queue_action,
@@ -483,17 +484,14 @@ def step_02_body(ctx):
 
 
 def _board_head_mesh(ctx):
-    """Board head v22: faceted cage + proportional pulls.
+    """Board head v24: distinct anatomical volumes.
 
-    Lague method, literal (character_factory/head.py): new
-    cube -> Catmull-Clark subdiv applied twice (98-vert cage)
-    -> front/side planes flattened -> mirrored proportional-
-    editing drags (jaw, chin, cheekbone, brow, socket,
-    forehead, muzzle) -> bounds normalised to the measured
-    head box. NO final subdiv (v22): v21's extra pass +
-    smooth-by-angle read as a smooth round blob, no facets.
-    The 98v/96f cage is the head, flat-shaded (step 11
-    flat_objects), like the board's large planes.
+    Named columns (socket, cheekbone turn, temple, jaw-angle)
+    crossed with anatomical rings (chin box, jaw angle, muzzle,
+    cheek hollow, cheekbone, socket, brow shelf, cranium);
+    every vertex has its own x/y so no region is flattened to
+    a common front plane (v22 _flatten_planes root cause, see
+    character_factory/HEAD_CORRECTION.md). Flat-shaded.
     """
     m = ctx["m"]
     plan = head_planes(m)
@@ -503,10 +501,9 @@ def _board_head_mesh(ctx):
                for w in plan["jaw_weights"]]
     plan_weights(ctx, obj, weights)
     ctx["material_of"]["Head"] = "skin"
-    print(f"    head: subdivided cube cage "
-          f"{plan['cage_vertex_count']}v -> "
+    print(f"    head: anatomical volumes "
           f"{plan['vertex_count']}v/{plan['face_count']}f, "
-          f"pulls {','.join(plan['pulls'])}")
+          f"volumes {','.join(plan['volumes'])}")
     return obj
 
 
@@ -625,9 +622,16 @@ def step_03_head_face(ctx):
                   (0.35, 0.92), (0.85, 0.45), (1.0, 0.05),
                   (0.60, -0.62), (0.0, -0.92), (-0.60, -0.68)]
         verts, faces = [], []
-        for y in (eye_front_y - 0.001, eye_front_y + m.eye_inset_depth):
+        for depth in (-0.001, m.eye_inset_depth):
             for fx, fz in almond:
-                verts.append((ex + sign * fx * ew, y, m.eye_z + fz * eh))
+                vx, vz = ex + sign * fx * ew, m.eye_z + fz * eh
+                # v24 board: eye wraps the socket hollow -- each
+                # almond point samples the head surface at its
+                # own x/z (was one flat front plane for all).
+                vy = (surface_y_at(m, vx, vz) + depth
+                      if m.style_mode == "board"
+                      else eye_front_y + depth)
+                verts.append((vx, vy, vz))
         n = len(almond)
         faces.append(tuple(range(n - 1, -1, -1)))
         faces.append(tuple(range(n, 2 * n)))
@@ -674,38 +678,77 @@ def step_03_head_face(ctx):
         # covered the eye and read half-closed in neutral, G29).
         # v9.2: slim, sunk, SKIN-tone lid line (was a thick
         # skin_shadow cord proud of the face -- the smudge).
-        lid, lid_rings = tapered_tube(ctx, f"Eyelid.{side}", [
-            ((ex - sign * ew * 0.88, eye_front_y + 0.004,
-              m.eye_z + eh * 0.95), m.eye_height * 0.045, 0.0018),
-            ((ex, eye_front_y + 0.002,
-              m.eye_z + eh * 1.10), m.eye_height * 0.055, 0.002),
-            ((ex + sign * ew * 0.88, eye_front_y + 0.005,
-              m.eye_z + eh * 0.82), m.eye_height * 0.04, 0.0018),
-        ], Vector((0, 0, 1)), Vector((0, 1, 0)))
+        _board = m.style_mode == "board"
+        _lid_pts = [(-0.92, 0.30), (-0.55, 0.78), (0.0, 0.98),
+                    (0.55, 0.88), (0.95, 0.38)] if _board else \
+            [(-0.88, 0.95), (0.0, 1.10), (0.88, 0.82)]
+        lid_sections = []
+        for fx, fz in _lid_pts:
+            vx, vz = ex + sign * fx * ew, m.eye_z + fz * eh
+            vy = (surface_y_at(m, vx, vz) - 0.0015 if _board
+                  else eye_front_y + 0.003)
+            lid_sections.append(
+                ((vx, vy, vz),
+                 m.eye_height * (0.10 if _board else 0.05),
+                 0.0032 if _board else 0.0019))
+        lid, lid_rings = tapered_tube(
+            ctx, f"Eyelid.{side}", lid_sections,
+            Vector((0, 0, 1)), Vector((0, 1, 0)))
         plan_weights(ctx, lid, ring_weights(
             lid_rings, [{"head": 1.0}] * len(lid_rings),
             len(lid.data.vertices)))
         ctx["material_of"][lid.name] = "skin"
+        if _board:
+            # Lower lid rim: infraorbital edge under the eye.
+            low_sections = []
+            for fx, fz in ((-0.85, -0.42), (-0.4, -0.82),
+                           (0.1, -0.95), (0.6, -0.72),
+                           (0.92, -0.30)):
+                vx, vz = ex + sign * fx * ew, m.eye_z + fz * eh
+                low_sections.append(
+                    ((vx, surface_y_at(m, vx, vz) - 0.0012, vz),
+                     m.eye_height * 0.07, 0.0026))
+            low, low_rings = tapered_tube(
+                ctx, f"LowerEyelid.{side}", low_sections,
+                Vector((0, 0, 1)), Vector((0, 1, 0)))
+            plan_weights(ctx, low, ring_weights(
+                low_rings, [{"head": 1.0}] * len(low_rings),
+                len(low.data.vertices)))
+            ctx["material_of"][low.name] = "skin"
 
         # --- Brow (G29): thick tapered wedge close above the eye,
         # resting slope (inner high, outer low) + expression angle.
         brow_y = _face_front_y(m, 0.605, m.eye_center_x) - 0.002
+
+        def _brow_y_at(bx, bz):
+            # v24 board: brow follows the shelf at its own x/z.
+            if m.style_mode == "board":
+                return surface_y_at(m, bx, bz) - 0.002
+            return brow_y
         inner_dz = math.tan(math.radians(
             m.brow_angle_deg + m.brow_base_angle_deg)) * m.brow_width * 0.5
         brow, brow_rings = tapered_tube(ctx, f"Brow.{side}", [
-            ((ex - sign * m.brow_width * 0.48, brow_y,
+            ((ex - sign * m.brow_width * 0.48,
+              _brow_y_at(ex - sign * m.brow_width * 0.48,
+                         m.brow_z + brow_raise + inner_dz),
               m.brow_z + brow_raise + inner_dz),
-             m.brow_thickness * 0.44, 0.005),
-            ((ex - sign * m.brow_width * 0.10, brow_y - 0.002,
+             m.brow_thickness * 0.50, 0.006),
+            ((ex - sign * m.brow_width * 0.10,
+              _brow_y_at(ex - sign * m.brow_width * 0.10,
+                         m.brow_z + brow_raise),
               m.brow_z + brow_raise + inner_dz * 0.35
               + m.brow_arch * 0.7),
-             m.brow_thickness * 0.42, 0.0055),
-            ((ex + sign * m.brow_width * 0.34, brow_y + 0.002,
+             m.brow_thickness * 0.48, 0.0065),
+            ((ex + sign * m.brow_width * 0.34,
+              _brow_y_at(ex + sign * m.brow_width * 0.34,
+                         m.brow_z + brow_raise - hh * 0.014),
               m.brow_z + brow_raise - hh * 0.014 + m.brow_arch),
-             m.brow_thickness * 0.30, 0.004),
-            ((ex + sign * m.brow_width * 0.52, brow_y + 0.007,
+             m.brow_thickness * 0.36, 0.005),
+            ((ex + sign * m.brow_width * 0.52,
+              _brow_y_at(ex + sign * m.brow_width * 0.52,
+                         m.brow_z + brow_raise - hh * 0.036),
               m.brow_z + brow_raise - hh * 0.036),
-             m.brow_thickness * 0.13, 0.002),
+             m.brow_thickness * 0.16, 0.0025),
         ], Vector((0, 0, 1)), Vector((0, 1, 0)))
         plan_weights(ctx, brow, ring_weights(
             brow_rings, [{"head": 1.0}] * len(brow_rings),
@@ -773,11 +816,20 @@ def step_03_head_face(ctx):
             Vector((0, front - m.nose_projection * proj_scale + depth / 2, z)),
             m.nose_width / 2 * w_scale, depth / 2,
             Vector((1, 0, 0)), Vector((0, 1, 0))))
-    nose, nose_rings = make_loft(ctx, "Nose", nose_sections,
-                                 _density(ctx)["tube_sides"])
-    plan_weights(ctx, nose, ring_weights(
-        nose_rings, [{"head": 1.0}] * len(nose_rings),
-        len(nose.data.vertices)))
+    if m.style_mode == "board":
+        # v24: integrated nose volume (bridge/side walls/tip/
+        # wings/underside) from head.nose_mesh, root sunk into
+        # the maxilla -- not an elliptical loft on the plane.
+        _nose = nose_mesh(m)
+        nose = make_custom_mesh(ctx, "Nose", _nose["verts"],
+                                _nose["faces"])
+        plan_weights(ctx, nose, uniform_weights(nose, "head"))
+    else:
+        nose, nose_rings = make_loft(ctx, "Nose", nose_sections,
+                                     _density(ctx)["tube_sides"])
+        plan_weights(ctx, nose, ring_weights(
+            nose_rings, [{"head": 1.0}] * len(nose_rings),
+            len(nose.data.vertices)))
     ctx["material_of"]["Nose"] = "skin"
     if ctx["features"]["face_detail"]:
         # Nostrils (v9.2): small flush insets under the nose
@@ -800,6 +852,8 @@ def step_03_head_face(ctx):
     # --- Mouth (G23): curved lip lofts following face curvature,
     # expression curve/open. Never a floating slab.
     mouth_w = m.mouth_width * m.mouth_width_scale
+    if m.style_mode == "board":
+        mouth_w *= 0.88  # v24: board mouth ~35% head width
     open_drop = m.mouth_open * hh * 0.055
     if m.mouth_open > 0.05:  # dark interior behind parted lips
         interior = make_ellipsoid(
@@ -832,7 +886,7 @@ def step_03_head_face(ctx):
             rings, [{"jaw": 1.0}] * len(rings), len(obj.data.vertices)))
         ctx["material_of"][name] = material
 
-    _lip_f = 1.30 if m.style_mode == "board" else 1.0
+    _lip_f = 1.02 if m.style_mode == "board" else 1.0
     lip("UpperLip", m.mouth_z + m.mouth_height * 0.24,
         m.mouth_height * 0.27 * _lip_f, "lips")
     lip("LowerLip", m.mouth_z - m.mouth_height * 0.26 - open_drop,
