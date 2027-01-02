@@ -40,12 +40,12 @@ CLOTHING_SWATCHES = ("#3a3d42", "#1e2023", "#7d8aa0",
 PALETTES = {
     "none": {},
     "board_blue": {
-        "skin": "#c98e6a", "hair": "#241610",
+        "skin": "#bf855c", "hair": "#191008",
         "top": "#4a6b96", "inner_top": "#f2f0ea",
         "bottom": "#232428", "belt": "#17181a",
         "shoes": "#f4f2ec", "sole": "#d8d4ca",
         "trim": "#b9bcc2", "cap": "#4a6b96",
-        "glasses": "#1c1c22", "lips": "#a85d5d",
+        "glasses": "#1c1c22", "lips": "#8a4a42",
         "eyes": "#2a1c12",
     },
     "board_warm": {
