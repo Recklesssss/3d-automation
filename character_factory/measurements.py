@@ -904,6 +904,8 @@ def measure(spec: dict) -> Measurements:
     # with the height-fraction radius as a floor for small heads.
     neck_radius = max(radius("neck"), head_height * NECK_HEAD_RATIO
                       * (1.0 + 0.25 * m_adj + 0.20 * w_adj))
+    if style_mode == "board":
+        neck_radius *= 1.10  # v34 thick neck / trapezius
 
     # --- Face landmarks (v4). ------------------------------------------
     # Children: bigger eyes, fuller cheeks, narrower jaw, smaller
@@ -915,14 +917,14 @@ def measure(spec: dict) -> Measurements:
     # close-up ratios are finer than the v9 bold-feature ratios;
     # smooth legacy/Trinity keep v9 numbers untouched.
     _board = style_mode == "board"
-    _f_mouth = 0.93 if _board else 1.0    # ~0.40 x head width
+    _f_mouth = 0.82 if _board else 1.0    # v34 thin straight mouth
     # v22: v21 nose read as a narrow wedge, brows thin --
     # board nose base ~0.24x head, brows thick straight bars.
-    _f_nose = 1.02 if _board else 1.0     # ~0.24 x head width
-    _f_brow_w = 0.98 if _board else 1.0
-    _f_brow_t = 0.95 if _board else 1.0
-    _f_eye_w = 0.90 if _board else 1.0
-    _f_eye_h = 1.10 if _board else 1.0    # almond, not diamond
+    _f_nose = 0.88 if _board else 1.0     # v34 smaller straight nose
+    _f_brow_w = 1.02 if _board else 1.0
+    _f_brow_t = 1.05 if _board else 1.0   # v34 thick straight bars
+    _f_eye_w = 0.72 if _board else 1.0    # v34 smaller deep eyes
+    _f_eye_h = 0.82 if _board else 1.0
     _f_chin = 0.80 if _board else 1.0
     _eye = EYE_TYPES[eye_type]
     _nose = NOSE_TYPES[nose_type]
@@ -955,8 +957,9 @@ def measure(spec: dict) -> Measurements:
         * brow_scale * _brow["thickness"] * _f_brow_t,
         iris_width=eye_width * IRIS_WIDTH_RATIO * _eye["iris"],
         iris_height=eye_height * 0.84 * _eye["iris"],
-        brow_base_angle_deg=_lerp(5.0, 9.0, gender) * adult
-        + _brow["angle"],
+        # v34 reference brows are straight/horizontal.
+        brow_base_angle_deg=(_lerp(5.0, 9.0, gender) * adult
+        + _brow["angle"]) * (0.12 if _board else 1.0),
         nose_bridge_z=z_chin + head_height * FACE_NOSE_BRIDGE_Z,
         nose_tip_z=z_chin + head_height
         * (FACE_NOSE_TIP_Z + _nose["tip_dz"]),
@@ -965,7 +968,8 @@ def measure(spec: dict) -> Measurements:
         nose_width=head_width * NOSE_WIDTH_RATIO
         * _lerp(0.85, 1.0, adult) * _nose["width"] * _f_nose,
         nose_projection=head_depth * NOSE_PROJECTION_RATIO
-        * _lerp(0.75, 1.0, adult) * _nose["projection"],
+        * _lerp(0.75, 1.0, adult) * _nose["projection"]
+        * (0.88 if _board else 1.0),
         mouth_z=z_chin + head_height * FACE_MOUTH_Z,
         mouth_width=head_width * MOUTH_WIDTH_RATIO * _lerp(0.88, 1.0, adult) * _f_mouth,
         mouth_height=head_height * _lerp(0.065, 0.075, 1.0 - gender),
@@ -982,8 +986,10 @@ def measure(spec: dict) -> Measurements:
         ear_z=z_chin + head_height * FACE_EAR_Z,
         head_jaw_scale=jaw_scale, head_chin_scale=chin_scale,
         head_cheek_scale=cheek_scale, head_brow_scale=brow_scale,
-        ear_height=head_height * EAR_HEIGHT_RATIO * (1.0 + 0.12 * elder),
-        ear_width=head_depth * 0.16,  # v5 G33: tucked ears
+        # v34 large prominent ear at jaw-angle level.
+        ear_height=head_height * EAR_HEIGHT_RATIO
+        * (1.0 + 0.12 * elder) * (1.22 if _board else 1.0),
+        ear_width=head_depth * 0.16 * (1.30 if _board else 1.0),
         hair_volume_height=head_height
         * HAIR_VOLUME_RATIOS[hair_style]
         * (0.85 if _board and hair_style in ("swept", "quiff")
@@ -1006,7 +1012,7 @@ def measure(spec: dict) -> Measurements:
         brow_angle_deg=expr["brow_angle_deg"],
         brow_height_offset=expr["brow_height"],
         eyelid_openness=expr["eyelid_openness"] * _eye["lid"],
-        mouth_curve=expr["mouth_curve"],
+        mouth_curve=expr["mouth_curve"] * (0.25 if _board else 1.0),
         mouth_width_scale=expr["mouth_width_scale"],
         mouth_open=expr["mouth_open"],
     )
