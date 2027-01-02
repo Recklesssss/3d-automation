@@ -421,7 +421,8 @@ def step_02_body(ctx):
         # v35: neck back exactly vertical (y+depth =
         # 1.12r every ring, inset under the nape), throat
         # front diagonals in as it rises; 8 vertical
-        # columns, triangulated large planes.
+        # columns. v36: large QUAD planes (v35 diagonals
+        # crumpled the face/neck in Bruk's screenshot).
         neck_rings = [
             (m.z_neck_base - 0.04, m.neck_radius * 1.18,  # v34 trapezius
              m.neck_radius * 1.00, m.neck_radius * 0.12),
@@ -434,8 +435,8 @@ def step_02_body(ctx):
                         {"neck": 0.8, "head": 0.2},
                         {"neck": 0.4, "head": 0.6}]
         obj, ring_idx = make_loft(
-            ctx, "Neck", vertical_sections(neck_rings), 8,
-            triangulate=True)  # v35 neck columns
+            ctx, "Neck", vertical_sections(neck_rings), 8)
+        # v36 neck quad columns, no diagonals
         plan_weights(ctx, obj, ring_weights(
             ring_idx, neck_weights, len(obj.data.vertices)))
         ctx["material_of"]["Neck"] = "skin"
@@ -828,8 +829,9 @@ def step_03_head_face(ctx):
         else:
             ear_cx = m.head_width / 2 - 0.009
         if m.style_mode == "board":
-            # v35 wireframe ear: planar rim + inner cavity
-            # loops (head.ear_mesh), one triangulated mesh.
+            # v36 simple prominent oval ear + recessed
+            # inner oval (head.ear_mesh); v35 folded loops
+            # removed. One quad-loop mesh, skin material.
             _ear = ear_mesh(m, sign, ear_cx)
             ear = make_custom_mesh(ctx, f"Ear.{side}",
                                    _ear["verts"],
@@ -1244,7 +1246,8 @@ def _hair_continuous(ctx):
     differ per style. Front is -Y.
     """
     m, hair = ctx["m"], ctx["wardrobe"].hair
-    # v33: board = 4 large triangulated bands with diagonal
+    # v36: board hair front/side quads; diagonals only
+    # back/top. v33: 4 large bands with diagonal
     # sweep flow (hair_mesh_faces, shared with the coverage
     # audit); smooth legacy keeps its quad loft.
     rings_pts, top_center, underside_center = \
