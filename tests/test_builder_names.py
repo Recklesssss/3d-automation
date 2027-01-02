@@ -317,7 +317,7 @@ class BuilderUndefinedNameTests(unittest.TestCase):
         # missing import here only crashes inside Blender.
         for name in ("blender_build.py", "build_parts.py"):
             path = os.path.join(ROOT, "character_factory", name)
-            with open(path) as fh:
+            with open(path, encoding="utf-8") as fh:
                 problems = undefined_names(fh.read())
             self.assertEqual(
                 problems, [],
@@ -330,7 +330,7 @@ class BuilderUndefinedNameTests(unittest.TestCase):
             os.path.join(ROOT, "character_factory", "*.py")))
         self.assertGreater(len(paths), 2)
         for path in paths:
-            with open(path) as fh:
+            with open(path, encoding="utf-8") as fh:
                 problems = undefined_names(fh.read())
             self.assertEqual(
                 problems, [],
