@@ -46,9 +46,9 @@ class AnatomicalVolumeHeadTests(unittest.TestCase):
         self.assertEqual((len(cage_v), len(cage_f)), (98, 96))
         plan = head_mesh(m)
         # v35: 20 stations x 14 rings + 2 caps, all
-        # loft quads triangulated (560 triangles).
+        # v36 large quad planes (260 quads + 40 cap tris).
         self.assertEqual(plan["vertex_count"], 282)
-        self.assertEqual(plan["face_count"], 560)
+        self.assertEqual(plan["face_count"], 300)  # v36 quads
         self.assertEqual(len(plan["stations"]), 11)
         self.assertEqual(len(plan["ring_names"]), 14)
         v, f = catmull_clark_subdivide(cage_v, cage_f)
@@ -379,13 +379,13 @@ class V25ShapeTaperTests(unittest.TestCase):
                                "review_head.py"), encoding="utf-8") as f:
             review = f.read()
         self.assertIn('"AgX"', review)
-        self.assertIn("exposure = -0.35", review)
+        self.assertIn("exposure = -0.55", review)  # v36
 
     def test_board_colours_dark_hair_tan_skin(self):
         from character_factory.library import palette_colors
         blue = palette_colors("board_blue")
         self.assertEqual(blue["hair"], "#120a06")
-        self.assertEqual(blue["skin"], "#a96b45")
+        self.assertEqual(blue["skin"], "#935735")  # v36 darker tan
         self.assertEqual(blue["lips"], "#6e3f30")
 
     def test_nose_tip_narrower_than_wings(self):
@@ -693,7 +693,7 @@ class V31CloseFixTests(unittest.TestCase):
             src = f.read()
         self.assertIn("neck_radius * 0.95", src)
         self.assertIn("neck_radius * 0.20", src)  # throat shift
-        self.assertIn('vertical_sections(neck_rings), 8,', src)  # v35 triangulated
+        self.assertIn('vertical_sections(neck_rings), 8)', src)  # v36 neck quads
         self.assertNotIn("neck_radius * 1.10", src)
 
     def test_sideburn_softened_arch_clean(self):
@@ -758,7 +758,7 @@ class V33HairTopologyTests(unittest.TestCase):
         self.assertEqual(a["hair_bands"], 4)
         self.assertEqual(a["hair_rings"], 5)
         self.assertEqual(a["hair_diagonal_triangles"],
-                         2 * 20 * 4)  # v35 20 sides
+                         88)  # v36 back/top only
         self.assertEqual(a["hair_plane_groups"], 10)
         # Large planes: mean visible facet edge is a
         # substantial fraction of head height.
@@ -817,11 +817,11 @@ class V34ReferenceMatchTests(unittest.TestCase):
         from character_factory.library import palette_colors
         from character_factory.presets import compose_spec
         blue = palette_colors("board_blue")
-        self.assertEqual(blue["skin"], "#a96b45")
+        self.assertEqual(blue["skin"], "#935735")  # v36 darker tan
         self.assertEqual(blue["hair"], "#120a06")
         self.assertEqual(blue["lips"], "#6e3f30")
         colors = compose_spec("board_man", {})["colors"]
-        self.assertEqual(colors["skin"], "#a96b45")
+        self.assertEqual(colors["skin"], "#935735")  # v36
         self.assertEqual(colors["hair"], "#120a06")
 
     def test_hair_wraps_ear_to_low_nape(self):
@@ -868,7 +868,7 @@ class V35WireframeTopologyTests(unittest.TestCase):
     grid to flat nape, planar ear cavity, neck columns.
     v34 palette/features kept."""
 
-    def test_face_grid_columns_levels_triangulated(self):
+    def test_face_grid_columns_levels_quad_planes(self):  # v36
         a = head_audit(_board("square"))
         self.assertEqual(a["face_columns"],
                          ["front_center", "front_inner",
@@ -883,7 +883,8 @@ class V35WireframeTopologyTests(unittest.TestCase):
         self.assertAlmostEqual(z[2], 0.36, delta=0.01)
         x = a["face_column_x"]
         self.assertEqual(x, sorted(x))  # centre->temple
-        self.assertTrue(a["all_faces_triangles"])
+        self.assertFalse(a["all_faces_triangles"])  # v36 quads
+        self.assertEqual(a["quad_face_count"], 260)
 
     def test_one_underside_diagonal_plane(self):
         plan = head_mesh(_board("square"))
@@ -911,18 +912,74 @@ class V35WireframeTopologyTests(unittest.TestCase):
     def test_ear_cavity_planes_neck_columns_wiring(self):
         m = _board("square")
         ear = ear_mesh(m, 1, 0.08)
-        self.assertEqual(ear["loop_count"], 4)
-        self.assertTrue(all(len(f) == 3
-                            for f in ear["faces"]))
+        self.assertEqual(ear["loop_count"], 3)  # v36 simple oval
+        self.assertEqual(ear["quad_face_count"], 20)  # v36
         self.assertGreater(ear["rim_x"] - ear["cavity_x"],
-                           0.008)  # real cavity depth
+                           0.004)  # v36 gentle inner recess
         with open(os.path.join(ROOT, "character_factory",
                                "build_parts.py"),
                   encoding="utf-8") as f:
             src = f.read()
         self.assertIn("ear_mesh(m, sign, ear_cx)", src)
-        self.assertIn("triangulate=True)  # v35 neck", src)
+        self.assertIn("# v36 neck quad columns", src)
         self.assertIn("neck back exactly vertical", src)
+
+
+class V36ScreenshotFixTests(unittest.TestCase):
+    """Bruk v35 screenshot worse: face triangulated
+    crumpled, pale skin, hair huge, ear folded, jaw
+    brown box. v34 features kept."""
+
+    def test_face_large_quads_no_diagonals(self):
+        plan = head_mesh(_board("square"))
+        self.assertFalse(plan["triangulated"])
+        self.assertEqual(plan["quad_face_count"], 260)
+        self.assertEqual(plan["cap_triangle_count"], 40)
+        a = head_audit(_board("square"))
+        self.assertFalse(a["face_triangulated"])
+
+    def test_hair_diagonals_back_top_only_smaller(self):
+        a = hair_coverage_audit(_board("square"))
+        self.assertEqual(a["hair_diagonal_triangles"], 88)
+        self.assertLess(a["hair_top_z_frac"], 1.13)  # v35 1.188
+        self.assertLess(a["hair_width_ratio"], 1.06)
+        self.assertEqual(a["outside"], 0)
+        self.assertGreater(a["min_clearance_m"], 0.001)
+        m = _board("square", hair_style="swept")
+        self.assertLess(m.hair_volume_height / m.head_height,
+                        0.12)
+
+    def test_skin_tan_review_single_rig(self):
+        from character_factory.library import palette_colors
+        from character_factory.presets import compose_spec
+        self.assertEqual(palette_colors("board_blue")["skin"],
+                         "#935735")
+        self.assertEqual(
+            compose_spec("board_man", {})["colors"]["skin"],
+            "#935735")
+        with open(os.path.join(ROOT, "character_factory",
+                               "review_head.py"),
+                  encoding="utf-8") as f:
+            review = f.read()
+        # Built studio rig disabled; review lights only.
+        self.assertIn("obj.hide_render = True", review)
+        self.assertIn("exposure = -0.55", review)
+        self.assertIn('("ReviewKey"', review)
+
+    def test_ear_simple_oval_inner(self):
+        ear = ear_mesh(_board("square"), 1, 0.08)
+        self.assertEqual(ear["loop_count"], 3)
+        self.assertEqual(ear["quad_face_count"], 20)
+        self.assertGreater(ear["rim_x"], ear["inner_x"])
+        self.assertGreater(ear["inner_x"], ear["cavity_x"])
+
+    def test_jaw_cap_tucked_no_brown_box(self):
+        a = head_audit(_board("square"))
+        self.assertGreaterEqual(a["underside_cap_z_frac"],
+                                0.15)
+        self.assertGreater(a["underside_cap_y"], 0.0)
+        self.assertLess(a["underside_band_height_m"], 0.010)
+        self.assertGreater(a["underside_band_tuck_m"], 0.020)
 
 
 if __name__ == "__main__":
