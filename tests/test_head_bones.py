@@ -703,5 +703,46 @@ class V31CloseFixTests(unittest.TestCase):
         self.assertEqual(a["outside"], 0)
 
 
+class V32UndersideWedgeTests(unittest.TestCase):
+    """Bruk v31 red marks: jaw underside band strip,
+    back wedge point behind jaw. Guide: clean diagonal
+    silhouette chin->angle under ear, underside/throat
+    hidden behind, neck back vertical inset, no wedge."""
+
+    def test_underside_tucked_inside_silhouette(self):
+        for ft in FACE_BONE_PARAMS:
+            a = head_audit(_board(ft))
+            # Band deeply inboard of jawline, short, and
+            # throat recessed behind the back column.
+            self.assertGreater(a["underside_band_tuck_m"], 0.028)
+            self.assertLess(a["underside_band_height_m"], 0.028)
+            self.assertGreater(a["throat_recess_m"], 0.012)
+            self.assertGreater(a["jaw_plane_break_deg"], 10.0)
+
+    def test_back_wedge_removed_nape_inset(self):
+        a = head_audit(_board("square"))
+        # Nape inset from neck back (not proud wedge),
+        # tapered well inside occiput, junction just
+        # under hair nape edge (0.40 HH).
+        self.assertGreater(a["nape_inset_from_neck_back_m"], 0.003)
+        self.assertGreater(a["nape_taper_m"], 0.045)
+        self.assertLess(a["lower_occiput_y"], 0.068)
+        self.assertGreater(a["nape_z_frac"], 0.36)
+        self.assertLess(a["nape_z_frac"], 0.40)
+        self.assertGreater(a["throat_back_z_frac"], 0.18)
+
+    def test_jaw_angle_corner_cheek_plane_kept(self):
+        a = head_audit(_board("square"))
+        self.assertGreater(a["jaw_angle_side_z_frac"], 0.30)
+        self.assertLess(a["jaw_angle_side_z_frac"], 0.38)
+        self.assertLess(a["jaw_angle_depth"], 0.040)
+        self.assertEqual(a["cheek_plane_bands"], 1)
+        self.assertGreater(a["jaw_plane_break_deg"], 40.0)
+        self.assertGreater(a["mouth_curvature_m"], 0.006)
+        h = hair_coverage_audit(_board("square"))
+        self.assertEqual(h["outside"], 0)
+        self.assertGreater(h["edge_nape_z"], a["nape_z_frac"])
+
+
 if __name__ == "__main__":
     unittest.main()
