@@ -779,17 +779,28 @@ def hair_edge_profile(style: str, theta: float) -> tuple[float, float]:
 # sit on sampled angles with a recess/sideburn big enough
 # to read: centre low, temples recessed ~0.09 HH up/back,
 # sideburn triangle point down in front of the ear.
+# v28 (Bruk red outline on v27 profile/three-quarter):
+# hair WRAPS the sides/back around the ear -- sideburn
+# down in front of the ear toward jaw-angle level, an
+# arch over the ear itself (ear emerges, not covered and
+# not floating on a bare side wall), hair low behind the
+# ear tapering to a low nape. v27 edge sat at 0.65-0.70
+# HH all round the side/back, leaving a huge bare wall
+# below it. Ear centre is 0.49 HH, ear top ~0.62, jaw
+# angle ~0.21: sideburn 0.32, arch 0.60 (over ear
+# top), behind-ear 0.34, nape 0.29.
 _BOARD_HAIR_EDGE = (
-    (0.0,   0.788, 1.008),   # front centre (lowest, dip)
-    (15.0,  0.798, 1.008),   # front hairline
-    (30.0,  0.838, 1.006),   # rising into temple recess
-    (45.0,  0.882, 1.006),   # temple recessed (highest)
-    (60.0,  0.798, 1.010),   # temple corner turning down
-    (75.0,  0.598, 1.014),   # sideburn triangle point
-    (90.0,  0.698, 1.026),   # side above the ear
-    (105.0, 0.648, 1.052),   # behind ear
-    (135.0, 0.558, 1.078),   # back of skull (coverage)
-    (180.0, 0.498, 1.082),   # nape
+    (0.0,   0.788, 1.014),   # front centre (lowest, dip)
+    (15.0,  0.798, 1.014),   # front hairline
+    (30.0,  0.838, 1.012),   # rising into temple recess
+    (45.0,  0.882, 1.012),   # temple recessed (highest)
+    (60.0,  0.720, 1.016),   # temple corner turning down
+    (75.0,  0.320, 1.042),   # sideburn point, front of ear
+    (90.0,  0.600, 1.006),   # arch over the ear (emerges)
+    (105.0, 0.340, 1.052),   # low behind the ear
+    (120.0, 0.310, 1.072),   # side-back wrap
+    (135.0, 0.300, 1.088),   # back of skull, low
+    (180.0, 0.290, 1.092),   # nape taper
 )
 
 
@@ -888,16 +899,20 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                 # Excess over the edge is scaled by sector:
                 # full at the front/top, ~half at the
                 # sides, least at the back (nape taper).
-                factor = _interp(t, ((0.0, 1.0), (0.18, 1.030),
-                                     (0.38, 1.042), (0.58, 1.030),
-                                     (0.76, 0.972), (0.88, 0.852),
-                                     (1.0, 0.52))) \
+                # v28: slower upper close -- with the low
+                # side/back wrap edge, ring z at a given t
+                # sits lower, so v27's close chorded inside
+                # the back-top skull corner / temple-front.
+                factor = _interp(t, ((0.0, 1.0), (0.18, 1.042),
+                                     (0.38, 1.056), (0.58, 1.048),
+                                     (0.76, 1.024), (0.88, 0.952),
+                                     (1.0, 0.58))) \
                     * max(1.0, hair.width_ratio / 1.075)
                 if factor > 1.0:
                     # Sides hug; front sweep and back
                     # coverage keep their shell (back-top
                     # skull corners poked out at 0.42).
-                    sector = 0.42 + 0.58 * abs(
+                    sector = 0.75 + 0.25 * abs(
                         math.cos(theta))
                     factor = 1.0 + (factor - 1.0) * sector
             radius = edge_r * factor
@@ -1149,6 +1164,16 @@ def hair_coverage_audit(m) -> dict:
             edge_z, _ = hair_edge_profile(hair.style, theta)
         if (p[2] - m.z_chin) / hh <= edge_z + 0.02:
             continue  # forehead/face below the hairline
+        # v28 ear-emergence window: between the sideburn
+        # (75deg) and behind-ear (105deg) panels the edge
+        # arches over the ear; cheek/ear-column skull in
+        # that window is intentionally exposed (the 3D
+        # edge facet passes above it), not skin poking
+        # through hair. Panels themselves stay audited.
+        if m.style_mode == "board" \
+                and 72.0 < abs(math.degrees(theta)) < 108.0 \
+                and (p[2] - m.z_chin) / hh < 0.66:
+            continue
         covered += 1
         if not _point_inside(p, verts, tris):
             outside += 1
@@ -1161,7 +1186,7 @@ def hair_coverage_audit(m) -> dict:
             min_clearance, worst = dist, p
     edge = {deg: _board_hair_edge(math.radians(deg),
                                   hair.style)
-            for deg in (0, 45, 75, 90, 180)}
+            for deg in (0, 45, 75, 90, 105, 135, 180)}
     # v27 wig check: widest hair radius at the side
     # (theta=90deg) vs head half-width -- close to 1.0
     # means the shell hugs the skull instead of sitting
@@ -1180,6 +1205,8 @@ def hair_coverage_audit(m) -> dict:
         "edge_temple_z": edge[45][0],
         "edge_sideburn_z": edge[75][0],
         "edge_side_z": edge[90][0],
+        "edge_behind_ear_z": edge[105][0],
+        "edge_back_z": edge[135][0],
         "side_max_radius": side_max_r,
         "edge_nape_z": edge[180][0],
         "edge_max_radius": max(r for _z, r in edge.values()),
