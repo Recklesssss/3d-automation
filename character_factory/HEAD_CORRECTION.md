@@ -184,3 +184,37 @@ strength and temple recess depth are the v26 variables if
 either still reads weak. Board match remains UNVERIFIED
 until Bruk reviews the new front/profile/three-quarter
 renders.
+
+## v27 diagonal jawline + real hairline (Bruk v26 review)
+
+Bruk: still not satisfied, did not do what was discussed.
+He was right; v26 numbers existed but did not read:
+
+- Jawline: v26 rings were HORIZONTAL, so the crease was a
+  shadow stripe at one z, never a line. v27 lower rings
+  TILT (z rises toward the ear column): the crease ring
+  itself is now the straight diagonal silhouette edge
+  ear->chin (side z-frac 0.185, front 0.097, rise 22.6mm),
+  proud of the masseter above by ~15mm and of the tucked
+  underside below by ~26mm, facet break 114-142deg across
+  it. Chin defined at the low/narrow front end.
+- Hairline: v26 recess was 0.036 HH and its 42/72deg
+  controls fell between the 18 sampled loft angles, so
+  temple/sideburn never reached a vertex. Board hair is
+  now 24 sides (15deg steps, controls on sampled angles):
+  centre 0.788 low, temple 0.882 recessed at 45deg,
+  sideburn triangle point 0.598 at 75deg in front of the
+  ear, above-ear 0.698, nape 0.498. Edge radius flush
+  front/side (1.006-1.026), tuck 0.95/0.020 (no rim line).
+- Not a wig: side/back shell hugs the skull (side max
+  radius 1.043 vs v26 ~1.08; excess over edge scaled by
+  sector, sides ~half), volume kept at the swept top/
+  front, back shell prouder only where coverage needs it
+  (back-top skull corners), nape taper kept.
+- Coverage audit still zero outside, all 8 presets + all
+  10 hair styles, min clearance >=1.29mm on presets.
+
+Board match remains UNVERIFIED until Bruk reviews the
+v27 front/profile/three-quarter renders. Variables if
+still weak: jawline tilt/tuck, temple recess depth,
+sideburn length, top sweep volume.
