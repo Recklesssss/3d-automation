@@ -357,3 +357,69 @@ eyes / nose / mouth / ear kept.
   audit still zero outside.
 
 Board/guide match UNVERIFIED until Bruk reviews renders.
+
+## v33 hair topology plan (Bruk hair guide, "until it finish")
+
+Guide read (front/three-quarter/side/back + top/side
+close-ups): hair is NOT a smooth loft shell. It is a
+small number of LARGE deliberate flat planes, mostly
+triangles, whose edges flow with the sweep: quiff volume
+high at the front sweeping back/side, defined hairline
+(temple recess, narrow sideburn), short tapered sides
+arching over the ear, back made of a few large planes
+running down to a tapered nape. No soft curves, clear
+silhouette, flat shading. Head v32 is kept as-is.
+
+Plan, executed in order:
+1. Topology: board hair drops the 7 smoothstep loft
+   rings for 4 deliberate bands (edge -> mid -> upper
+   -> crown ring -> top fan). 24 edge vertices stay --
+   they are the hairline definition (temple 45deg,
+   sideburn 75deg controls on vertices) -- but the
+   surface above is triangulated with one consistent
+   diagonal direction so edges flow diagonally with
+   the sweep instead of horizontal/vertical bands.
+2. Flow: upper-ring vertices drift angularly (front
+   toward the swept side, sides toward the back) so
+   facet edges lean front->back like the guide's top
+   close-up; edge ring never drifts (hairline fixed).
+3. Plane breaks: deterministic proud-only radial
+   offsets per 2-vertex sector group x band, so
+   neighbouring large planes sit at different depths
+   and flat shading separates them. Proud-only: the
+   base shell that passes coverage is never recessed.
+4. Silhouette: quiff/swept front lift + forward crown
+   (volume front, slope to back), sides hug/taper
+   (arch over ear kept), back planes to nape taper
+   (edge 0.40 HH kept). Groove strips off in board
+   mode -- facet flow replaces drawn-on strands.
+5. Proof: hair_coverage_audit on the exact builder
+   triangulation (shared face builder), zero outside
+   + clearance, all presets + all hair styles; audit
+   reports bands/triangles/diagonal flow. Smooth
+   legacy hair unchanged.
+
+v33 executed (blind build, Bruk renders are the gate):
+- Board hair: 24 edge vertices x 5 ring levels = 4 large
+  bands, every loft quad triangulated on one consistent
+  flow diagonal (192 diagonal triangles + crown fan;
+  288 triangles closed). Builder and coverage audit
+  share hair_mesh_faces()/hair_rings_t(), so the audit
+  proves the exact mesh that builds.
+- Flow drift above the fixed hairline (sides rotate
+  toward the back, front toward the swept side),
+  straight band segments (no smoothstep), proud-only
+  sector plane offsets (12 plane groups), quiff front
+  lift/forward crown for swept+quiff, board groove
+  strips and board quiff ellipsoid removed.
+- Hairline/silhouette kept: temple recess, sideburn
+  point, arch over ear, nape 0.40 HH; side shell radius
+  1.051 (hugs, not a wig); mean visible facet edge
+  ~43mm on board_man.
+- Coverage: zero outside on all 8 presets (min
+  clearance 1.19mm child_hoodie, 3.65mm board_man) and
+  all 10 hair styles on board_man. 304 tests pass.
+  Smooth legacy hair topology unchanged (quad loft).
+
+Guide match UNVERIFIED until Bruk reviews front/
+profile/three-quarter (+ back/top if possible) renders.
