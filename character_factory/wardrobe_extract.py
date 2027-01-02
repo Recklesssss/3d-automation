@@ -780,16 +780,16 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
         # Crown rings drift forward (quiff) and slightly toward the
         # swept side; the edge ring stays on the hairline.
         center_y = -hair.quiff_forward * 0.45 * t * t
-        center_x = -hw * 0.07 * t if hair.fringe_asymmetry else 0.0
+        center_x = -hw * (0.13 if m.style_mode == 'board' else 0.07) * t if hair.fringe_asymmetry else 0.0
         for i in range(sides):
             theta = 2.0 * math.pi * i / sides  # 0 front, +90deg +X
             edge_z, edge_r = hair_edge_profile(hair.style, theta)
             if m.style_mode == "board":
-                # v20 shaped hairline: raise front/temple edge
-                # (helmet fringe sat low/straight in screenshot),
-                # keep sideburn/nape. Frontness-weighted lift.
-                edge_z += 0.035 * max(0.0, math.cos(theta)) ** 1.5
-                edge_r *= 0.985
+                # v24 swept volume: fringe sits lower/diagonal
+                # and the mass stands proud of the skull (v20
+                # raise+tighten read as a cap in Bruk screenshot).
+                edge_z += 0.012 * max(0.0, math.cos(theta)) ** 1.5
+                edge_r *= 1.025
             # Crown height: full volume at front, flattening back.
             top_z = 1.0 + volume * (0.72 + 0.28 * math.cos(theta))
             z_frac = edge_z + (top_z - edge_z) * _smoothstep(t)
@@ -804,6 +804,11 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                                  (0.30, hair.width_ratio / 1.03),
                                  (0.55, 0.98), (0.78, 0.82),
                                  (0.92, 0.50), (1.0, 0.20)))
+            if m.style_mode == "board":
+                # Swept mass: fuller mid-height, slower close.
+                factor *= _interp(t, ((0.0, 1.0), (0.30, 1.05),
+                                      (0.55, 1.07), (0.78, 1.05),
+                                      (1.0, 1.0)))
             radius = edge_r * factor
             # v7 G46: quiff forward/side shift applies by frontness
             # only — shifting the whole ring pulled back points
@@ -822,8 +827,8 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
         theta = 2.0 * math.pi * i / sides
         edge_z, edge_r = hair_edge_profile(hair.style, theta)
         if m.style_mode == "board":
-            edge_z += 0.035 * max(0.0, math.cos(theta)) ** 1.5
-            edge_r *= 0.985
+            edge_z += 0.012 * max(0.0, math.cos(theta)) ** 1.5
+            edge_r *= 1.025
         tuck.append((math.sin(theta) * hw * edge_r * 0.80,
                      -math.cos(theta) * hd * edge_r * 0.80,
                      m.z_chin + hh * (edge_z - 0.07)))
