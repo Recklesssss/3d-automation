@@ -412,7 +412,7 @@ def step_02_body(ctx):
         # 12-side ellipse cylinder. Top ring tucks up
         # inside the jaw underside.
         neck_rings = [
-            (m.z_neck_base - 0.04, m.neck_radius * 1.04,
+            (m.z_neck_base - 0.04, m.neck_radius * 1.18,  # v34 trapezius
              m.neck_radius * 1.00, m.neck_radius * 0.14),
             (m.z_chin - 0.010, m.neck_radius * 0.98,
              m.neck_radius * 0.96, m.neck_radius * 0.17),
@@ -685,9 +685,10 @@ def step_03_head_face(ctx):
         iris = make_ellipsoid(
             ctx, f"Iris.{side}",
             (ex, iris_y, m.eye_z),
-            (m.iris_width / 2 * (0.92 if _board_eye else 1.0),
+            (m.iris_width / 2 * (0.80 if _board_eye else 1.0),
              m.eye_protrusion * 1.6,
-             m.iris_height / 2 * m.eyelid_openness))
+             m.iris_height / 2 * m.eyelid_openness
+             * (0.85 if _board_eye else 1.0)))
         plan_weights(ctx, iris, uniform_weights(iris, "head"))
         ctx["material_of"][iris.name] = "eyes"
         if ctx["features"]["face_detail"]:
@@ -730,7 +731,7 @@ def step_03_head_face(ctx):
                   else eye_front_y + 0.003)
             lid_sections.append(
                 ((vx, vy, vz),
-                 m.eye_height * (0.10 if _board else 0.05),
+                 m.eye_height * (0.07 if _board else 0.05),
                  0.0032 if _board else 0.0019))
         lid, lid_rings = tapered_tube(
             ctx, f"Eyelid.{side}", lid_sections,
@@ -768,11 +769,11 @@ def step_03_head_face(ctx):
             return brow_y
         inner_dz = math.tan(math.radians(
             m.brow_angle_deg + m.brow_base_angle_deg)) * m.brow_width * 0.5
-        # v25: board brows were slabs; thinner + stronger
-        # inner-high/outer-low angle following the shelf.
-        _bt = 0.62 if m.style_mode == "board" else 1.0
+        # v34 reference: very thick STRAIGHT horizontal
+        # black bars (v25 thin sloped brows read sad).
+        _bt = 0.78 if m.style_mode == "board" else 1.0
         if m.style_mode == "board":
-            inner_dz += hh * 0.012
+            inner_dz = 0.0
         brow, brow_rings = tapered_tube(ctx, f"Brow.{side}", [
             ((ex - sign * m.brow_width * 0.48,
               _brow_y_at(ex - sign * m.brow_width * 0.48,
@@ -787,14 +788,14 @@ def step_03_head_face(ctx):
              m.brow_thickness * 0.48 * _bt, 0.005),
             ((ex + sign * m.brow_width * 0.34,
               _brow_y_at(ex + sign * m.brow_width * 0.34,
-                         m.brow_z + brow_raise - hh * (0.022 if _bt < 1 else 0.014)),
-              m.brow_z + brow_raise - hh * (0.022 if _bt < 1 else 0.014) + m.brow_arch),
+                         m.brow_z + brow_raise - hh * (0.004 if _bt < 1 else 0.014)),
+              m.brow_z + brow_raise - hh * (0.004 if _bt < 1 else 0.014) + (0.0 if _bt < 1 else m.brow_arch)),
              m.brow_thickness * 0.36 * _bt, 0.004),
             ((ex + sign * m.brow_width * 0.52,
               _brow_y_at(ex + sign * m.brow_width * 0.52,
-                         m.brow_z + brow_raise - hh * (0.048 if _bt < 1 else 0.036)),
-              m.brow_z + brow_raise - hh * (0.048 if _bt < 1 else 0.036)),
-             m.brow_thickness * 0.16 * _bt, 0.002),
+                         m.brow_z + brow_raise - hh * (0.008 if _bt < 1 else 0.036)),
+              m.brow_z + brow_raise - hh * (0.008 if _bt < 1 else 0.036)),
+             m.brow_thickness * (0.40 if _bt < 1 else 0.16) * _bt, 0.004),
         ], Vector((0, 0, 1)), Vector((0, 1, 0)))
         plan_weights(ctx, brow, ring_weights(
             brow_rings, [{"head": 1.0}] * len(brow_rings),
@@ -809,19 +810,21 @@ def step_03_head_face(ctx):
             temple_x = head_planes(m)["landmarks"]["temple_mid"][0]
             # v25: side wall tapers at ear height; seat ear
             # into it instead of floating off the temple width.
-            ear_cx = min(temple_x - 0.004, m.head_width * 0.44)
+            # v34 ear proud of the side wall, not an oval
+            # cap sunk into it (reference ear is prominent).
+            ear_cx = min(temple_x + 0.002, m.head_width * 0.465)
         else:
             ear_cx = m.head_width / 2 - 0.009
         ear = make_ellipsoid(
             ctx, f"Ear.{side}",
-            (sign * ear_cx, m.head_depth * 0.02, m.ear_z),
-            ((0.0055 if m.style_mode == "board" else 0.0075),
+            (sign * ear_cx, m.head_depth * 0.04, m.ear_z),
+            ((0.010 if m.style_mode == "board" else 0.0075),
              m.ear_width / 2, m.ear_height / 2))
         plan_weights(ctx, ear, uniform_weights(ear, "head"))
         ctx["material_of"][ear.name] = "skin"
         inner = make_ellipsoid(
             ctx, f"EarInner.{side}",
-            (sign * (ear_cx + 0.008), m.head_depth * 0.015,
+            (sign * (ear_cx + (0.013 if m.style_mode == "board" else 0.008)), m.head_depth * 0.035,
              m.ear_z + m.ear_height * 0.05),
             (0.0035, m.ear_width * 0.26, m.ear_height * 0.28))
         plan_weights(ctx, inner, uniform_weights(inner, "head"))
@@ -831,11 +834,12 @@ def step_03_head_face(ctx):
             arc = []
             for deg in (-70, -30, 15, 60, 105, 145):
                 a = math.radians(deg)
-                arc.append(((sign * (ear_cx + 0.005),
-                             m.head_depth * 0.02
+                arc.append(((sign * (ear_cx + (0.011 if m.style_mode == "board" else 0.005)),
+                             m.head_depth * 0.04
                              + math.sin(a) * m.ear_width * 0.48,
                              m.ear_z + math.cos(a) * m.ear_height * 0.48),
-                            0.0032, 0.0032))
+                            (0.005 if m.style_mode == "board" else 0.0032),
+                            (0.005 if m.style_mode == "board" else 0.0032)))
             helix, helix_rings = tapered_tube(
                 ctx, f"EarHelix.{side}", arc,
                 Vector((1, 0, 0)), Vector((0, 0, 1)))
@@ -902,7 +906,7 @@ def step_03_head_face(ctx):
     # expression curve/open. Never a floating slab.
     mouth_w = m.mouth_width * m.mouth_width_scale
     if m.style_mode == "board":
-        mouth_w *= 0.78  # v25: ~31% head width (v24 pink slab)
+        mouth_w *= 0.72  # v34 thin straight mouth (was pink slab)
     open_drop = m.mouth_open * hh * 0.055
     if m.mouth_open > 0.05:  # dark interior behind parted lips
         interior = make_ellipsoid(
@@ -935,13 +939,13 @@ def step_03_head_face(ctx):
             rings, [{"jaw": 1.0}] * len(rings), len(obj.data.vertices)))
         ctx["material_of"][name] = material
 
-    _lip_f = 0.82 if m.style_mode == "board" else 1.0
-    lip("UpperLip", m.mouth_z + m.mouth_height * 0.24,
+    _lip_f = 0.38 if m.style_mode == "board" else 1.0
+    lip("UpperLip", m.mouth_z + m.mouth_height * (0.10 if _lip_f < 1 else 0.24),
         m.mouth_height * 0.27 * _lip_f, "lips")
-    lip("LowerLip", m.mouth_z - m.mouth_height * 0.26 - open_drop,
+    lip("LowerLip", m.mouth_z - m.mouth_height * (0.12 if _lip_f < 1 else 0.26) - open_drop,
         m.mouth_height * 0.33 * _lip_f, "lips")
     lip("MouthLine", m.mouth_z - open_drop * 0.35,
-        m.mouth_height * 0.10, "eyes")
+        m.mouth_height * (0.16 if _lip_f < 1 else 0.10), "eyes")
     # v17 expression detail: board grin shows a teeth band;
     # disgust/angry wrinkle the nose bridge (short strips).
     if m.teeth_show > 0.05:
