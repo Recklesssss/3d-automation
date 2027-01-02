@@ -841,6 +841,71 @@ def _board_hair_edge(theta, style="swept"):
     return edge_z + params["edge_lift"], edge_r
 
 
+# v33 hair topology guide (Bruk: "until it finish plan
+# for this, and do it"): board hair is large deliberate
+# triangulated planes, not a smooth loft shell. Four
+# bands (edge -> mid -> upper -> crown) replace the 7
+# smoothstep rings; one consistent diagonal direction
+# makes facet edges flow with the sweep; upper vertices
+# drift angularly (front to swept side, sides to back)
+# above a FIXED hairline edge; proud-only sector offsets
+# separate neighbouring planes under flat shading.
+BOARD_HAIR_RINGS_T = (0.0, 0.26, 0.58, 0.88, 1.0)
+
+
+def hair_rings_t(m: Measurements):
+    """Ring parameters the builder/audit must both use."""
+    if m.style_mode == "board":
+        return BOARD_HAIR_RINGS_T
+    count = style_density(m)["hair_rings"]
+    return tuple(i / (count - 1) for i in range(count))
+
+
+def hair_mesh_faces(m: Measurements, rings, top_idx,
+                    underside_idx):
+    """Closed hair faces from ring vertex-index lists.
+
+    Board: every loft quad is two triangles split on the
+    SAME diagonal (lower_i -> upper_j), so the diagonal
+    edges spiral with the sweep like the guide's top
+    close-up instead of reading as horizontal bands.
+    Smooth legacy: quads exactly as before. Crown fan,
+    edge->tuck band and underside fan close the mesh.
+    Builder and coverage audit share this, so the audit
+    proves coverage on the mesh that actually builds.
+    """
+    board = m.style_mode == "board"
+    sides = len(rings[0])
+    faces = []
+    for r in range(len(rings) - 2):
+        for i in range(sides):
+            j = (i + 1) % sides
+            a, b = rings[r][i], rings[r][j]
+            c, d = rings[r + 1][j], rings[r + 1][i]
+            if board:
+                faces.append((a, b, c))
+                faces.append((a, c, d))
+            else:
+                faces.append((a, b, c, d))
+    for i in range(sides):
+        faces.append((top_idx, rings[-2][i],
+                      rings[-2][(i + 1) % sides]))
+    for i in range(sides):
+        j = (i + 1) % sides
+        a, b = rings[0][j], rings[0][i]
+        c, d = rings[-1][i], rings[-1][j]
+        if board:
+            faces.append((a, b, c))
+            faces.append((a, c, d))
+        else:
+            faces.append((a, b, c, d))
+    for i in range(sides):
+        faces.append((underside_idx,
+                      rings[-1][(i + 1) % sides],
+                      rings[-1][i]))
+    return faces
+
+
 def hair_surface_points(m: Measurements, hair: HairSpec,
                         rings_t=(0.0, 0.30, 0.55, 0.78, 0.92, 1.0)):
     """Loft rings of (x, y, z) points for the continuous hair mesh.
@@ -854,12 +919,19 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
     hw, hd, hh = m.head_width / 2, m.head_depth / 2, m.head_height
     volume = hair.volume_height / hh if hh else 0.0
     sides = hair.sides
+    if m.style_mode == "board":
+        # v33: topology is fixed by the guide, whatever
+        # ring count a caller asked for.
+        rings_t = BOARD_HAIR_RINGS_T
     rings = []
-    for t in rings_t:
+    for band, t in enumerate(rings_t):
         ring = []
         # Crown rings drift forward (quiff) and slightly toward the
         # swept side; the edge ring stays on the hairline.
-        center_y = -hair.quiff_forward * 0.45 * t * t
+        center_y = -hair.quiff_forward * (
+            0.62 if m.style_mode == "board"
+            and hair.style in ("swept", "quiff")
+            else 0.45) * t * t
         center_x = -hw * (0.13 if m.style_mode == 'board' else 0.07) * t if hair.fringe_asymmetry else 0.0
         for i in range(sides):
             theta = 2.0 * math.pi * i / sides  # 0 front, +90deg +X
@@ -876,13 +948,22 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
             top_z = 1.0 + volume * (
                 (0.62 + 0.38 * math.cos(theta)) if board
                 else (0.72 + 0.28 * math.cos(theta)))
-            z_frac = edge_z + (top_z - edge_z) * _smoothstep(t)
+            if board and hair.style in ("swept", "quiff"):
+                # v33 quiff volume: front mass high, crown
+                # slopes away to the back planes.
+                top_z += 0.035 * max(0.0, math.cos(theta)) ** 2
+            # v33 board: straight segments between bands
+            # (large planes), no smoothstep soft curve.
+            z_frac = edge_z + (top_z - edge_z) * (
+                t if board else _smoothstep(t))
             if board:
                 # Swept ridge: front-left sector lifts a
                 # little mid-height, so the mass reads as
                 # swept facet planes, not a uniform shell.
                 ridge = max(0.0, math.cos(theta + 0.55)) ** 2
-                z_frac += 0.020 * ridge * 4.0 * t * (1.0 - t)
+                lift = 0.034 if hair.style in (
+                    "swept", "quiff") else 0.020
+                z_frac += lift * ridge * 4.0 * t * (1.0 - t)
             # Radius: edge -> small crown ring. The factor curve
             # bulges slightly at t=0.3 so the widest silhouette
             # (~width_ratio x head) sits above the ears, then
@@ -912,16 +993,15 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                 # side/back wrap edge, ring z at a given t
                 # sits lower, so v27's close chorded inside
                 # the back-top skull corner / temple-front.
-                factor = _interp(t, ((0.0, 1.0), (0.18, 1.042),
-                                     (0.38, 1.056), (0.58, 1.048),
-                                     (0.76, 1.024), (0.88, 0.952),
+                factor = _interp(t, ((0.0, 1.0), (0.24, 1.058),
+                                     (0.52, 1.052), (0.78, 1.020), (0.92, 0.952),
                                      (1.0, 0.58))) \
                     * max(1.0, hair.width_ratio / 1.075)
                 if factor > 1.0:
                     # Sides hug; front sweep and back
                     # coverage keep their shell (back-top
                     # skull corners poked out at 0.42).
-                    sector = 0.75 + 0.25 * abs(
+                    sector = 0.68 + 0.32 * abs(
                         math.cos(theta))
                     factor = 1.0 + (factor - 1.0) * sector
             radius = edge_r * factor
@@ -934,7 +1014,24 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
             # ~1.10) and an ellipse hair shell chorded inside
             # them (the back-top skin patch). Fattened
             # diagonals also give the board's facet planes.
-            sx, cy = math.sin(theta), math.cos(theta)
+            # v33 flow drift: upper vertices rotate with
+            # the sweep (sides toward the back, front
+            # toward the swept side); t=0 edge never moves.
+            phi = theta
+            if board and t > 0.0:
+                phi = theta + t * (
+                    0.11 * math.sin(theta)
+                    - 0.05 * max(0.0, math.cos(theta)))
+                # Proud-only plane offsets per 2-vertex
+                # sector group x band: neighbouring large
+                # planes at different depths, base shell
+                # (coverage-proven) never recessed. Sides
+                # scaled down so the shell still hugs.
+                group = i // 2
+                plane = ((group * 5 + band * 3) % 4) * 0.0025
+                plane *= 0.55 + 0.45 * abs(math.cos(theta))
+                radius *= 1.0 + plane
+            sx, cy = math.sin(phi), math.cos(phi)
             if board:
                 sx = math.copysign(abs(sx) ** 0.72, sx)
                 cy = math.copysign(abs(cy) ** 0.72, cy)
@@ -966,9 +1063,13 @@ def hair_surface_points(m: Measurements, hair: HairSpec,
                      -cy * hd * edge_r * tuck_scale,
                      m.z_chin + hh * (edge_z - tuck_drop)))
     rings.append(tuck)
+    _quiff = m.style_mode == "board" and hair.style in (
+        "swept", "quiff")
     top_center = (-hw * 0.07 if hair.fringe_asymmetry else 0.0,
-                  -hair.quiff_forward * 0.45,
-                  m.z_crown + hair.volume_height * 0.86)
+                  -hair.quiff_forward * (0.62 if _quiff
+                                         else 0.45),
+                  m.z_crown + hair.volume_height
+                  * (0.98 if _quiff else 0.86))
     underside_center = (0.0, 0.0, m.z_chin + hh * 0.55)
     return rings, top_center, underside_center
 
@@ -1033,38 +1134,20 @@ def hair_spec(m: Measurements) -> HairSpec:
 def _hair_closed_mesh(m, hair):
     """Hair rings closed exactly as the builder closes them
     (loft + crown fan + tuck band + underside fan)."""
-    ring_count = style_density(m)["hair_rings"]
-    rings_t = tuple(i / (ring_count - 1)
-                    for i in range(ring_count))
     rings_pts, top_center, underside_center = \
-        hair_surface_points(m, hair, rings_t=rings_t)
-    verts, faces, rings = [], [], []
+        hair_surface_points(m, hair, rings_t=hair_rings_t(m))
+    verts, rings = [], []
     for ring_pts in rings_pts:
         ring = []
         for point in ring_pts:
             ring.append(len(verts))
             verts.append(tuple(point))
         rings.append(ring)
-    sides = hair.sides
-    for r in range(len(rings) - 2):
-        for i in range(sides):
-            j = (i + 1) % sides
-            faces.append((rings[r][i], rings[r][j],
-                          rings[r + 1][j], rings[r + 1][i]))
-    c = len(verts)
+    top_idx = len(verts)
     verts.append(tuple(top_center))
-    for i in range(sides):
-        faces.append((c, rings[-2][i],
-                      rings[-2][(i + 1) % sides]))
-    for i in range(sides):
-        j = (i + 1) % sides
-        faces.append((rings[0][j], rings[0][i],
-                      rings[-1][i], rings[-1][j]))
-    c = len(verts)
+    under_idx = len(verts)
     verts.append(tuple(underside_center))
-    for i in range(sides):
-        faces.append((c, rings[-1][(i + 1) % sides],
-                      rings[-1][i]))
+    faces = hair_mesh_faces(m, rings, top_idx, under_idx)
     tris = []
     for f in faces:
         tris.append((f[0], f[1], f[2]))
@@ -1143,6 +1226,16 @@ def _point_tri_distance(p, a, b, c) -> float:
                                 + ac[i] * vc * den
                                 for i in range(3))
     return math.sqrt(dot(sub(p, closest), sub(p, closest)))
+
+
+def _mean_facet_edge(verts, tris) -> float:
+    """Mean triangle edge length -- large-plane proof."""
+    total = count = 0
+    for a, b, c in tris:
+        for u, v in ((a, b), (b, c), (c, a)):
+            total += math.dist(verts[u], verts[v])
+            count += 1
+    return total / count if count else 0.0
 
 
 def hair_coverage_audit(m) -> dict:
@@ -1225,7 +1318,19 @@ def hair_coverage_audit(m) -> dict:
             abs(b[1] - a[1]) for a, b in zip(
                 _BOARD_HAIR_EDGE, _BOARD_HAIR_EDGE[1:])),
         "hair_sides": hair.sides,
-        "hair_rings": style_density(m)["hair_rings"],
+        "hair_rings": len(hair_rings_t(m)),
+        # v33 topology proof: deliberate bands, every
+        # loft quad triangulated on the flow diagonal.
+        "hair_bands": len(hair_rings_t(m)) - 1,
+        "hair_triangles": len(tris),
+        "hair_diagonal_triangles": (
+            2 * hair.sides * (len(hair_rings_t(m)) - 1)
+            if m.style_mode == "board" else 0),
+        "hair_plane_groups": hair.sides // 2,
+        # Loft + crown fan only (tuck/underside excluded).
+        "hair_mean_facet_edge_m": _mean_facet_edge(
+            verts, tris[:hair.sides * (
+                2 * (len(hair_rings_t(m)) - 1) + 1)]),
     }
 
 
@@ -1287,4 +1392,4 @@ def wardrobe_for(m: Measurements) -> Wardrobe:
     return Wardrobe(top=top_spec(m), bottom=bottom_spec(m),
                     shoes=shoe_spec(m), hair=hair_spec(m))
 
-__all__ = ['OUTER_SLEEVE_EASE', 'INNER_SLEEVE_EASE', 'layer_clearance_audit', 'EXTRACTION_LOFT_LEFTOVERS', '_mirror_x', '_opening_half_width_at', 'face_centroid_in_region', 'limb_frac', 'leg_extraction_ease', 'extraction_ease_at', 'offset_along_normal', 'copy_vertex_weights', 'garment_extraction_plan', 'garment_layer_plan', 'garment_extraction_audit', 'garment_shell_audit', 'pose_stress_audit', 'glasses_layout', 'shoe_spec', '_HAIR_STYLES', '_HAIR_EDGE_CONTROLS', '_smoothstep', '_interp', 'hair_edge_profile', 'hair_surface_points', 'hair_spec', 'hair_coverage_audit', 'belt_visible', 'pocket_points', 'outer_collar_points', 'wardrobe_for']
+__all__ = ['OUTER_SLEEVE_EASE', 'INNER_SLEEVE_EASE', 'layer_clearance_audit', 'EXTRACTION_LOFT_LEFTOVERS', '_mirror_x', '_opening_half_width_at', 'face_centroid_in_region', 'limb_frac', 'leg_extraction_ease', 'extraction_ease_at', 'offset_along_normal', 'copy_vertex_weights', 'garment_extraction_plan', 'garment_layer_plan', 'garment_extraction_audit', 'garment_shell_audit', 'pose_stress_audit', 'glasses_layout', 'shoe_spec', '_HAIR_STYLES', '_HAIR_EDGE_CONTROLS', '_smoothstep', '_interp', 'hair_edge_profile', 'BOARD_HAIR_RINGS_T', 'hair_rings_t', 'hair_mesh_faces', 'hair_surface_points', 'hair_spec', 'hair_coverage_audit', 'belt_visible', 'pocket_points', 'outer_collar_points', 'wardrobe_for']
